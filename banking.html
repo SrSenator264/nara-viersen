@@ -57,6 +57,11 @@ main{max-width:760px;margin:0 auto;padding:14px;display:flex;flex-direction:colu
 <body>
 <header><h1>🏦 <span data-t="h1"></span></h1><p data-t="sub"></p></header>
 <main>
+  <section class="card" id="c-qonto" hidden>
+    <h2>🔄 <span data-t="qTitle"></span></h2>
+    <p class="mute" id="qInfo"></p>
+    <button class="btn" id="qSync" type="button" data-t="qBtn"></button>
+  </section>
   <section class="card">
     <h2>📥 <span data-t="upTitle"></span></h2>
     <label class="drop"><span>📄</span><b data-t="upPick"></b><small class="mute" data-t="upHint"></small><input id="file" type="file" accept=".csv,text/csv,.pdf,application/pdf,image/png,image/jpeg"></label>
@@ -119,8 +124,17 @@ FT.init({
   catOk:{de:'Kategorie gespeichert ✅',ar:'انحفظت الفئة ✅',en:'Category saved ✅'},
   catFail:{de:'Kategorie nicht gespeichert',ar:'ما انحفظت الفئة',en:'Category not saved'},
   c_GOODS:{de:'Waren',ar:'بضاعة',en:'Goods'},c_RENT:{de:'Miete',ar:'إيجار',en:'Rent'},c_ENERGY:{de:'Energie',ar:'كهربا وغاز ومي',en:'Energy'},c_TELECOM:{de:'Telefon / Internet',ar:'تلفون وإنترنت',en:'Phone / internet'},c_INSURANCE:{de:'Versicherung / Beiträge',ar:'تأمين واشتراكات',en:'Insurance / fees'},c_PLATFORM_FEES:{de:'Plattform-Gebühren',ar:'عمولات المنصات',en:'Platform fees'},c_WAGES:{de:'Löhne',ar:'رواتب',en:'Wages'},c_VEHICLE:{de:'Fahrzeug',ar:'سيارة',en:'Vehicle'},c_MARKETING:{de:'Werbung',ar:'تسويق',en:'Marketing'},c_EQUIPMENT_SMALL:{de:'Kleingeräte',ar:'معدات صغيرة',en:'Small equipment'},c_BANK_FEES:{de:'Bank / Zahlung',ar:'بنك ودفع',en:'Bank / payment'},c_OTHER:{de:'Sonstiges',ar:'متفرقات',en:'Other'},
+  qTitle:{de:'Qonto-Konto',ar:'حساب Qonto',en:'Qonto account'},
+  qBtn:{de:'Jetzt von der Bank holen',ar:'سحب الآن من البنك',en:'Pull from bank now'},
+  qInfo:{de:'Holt alle Buchungen (Ein- und Ausgänge) automatisch alle 30 Min. Vorschläge musst du bestätigen.',ar:'بيسحب كل الحركات (الواردة والصادرة) تلقائياً كل 30 دقيقة. الاقتراحات لازم تأكّدها إنت.',en:'Pulls all transactions (in and out) every 30 min. You confirm the suggestions.'},
+  qLast:{de:'Zuletzt: {d} · {n} neu',ar:'آخر سحب: {d} · {n} جديدة',en:'Last: {d} · {n} new'},
+  qBusy:{de:'Hole Buchungen von Qonto…',ar:'عم يسحب الحركات من Qonto…',en:'Pulling transactions from Qonto…'},
+  qDone:{de:'{n} neue Buchungen ({i} Eingänge, {o} Ausgänge) ✅',ar:'{n} حركة جديدة ({i} واردة، {o} صادرة) ✅',en:'{n} new transactions ({i} in, {o} out) ✅'},
+  qFail:{de:'Qonto nicht erreichbar — später nochmal',ar:'ما قدرنا نوصل لـ Qonto — جرّب بعدين',en:'Could not reach Qonto — try later'},
+  dupQ:{de:'Evtl. doppelt (schon aus Auszug importiert)',ar:'ممكن مكررة (انستوردت قبل من كشف)',en:'Possibly duplicate (already imported from a statement)'},
+  qOwner:{de:'Nur der Inhaber kann das starten',ar:'بس المالك بيقدر يشغّلها',en:'Only the owner can start this'},
   c_PLATFORM_PAYOUT:{de:'Plattform-Auszahlung',ar:'دفعة منصة',en:'Platform payout'},c_PRIVATE:{de:'Privat',ar:'خاص / سحب شخصي',en:'Private'},c_TRANSFER:{de:'Geldtransit',ar:'تحويل داخلي',en:'Internal transfer'},
-},{onChange(){draw();drawPrev()}});
+},{onChange(){draw();drawPrev();drawQ()}});
 
 const $=id=>document.getElementById(id);
 const t=(k,v)=>FT.t(k,v);
@@ -145,7 +159,7 @@ function draw(){
   $('transactions').innerHTML=list.map(x=>{
     const inn=x.amountCents>0,cands=SUG.get(x.id)||[];
     const sug=x.status==='UNMATCHED'?cands.map((c,i)=>`<div class="sug"><span class="l">💡 <b>${esc(t('sugg'))}:</b> ${esc(c.label)} · ${esc(eur(c.amountCents))} <span class="badge ${c.confidence}">${esc(tk(c.confidence))}</span></span><button class="btn small" type="button" data-ok="${esc(x.id)}" data-i="${i}">✅ ${esc(t('yes'))}</button></div>`).join(''):'';
-    const st=x.status==='MATCHED'?`<small>🔗 ${esc(t('matchedTo',{r:x.matchedEntityId||''}))}</small>`:'';
+    const st=x.status==='MATCHED'?`<small>🔗 ${esc(t('matchedTo',{r:x.matchedEntityId||''}))}</small>`:x.reviewReason==='POSSIBLE_DUPLICATE'?`<small class="badc">⚠️ ${esc(t('dupQ'))}</small>`:'';
     const cv=x.category||x.suggestedCategory||'';
     const cat=`<div class="cat"><select data-cat="${esc(x.id)}" class="${x.category?'saved':cv?'sug':''}"><option value="">${esc(t('catNone'))}</option>${CATL.map(c=>`<option value="${c}"${c===cv?' selected':''}>${esc(tk(`c_${c}`))}</option>`).join('')}</select>${!x.category&&cv?` <small class="mute">💡 ${esc(t('catSug'))}</small>`:''}</div>`;
     return `<div class="tx"><div class="top"><span class="e">${x.status==='MATCHED'?'✅':inn?'⬇️':'⬆️'}</span><span class="d"><b>${esc(x.description||t('noDesc'))}</b><small>${esc(fmtD(x.date))}${x.reference?' · '+esc(x.reference):''}</small>${st}</span><span class="amt ${inn?'in':'out'}">${esc(eur(x.amountCents))}</span></div>${cat}${sug}${x.status==='UNMATCHED'?`<button class="btn ghost small" type="button" data-man="${esc(x.id)}" style="margin-top:8px">✍️ ${esc(t('manual'))}</button>`:''}</div>`;
@@ -207,6 +221,16 @@ $('file').onchange=async()=>{
   $('file').value='';
 };
 document.querySelectorAll('.chip').forEach(c=>c.onclick=()=>{filter=c.dataset.f;draw()});
+// Qonto: Karte nur zeigen, wenn der Zugang in .env gesetzt ist
+var QST=null;
+function drawQ(){if(!QST)return;$('c-qonto').hidden=!QST.configured;$('qInfo').textContent=t('qInfo')+(QST.lastSync?' · '+t('qLast',{d:fmtD(QST.lastSync.at),n:QST.lastSync.added}):'')}
+async function loadQ(){try{const r=await fetch('/api/accounting/bank/qonto-status?ts='+Date.now());QST=r.ok?await r.json():null}catch(e){QST=null}drawQ()}
+$('qSync').onclick=async()=>{
+  $('qSync').disabled=true;say(t('qBusy'));
+  try{const r=await fetch('/api/accounting/bank/qonto-sync',{method:'POST'});const j=await r.json().catch(()=>({}));say(r.ok?t('qDone',{n:j.added||0,i:j.incoming||0,o:j.outgoing||0}):t(r.status===403?'qOwner':'qFail'))}catch(e){say(t('qFail'))}
+  $('qSync').disabled=false;loadQ();load();
+};
+loadQ();
 // Kontoauszug auch per Drag & Drop auf das Feld (nicht nur «Datei wählen»)
 {const drop=document.querySelector('.drop');if(drop){
   ['dragenter','dragover'].forEach(ev=>drop.addEventListener(ev,e=>{e.preventDefault();drop.classList.add('over')}));

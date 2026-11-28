@@ -65,8 +65,8 @@ Stand: 2026-11-28. Neu erzeugen: `node scripts/project-map.mjs`. Nicht von Hand 
 - `audit-options.mjs` — تدقيق الإضافات (قراءة فقط). ما بيعدّل ولا بيحذف أي شي.
 - `auth.js` — Rechte: PIN, Sitzungen, welche Rolle welche Seite/API darf, erlaubte Dateien · benutzt von: server-auth.js, server.js
 - `bank-ai.js` — Claude بيقرا كشف حساب البنك (PDF أو صورة) وبيطلع الحركات. معاينة بس، الاستيراد بعد موافقة عمر. · benutzt von: server.js
-- `bank-category.js` — Kategorie je Bankbuchung (nur Vorschlag; gespeichert wird erst nach Freigabe durch den Inhaber). · benutzt von: euer-draft.js, server.js
-- `bank-match.js` — اقتراحات مطابقة البنك (قراءة بس). عمر بيضغط ✅ والمطابقة بتنحفظ عن طريق /api/accounting/bank-transactions/match. · benutzt von: accounting-agent.js, server.js
+- `bank-category.js` — Kategorie je Bankbuchung (nur Vorschlag; gespeichert wird erst nach Freigabe durch den Inhaber). · benutzt von: euer-draft.js, qonto-sync.js, server.js
+- `bank-match.js` — اقتراحات مطابقة البنك (قراءة بس). عمر بيضغط ✅ والمطابقة بتنحفظ عن طريق /api/accounting/bank-transactions/match. · benutzt von: accounting-agent.js, qonto-sync.js, server.js
 - `bank-pay.js` — Zahlung per Banküberweisung (Pay-first). Reine Logik, ohne I/O, daher testbar. · benutzt von: server.js
 - `body-reader.js` — JSON-Body sicher lesen (Server-Modul, auth.js SERVER_FILES). · benutzt von: server-auth.js, server.js
 - `business-day.js` — "يوم الشغل": المحل بيسكّر بعد نص الليل، فأي شي قبل ساعة البداية (افتراضياً 5 الصبح) · benutzt von: accounting-agent.js, accounting-anomalies.js, accounting-export.js, accounting-health.js, customer-db.js
@@ -190,7 +190,7 @@ Stand: 2026-11-28. Neu erzeugen: `node scripts/project-map.mjs`. Nicht von Hand 
 - `project-map.js` — خريطة المشروع: كل ملف شو بيعمل (من أول تعليق فيه)، شو API بيعرّف، ومين بيستعملو. · benutzt von: manager-agent.js
 - `purchase-categories.js` — المشتريات حسب النوع (لحمة، خبز، خضرة…) من بنود الفواتير. قراءة بس. · benutzt von: accounting-agent.js, server.js
 - `push.js` — Web Push (RFC 8030 + RFC 8291 aes128gcm + VAPID RFC 8292) ohne Fremdbibliothek, nur node:crypto. · benutzt von: server.js
-- `qonto-sync.js` — liest eingehende Zahlungen von Qonto (Business API, nur Lesen) und legt sie als bankTransactions ab. · benutzt von: server.js
+- `qonto-sync.js` — liest Buchungen von Qonto (Business API, nur Lesen) und legt sie als bankTransactions ab. · benutzt von: server.js
 - `reminders.js` — تذكيرات يومية (خبز + Loco) على تلغرام وبوب-أب بالكاشير. · benutzt von: server.js
 - `reports.js` · benutzt von: reports.html
 - `run-local-ocr-generalization-controlled.js`
@@ -331,7 +331,7 @@ Stand: 2026-11-28. Neu erzeugen: `node scripts/project-map.mjs`. Nicht von Hand 
 - `README.md` — NARA – Restaurant Operations Platform
 - `web-prototype/README.md` — Website-Prototyp (Kunden-Seite)
 
-## Tests (128)
+## Tests (129)
 
 - `tests/accounting-agent.test.js`
 - `tests/accounting-books.test.js`
@@ -429,6 +429,7 @@ Stand: 2026-11-28. Neu erzeugen: `node scripts/project-map.mjs`. Nicht von Hand 
 - `tests/programming-log-server.test.js`
 - `tests/programming-log.test.js`
 - `tests/push.test.js`
+- `tests/qonto-sync-server.test.js`
 - `tests/qonto-sync.test.js`
 - `tests/qr-print-hold.test.js`
 - `tests/qr-token-security.test.js`
