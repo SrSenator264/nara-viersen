@@ -175,5 +175,44 @@
     - اختبارات: `tests/catalog-import.test.js` (8)، و`tests/catalog-import-server.test.js` (سيرفر حقيقي + Claude وهمي: الصلاحيات، القراءة، ملف فاشل، الموافقة، المخزون والفواتير ما تغيّرت، `cogsCents` = 0).
     - النتائج: `node --test --test-concurrency=2` بيعطي 872 ✅ + 3 skipped من 876 (الأحمر الوحيد `tse.test.js` المعروف). بـ `npm test` (concurrency 4) بتفشل كل مرة اختبارات مختلفة من الضغط (auth-server/resilience/simulate)، وكلها بتنجح لحالها. `i18n:audit` ✅. Playwright `pages-audit` لـ inventory-foundation و banking: 12/12 ✅.
     - ما انجرّب على فواتير حقيقية (بدها مفتاح AI بـ `.env`).
-  - الخطوة 3 — صندوق الرفع الموحّد الذكي (لسا).
+  - **الخطوة 3 — صندوق الرفع الموحّد الذكي (خلصت 2026-11-29):**
+    - `doc-router.js` بيصنّف بمرحلتين: قواعد بلا تكلفة (عناوين أعمدة الـ CSV، تجربة `parseUberCsv`، أسماء الملفات: Kontoauszug/Umsatzliste/أسماء المنصات/Miete/Strom…)، وإذا ما حسمت (< 0.85) بيعمل طلب Claude قصير (`classifyWithClaude`، `NARA_ROUTER_MODEL` أو `claude-haiku-5-5`). تحت 0.6 بيصير «اختار النوع».
+    - التوجيه، وكلو مسودة:
+      - فاتورة شراء ← مستند `SUPPLIER_INVOICE` + فاتورة `DRAFT` فيها بنود بالشكل اللي بتقبلو مراجعة الفواتير، والمورّد بيتطابق.
+      - مصروف ← مستند `EXPENSE_INVOICE` + فاتورة `DRAFT` مع `category` (الـ GuV بيقراها بعد الاعتماد)، والبنود بـ `expenseLines`.
+      - كشف منصة ← `platform-ingest`. وفاتورة عمولة من منصة بتروح لهون كمان.
+      - كشف بنك ← معاينة (`markDuplicates`)، والحركات بتنستورد `UNMATCHED` بس بعد الموافقة.
+    - `refineInvoiceType`: الفاتورة القصيرة من شركة خدمات (Stadtwerke، Telekom…) بتصير مصروف. تجّار البضاعة بيضلّوا مشتريات.
+    - موافقة بضغطة لكل مستند، بنفس فحوص `invoices/approve` (مورّد + تاريخ + إجمالي، والصافي + الضريبة = الإجمالي). ما في Wareneingang.
+    - «غيّر النوع» بيلغي المسودة القديمة (`CANCELLED`، ما بتنحذف)، والمستند القديم بيتعلّم `superseded`، وكشف المنصة المعلّق بيترفض. بعد الاعتماد ممنوع.
+    - منع التكرار بـ sha256. الطابور بالخلفية بيكمّل بعد restart.
+    - Routes (للمالك؛ مفتاح المدير = OWNER): `POST /api/doc-router/upload`، `GET /api/doc-router/inbox`، `POST /api/doc-router/:id/retype`، `POST /api/doc-router/:id/approve`.
+    - Audit: `DOCUMENT_RECEIVED`، `DOCUMENT_ROUTED`، `DOCUMENT_RETYPED`، `DOCUMENT_ROUTE_APPROVED`.
+    - **Telegram:** `telegram-accounting.js` بيبعت الملفات عبر `routeDocument`. **الشريك** بيوصلو «📥 وصل للمراجعة ✅» بس، بدون نوع ولا أرقام. المالك بيوصلو «وصل» وبعدين وين راح (`ownerRoutedText`). مسار `saveDocument` القديم بيضل احتياطي.
+    - الواجهة `doc-router-ui.js` بـ accounting-home و banking و inventory-foundation (تاب الفواتير)، بثلاث لغات، واللغة من `<html lang>`.
+    - `bank-ai.js` و`platform-statement.js` صاروا بيقبلوا `ANTHROPIC_BASE_URL` (للاختبار).
+    - اختبارات: `tests/doc-router.test.js` (14)، `tests/doc-router-server.test.js` (سيرفر + Claude وهمي)، `tests/e2e/doc-router.spec.mjs` (2). الـ E2E لقى bug بالواجهة: «غيّر النوع» كان يرجع للنوع القديم بعد إعادة الرسم، وانصلح.
+  - **بعد الخطوة 3 (بموافقة المالك بنفس الجلسة، بلا توقف):**
+    - **الاختبارات:** `npm test` صار `--test-concurrency=2`. و`programming-log-server.test.js` صار يفحص الـ PIN كرقم مستقل بس، مش جوّا IDs أو timestamps.
+    - **مطابقة الصادرة** (`bank-match.js`):
+      - أسماء بديلة (`MELKAA` = Meledi، و`supplier.aliases`/`bankName`).
+      - Skonto لحد 3%، بس إذا اسم المورّد أو رقم الفاتورة موجود بالوصف.
+      - تحويل واحد لـ 2–3 فواتير لنفس المورّد (`INVOICES` بـ `id1+id2`، وبتنحسب مستعملة بعدها).
+      - سحب المنصة: كشف بـ payout سالب أو رسوم مطابقة ← high، وإلا اقتراح `PLATFORM_FEES`.
+      - المسودات بتنقترح بثقة أقل.
+      - `bank-category`: سحب المنصة = `PLATFORM_FEES`. و`banking.html` فيها فلتر «الصادرة المفتوحة».
+      - اختبار: `tests/bank-match-outgoing.test.js`.
+    - **كاشف ارتفاع الأسعار** (`price-watch.js`):
+      - ≥ 10% مقابل آخر سعر بآخر 12 شهر (مع `HISTORICAL_IMPORT`). المقارنة بس بين نفس النوع: سعر الوحدة الأساسية مع سجل فيه `baseUnit`، وسعر العبوة مع نفس مقال المورّد.
+      - `POST /api/accounting/price-check` و`GET /api/accounting/price-alerts`.
+      - `price-watch-ui.js` بيعرض شريط تنبيه بمراجعة الفواتير.
+      - Telegram للمالك مرة لكل فاتورة (مسودة الصندوق أو عند `invoices/approve`).
+      - اختبار: `tests/price-watch.test.js`.
+    - **«شو ناقصنا»** بـ `accounting-home`: المستندات الواردة الناطرة، كشوف المنصات، ارتفاع الأسعار، وقائمة الشهر (البنك غير المطابق…). بتتحدّث بعد أي رفع.
+    - **التحقق النهائي (2026-11-29):**
+      - `npm test` (concurrency 2): 902 ✅ + 3 skipped من 906. الأحمر الوحيد تنظيف `tse.test.js` المعروف. بتشغيل قبلو فشلوا اختبارين من `auth-server` (ORDER_SYNC) من الضغط، ونجحوا لحالهم مرتين.
+      - `npm run i18n:audit` ✅.
+      - Playwright E2E كامل (`FLAMO_E2E_PORT=4179`، `NARA_NO_MONITOR=1`، Edge): **203 من 203 ✅**، ومعهم `doc-router.spec.mjs`.
+      - سيرفر قديم كان شغّال على 4179 (من 28.11 الساعة 18:16، `127.0.0.1` بس) انوقف بطلب المالك، والبورت فاضي هلق. ما انلمس سيرفر 4185 ولا TSE ولا builder.
+    - **الوكلاء:** `accounting-agent` فيه أدوات `incoming_documents` (مع الرافع والدور من Telegram) و`price_alerts`، و`bank` بيرجّع `unmatchedAll`. `manager-agent` بيحوّل هالأسئلة لـ `ask_accountant`. اختبار: `tests/agent-inbox-tools.test.js`.
 - **للمالك الصبح:** (1) `git push` ما مشي من اللابتوب (ما في تسجيل دخول GitHub بالـ git) — افتح GitHub Desktop واكبس «Push origin». (2) طابعة المطبخ: إذا بدك ولا نافذة طباعة أبداً، حط طابعة المطبخ على «Windows» أو «Netzwerk» من لوحة 🖨️ بالكاشير (الطباعة من السيرفر بدون نافذة). (3) مفاتيح `.env`: `ANTHROPIC_API_KEY` (قراءة PDF الكشوف والوكلاء)، و`NARA_SERVICE_KEY` إذا الجامع رح يشتغل من جهاز تاني. (4) جلسة الجامع لكل منصة: نسجّل دخول سوا مرة ونحفظ الـ storageState، ونضبط روابط البوابات. (5) أسماء منتجات بالمنيو لسا «IU Gene Burger / Iu Gene Taco» — بيانات المنيو، مو كود.

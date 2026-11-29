@@ -42,7 +42,7 @@ Stand: 2026-11-29. Neu erzeugen: `node scripts/project-map.mjs`. Nicht von Hand 
 - `web-prototype/datenschutz.html` — Datenschutzerklärung – Flamo Viersen
 - `web-prototype/impressum.html` — Impressum – Flamo Viersen
 
-## Code (Server & Frontend) (175)
+## Code (Server & Frontend) (179)
 
 - `accounting-agent.js` — المحاسب الذكي: وكيل مخصص للحسابات بس. · benutzt von: manager-agent.js, server.js
 - `accounting-anomalies.js` — "شي مو طبيعي" بالحسابات. قراءة بس، كل نتيجة = تنبيه مع سبب، والقرار عند عمر. · benutzt von: accounting-agent.js, accounting-weekly.js, server.js
@@ -66,13 +66,13 @@ Stand: 2026-11-29. Neu erzeugen: `node scripts/project-map.mjs`. Nicht von Hand 
 - `auth.js` — Rechte: PIN, Sitzungen, welche Rolle welche Seite/API darf, erlaubte Dateien · benutzt von: server-auth.js, server.js
 - `bank-ai.js` — Claude بيقرا كشف حساب البنك (PDF أو صورة) وبيطلع الحركات. معاينة بس، الاستيراد بعد موافقة عمر. · benutzt von: server.js
 - `bank-category.js` — Kategorie je Bankbuchung (nur Vorschlag; gespeichert wird erst nach Freigabe durch den Inhaber). · benutzt von: euer-draft.js, qonto-sync.js, server.js
-- `bank-match.js` — اقتراحات مطابقة البنك (قراءة بس). عمر بيضغط ✅ والمطابقة بتنحفظ عن طريق /api/accounting/bank-transactions/match. · benutzt von: accounting-agent.js, qonto-sync.js, server.js
+- `bank-match.js` — اقتراحات مطابقة البنك (قراءة بس). عمر بيضغط ✅ والمطابقة بتنحفظ عن طريق /api/accounting/bank-transactions/match. · benutzt von: accounting-agent.js, doc-router.js, qonto-sync.js, server.js
 - `bank-pay.js` — Zahlung per Banküberweisung (Pay-first). Reine Logik, ohne I/O, daher testbar. · benutzt von: server.js
 - `body-reader.js` — JSON-Body sicher lesen (Server-Modul, auth.js SERVER_FILES). · benutzt von: server-auth.js, server.js
 - `business-day.js` — "يوم الشغل": المحل بيسكّر بعد نص الليل، فأي شي قبل ساعة البداية (افتراضياً 5 الصبح) · benutzt von: accounting-agent.js, accounting-anomalies.js, accounting-export.js, accounting-health.js, customer-db.js
 - `catalog-import-jobs.js` — Stapel alter Rechnungen: Dateien ablegen, im Hintergrund nacheinander lesen, Vorschau halten. · benutzt von: server.js
 - `catalog-import-ui.js` — Tab «Alte Rechnungen → Artikel & Preise» in inventory-foundation.html. · benutzt von: inventory-foundation.html
-- `catalog-import.js` — alte Einkaufsrechnungen → Artikelstamm + Preisverlauf (nur Stammdaten). · benutzt von: catalog-import-jobs.js, server.js
+- `catalog-import.js` — alte Einkaufsrechnungen → Artikelstamm + Preisverlauf (nur Stammdaten). · benutzt von: catalog-import-jobs.js, doc-router.js, price-watch.js, server.js
 - `catalog.js` — Legacy preview records followed by sourced corrections. Owner approval still required before launch. · benutzt von: kasse.html
 - `clean-options.mjs` — clean-options.mjs (v2) — ترتيب قوائم الإضافات على الهيكل المتفق عليه:
 - `compact-benchmark-evidence.py`
@@ -95,8 +95,10 @@ Stand: 2026-11-29. Neu erzeugen: `node scripts/project-map.mjs`. Nicht von Hand 
 - `dispatch-engine.js` — عقل التوزيع: هدفه الوحيد إنو كل طلب يوصل بأسرع وقت. · benutzt von: delivery-quote.js, dispatch-service.js, platform-trips.js, server.js
 - `dispatch-learning.js` — البرنامج بيتعلّم من التوصيلات الحقيقية. · benutzt von: dispatch-service.js, platform-trips.js
 - `dispatch-service.js` — بيجهّز معطيات عقل التوزيع من بيانات NARA: · benutzt von: customer-db.js, delivery-quote.js, platform-trips.js, server.js
+- `doc-router-ui.js` — Gemeinsamer Beleg-Eingang (accounting-home, banking, inventory-foundation): Dateien rein → KI sortiert → Entwurf am richtigen Ort. · benutzt von: accounting-home.html, banking.html, inventory-foundation.html
+- `doc-router.js` — Ein Eingang für alle Belege (Web-Upload + Telegram): erkennen → an die richtige Stelle als Entwurf. · benutzt von: server.js, telegram-accounting.js
 - `driver-tracker.js` · benutzt von: server.js
-- `euer-draft.js` — مسودة EÜR (Einnahmenüberschussrechnung) لسنة كاملة، ونفس الحساب لأي فترة (الربح والخسارة الشهري). قراءة بس، تحضير للمراجعة، مو إقرار. · benutzt von: accounting-agent.js, bank-category.js, server.js
+- `euer-draft.js` — مسودة EÜR (Einnahmenüberschussrechnung) لسنة كاملة، ونفس الحساب لأي فترة (الربح والخسارة الشهري). قراءة بس، تحضير للمراجعة، مو إقرار. · benutzt von: accounting-agent.js, bank-category.js, doc-router.js, server.js
 - `extra-category.js` — كاتيغوري "Extra / اكسترا" بالكاشير + خيار "دبل مكونات" للساندويشات والهوت دوغ. · benutzt von: server.js
 - `fcm.js` — Firebase Cloud Messaging (HTTP v1) fuer die Fahrer-APK, ohne Fremdbibliothek (nur node:crypto + fetch). · benutzt von: server.js
 - `flamo-ai.js` — Flamo, der KI-Verkäufer der Kundenseite. · benutzt von: server.js
@@ -186,6 +188,8 @@ Stand: 2026-11-29. Neu erzeugen: `node scripts/project-map.mjs`. Nicht von Hand 
 - `platform-trips.js` — NARA بيتعلّم الخريطة من سواقينّا وهني عم يشتغلوا بتطبيق Lieferando. · benutzt von: server.js
 - `playwright.config.mjs` — اختبارات E2E لـ Flamo.  التشغيل: npm run test:e2e
 - `prep-learning.js` — البرنامج بيتعلّم قديش كل صنف بياخد بالمطبخ، وبيتوقع إيمتى الطلب بيخلص. · benutzt von: delivery-quote.js, dispatch-service.js, server.js
+- `price-watch-ui.js` — Hinweis «Preis gestiegen ≥ 10 %» in der Rechnungs-Prüfmaske (inventory-foundation). Liest nur die Felder, ändert nichts. · benutzt von: inventory-foundation.html
+- `price-watch.js` — Preisanstieg erkennen: neuer Einkaufspreis vs. letzter Preis desselben Artikels (purchasePriceHistory, · benutzt von: accounting-agent.js, server.js
 - `print-service.js` — الطباعة من السيرفر مباشرة، بلا نافذة طباعة. · benutzt von: server.js, tests/day-closing-routes.test.js
 - `programming-log.js` — Programmierprotokoll (سجل تغييرات برمجة الكاسة) für das Finanzamt / Kassen-Nachschau. · benutzt von: server.js
 - `project-agent-tools.js` — Restricted tool gateway for the NARA project assistant. · benutzt von: server.js
@@ -334,7 +338,7 @@ Stand: 2026-11-29. Neu erzeugen: `node scripts/project-map.mjs`. Nicht von Hand 
 - `README.md` — NARA – Restaurant Operations Platform
 - `web-prototype/README.md` — Website-Prototyp (Kunden-Seite)
 
-## Tests (131)
+## Tests (137)
 
 - `tests/accounting-agent.test.js`
 - `tests/accounting-books.test.js`
@@ -343,6 +347,7 @@ Stand: 2026-11-29. Neu erzeugen: `node scripts/project-map.mjs`. Nicht von Hand 
 - `tests/accounting-health.test.js`
 - `tests/accounting-smart.test.js`
 - `tests/admin-history.test.js`
+- `tests/agent-inbox-tools.test.js`
 - `tests/alerts-monitor.test.js`
 - `tests/android-app.test.js`
 - `tests/auth-kasse-list.test.js`
@@ -350,6 +355,7 @@ Stand: 2026-11-29. Neu erzeugen: `node scripts/project-map.mjs`. Nicht von Hand 
 - `tests/auth-server.test.js`
 - `tests/auth.test.js`
 - `tests/bank-category.test.js`
+- `tests/bank-match-outgoing.test.js`
 - `tests/bank-pay.test.js`
 - `tests/body-reader.test.js`
 - `tests/boot-and-shared.test.js`
@@ -374,12 +380,15 @@ Stand: 2026-11-29. Neu erzeugen: `node scripts/project-map.mjs`. Nicht von Hand 
 - `tests/dispatch-manual.test.js`
 - `tests/dispatch-scenarios.test.js`
 - `tests/dispatch-service.test.js`
+- `tests/doc-router-server.test.js`
+- `tests/doc-router.test.js`
 - `tests/documents-archive-copy.test.js`
 - `tests/door-pay-server.test.js`
 - `tests/driver-claim-server.test.js`
 - `tests/driver-claim.test.js`
 - `tests/driver-track-server.test.js`
 - `tests/driver-tracker.test.js`
+- `tests/e2e/doc-router.spec.mjs`
 - `tests/e2e/e2e-env.mjs`
 - `tests/e2e/helpers/flow.mjs`
 - `tests/e2e/kasse-ui.spec.mjs`
@@ -429,6 +438,7 @@ Stand: 2026-11-29. Neu erzeugen: `node scripts/project-map.mjs`. Nicht von Hand 
 - `tests/platform-statement.test.js`
 - `tests/platform-status.test.js`
 - `tests/platform-trips.test.js`
+- `tests/price-watch.test.js`
 - `tests/print-service.test.js`
 - `tests/printer-panel-accept-switch.test.js`
 - `tests/programming-log-server.test.js`
