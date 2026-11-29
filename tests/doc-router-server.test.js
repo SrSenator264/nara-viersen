@@ -86,4 +86,9 @@ test('Beleg-Router: hochladen → sortiert → Entwurf; Freigabe per Klick; Rech
   // gleicher Upload nochmal = Duplikat
   assert.equal((await call('POST', '/api/doc-router/upload', { files: [files[0]] }, owner)).json.items[0].duplicate, true);
   assert.ok(data.auditEvents.filter(e => e.type === 'DOCUMENT_ROUTED').length >= 4);
+  // Preis-Hinweise: Endpunkte antworten (Inhalt in tests/price-watch.test.js)
+  const pc = await call('POST', '/api/accounting/price-check', { invoice: { supplierId: null, invoiceDate: '2026-11-20', lineItems: [{ code: 'T1', unitPrice: 5 }] } }, owner);
+  assert.equal(pc.status, 200); assert.deepEqual(pc.json.alerts, []); assert.equal(pc.json.threshold, 10);
+  assert.equal((await call('GET', '/api/accounting/price-alerts', null, owner)).status, 200);
+  assert.equal((await call('GET', '/api/accounting/price-alerts')).status, 401);
 });
