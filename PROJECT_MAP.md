@@ -1,6 +1,6 @@
 # PROJECT_MAP — Flamo (automatisch erzeugt)
 
-Stand: 2026-11-28. Neu erzeugen: `node scripts/project-map.mjs`. Nicht von Hand bearbeiten.
+Stand: 2026-11-29. Neu erzeugen: `node scripts/project-map.mjs`. Nicht von Hand bearbeiten.
 
 ## Seiten (HTML) (37)
 
@@ -42,7 +42,7 @@ Stand: 2026-11-28. Neu erzeugen: `node scripts/project-map.mjs`. Nicht von Hand 
 - `web-prototype/datenschutz.html` — Datenschutzerklärung – Flamo Viersen
 - `web-prototype/impressum.html` — Impressum – Flamo Viersen
 
-## Code (Server & Frontend) (172)
+## Code (Server & Frontend) (175)
 
 - `accounting-agent.js` — المحاسب الذكي: وكيل مخصص للحسابات بس. · benutzt von: manager-agent.js, server.js
 - `accounting-anomalies.js` — "شي مو طبيعي" بالحسابات. قراءة بس، كل نتيجة = تنبيه مع سبب، والقرار عند عمر. · benutzt von: accounting-agent.js, accounting-weekly.js, server.js
@@ -70,6 +70,9 @@ Stand: 2026-11-28. Neu erzeugen: `node scripts/project-map.mjs`. Nicht von Hand 
 - `bank-pay.js` — Zahlung per Banküberweisung (Pay-first). Reine Logik, ohne I/O, daher testbar. · benutzt von: server.js
 - `body-reader.js` — JSON-Body sicher lesen (Server-Modul, auth.js SERVER_FILES). · benutzt von: server-auth.js, server.js
 - `business-day.js` — "يوم الشغل": المحل بيسكّر بعد نص الليل، فأي شي قبل ساعة البداية (افتراضياً 5 الصبح) · benutzt von: accounting-agent.js, accounting-anomalies.js, accounting-export.js, accounting-health.js, customer-db.js
+- `catalog-import-jobs.js` — Stapel alter Rechnungen: Dateien ablegen, im Hintergrund nacheinander lesen, Vorschau halten. · benutzt von: server.js
+- `catalog-import-ui.js` — Tab «Alte Rechnungen → Artikel & Preise» in inventory-foundation.html. · benutzt von: inventory-foundation.html
+- `catalog-import.js` — alte Einkaufsrechnungen → Artikelstamm + Preisverlauf (nur Stammdaten). · benutzt von: catalog-import-jobs.js, server.js
 - `catalog.js` — Legacy preview records followed by sourced corrections. Owner approval still required before launch. · benutzt von: kasse.html
 - `clean-options.mjs` — clean-options.mjs (v2) — ترتيب قوائم الإضافات على الهيكل المتفق عليه:
 - `compact-benchmark-evidence.py`
@@ -331,7 +334,7 @@ Stand: 2026-11-28. Neu erzeugen: `node scripts/project-map.mjs`. Nicht von Hand 
 - `README.md` — NARA – Restaurant Operations Platform
 - `web-prototype/README.md` — Website-Prototyp (Kunden-Seite)
 
-## Tests (129)
+## Tests (131)
 
 - `tests/accounting-agent.test.js`
 - `tests/accounting-books.test.js`
@@ -352,6 +355,8 @@ Stand: 2026-11-28. Neu erzeugen: `node scripts/project-map.mjs`. Nicht von Hand 
 - `tests/boot-and-shared.test.js`
 - `tests/burger-builder.test.js`
 - `tests/business-day.test.js`
+- `tests/catalog-import-server.test.js`
+- `tests/catalog-import.test.js`
 - `tests/customer-book.test.js`
 - `tests/customer-db.test.js`
 - `tests/customers-sync.test.js`
