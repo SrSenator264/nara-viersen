@@ -71,7 +71,7 @@ main{max-width:760px;margin:0 auto;padding:14px;display:flex;flex-direction:colu
   <section class="card" id="c-prev" hidden></section>
   <section class="card">
     <h2>🔗 <span data-t="txh"></span></h2>
-    <div class="chips"><button class="chip on" data-f="open" type="button" data-t="fOpen"></button><button class="chip" data-f="uncat" type="button" data-t="fUncat"></button><button class="chip" data-f="all" type="button" data-t="fAll"></button></div>
+    <div class="chips"><button class="chip on" data-f="open" type="button" data-t="fOpen"></button><button class="chip" data-f="out" type="button" data-t="fOut"></button><button class="chip" data-f="uncat" type="button" data-t="fUncat"></button><button class="chip" data-f="all" type="button" data-t="fAll"></button></div>
     <button class="btn small" id="sureAll" type="button" hidden style="margin-bottom:8px"></button>
     <button class="btn small" id="catAll" type="button" hidden style="margin-bottom:8px"></button>
     <div id="transactions" class="mute" data-t="loading"></div>
@@ -118,6 +118,7 @@ FT.init({
   sureDone:{de:'{n} Treffer gespeichert ✅',ar:'انحفظت {n} مطابقة ✅',en:'{n} matches saved ✅'},
   noOk:{de:'Abgleich konnte nicht gespeichert werden',ar:'ما انحفظت المطابقة',en:'Could not save the match'},
   pick:{de:'Bitte zuerst eine Datei wählen',ar:'اختار ملف أول',en:'Choose a file first'},
+  fOut:{de:'Ausgänge offen',ar:'الصادرة المفتوحة',en:'Open outgoing'},
   fUncat:{de:'Ohne Kategorie',ar:'بدون فئة',en:'No category'},
   catNone:{de:'— Kategorie —',ar:'— الفئة —',en:'— Category —'},
   catSug:{de:'Vorschlag',ar:'اقتراح',en:'suggested'},
@@ -155,7 +156,7 @@ async function load(){
   draw();
 }
 function draw(){
-  const list=TX.filter(x=>filter==='all'||(filter==='uncat'?!x.category:x.status==='UNMATCHED')).sort((a,b)=>String(b.date).localeCompare(String(a.date)));
+  const list=TX.filter(x=>filter==='all'||(filter==='uncat'?!x.category:filter==='out'?x.status==='UNMATCHED'&&x.amountCents<0:x.status==='UNMATCHED')).sort((a,b)=>String(b.date).localeCompare(String(a.date)));
   document.querySelectorAll('.chip').forEach(c=>c.classList.toggle('on',c.dataset.f===filter));
   $('transactions').innerHTML=list.map(x=>{
     const inn=x.amountCents>0,cands=SUG.get(x.id)||[];

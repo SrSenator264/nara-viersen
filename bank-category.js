@@ -23,12 +23,13 @@ const RULES = [
   ['OTHER', /rundfunk|anthropic/i],
 ];
 
-const MATCHED = { PLATFORM_PAYOUT: 'PLATFORM_PAYOUT', PLATFORM_STATEMENT: 'PLATFORM_PAYOUT', PAYROLL: 'WAGES' };
+const MATCHED = { PLATFORM_PAYOUT: 'PLATFORM_PAYOUT', PLATFORM_STATEMENT: 'PLATFORM_PAYOUT', PLATFORM_FEES: 'PLATFORM_FEES', PAYROLL: 'WAGES' };
 
 // Vorschlag für eine Buchung: gespeicherte Kategorie > Abgleich > Regel > null
 function suggest(tx) {
   if (tx.category && ALL.includes(tx.category)) return { category: tx.category, source: 'SAVED' };
-  if (tx.status === 'MATCHED' && MATCHED[tx.matchedEntityType]) return { category: MATCHED[tx.matchedEntityType], source: 'MATCH' };
+  // Abbuchung durch eine Plattform (Lastschrift Provision/Gebühren) = Plattform-Gebühren, nicht Auszahlung
+  if (tx.status === 'MATCHED' && MATCHED[tx.matchedEntityType]) return { category: Number(tx.amountCents) < 0 && /^PLATFORM_/.test(tx.matchedEntityType) ? 'PLATFORM_FEES' : MATCHED[tx.matchedEntityType], source: 'MATCH' };
   const text = [tx.description, tx.reference].filter(Boolean).join(' ');
   for (const [cat, re] of RULES) if (re.test(text)) return { category: cat, source: 'RULE' };
   return null;
