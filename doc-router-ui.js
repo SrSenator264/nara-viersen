@@ -89,10 +89,10 @@
     $('dr-list').innerHTML = list.map(x => {
       const tk = x.target && x.target.kind, canApprove = x.status === 'ROUTED' && tk && tk !== 'DOCUMENT', canRetype = !['APPROVED', 'QUEUED', 'ROUTING'].includes(x.status);
       const href = tk === 'INVOICE' || tk === 'DOCUMENT' ? 'inventory-foundation.html#invoices' : tk === 'PLATFORM_INBOX' ? 'accounting-home.html#pst-inbox' : tk === 'BANK_PREVIEW' && x.status === 'APPROVED' ? 'banking.html' : null;
-      const cur = (x.classification && x.classification.type) || '';
+      const cur = (open[x.id] && open[x.id].type) || (x.classification && x.classification.type) || ''; // gewählte Art bleibt nach dem Neuzeichnen stehen
       const re = open[x.id] ? `<div class="dr-act"><select data-rt="${esc(x.id)}">${TYPES.map(ty => `<option value="${ty}"${ty === cur ? ' selected' : ''}>${esc(t('t_' + ty))}</option>`).join('')}</select>
-        <select data-rc="${esc(x.id)}" ${(open[x.id].type || cur) === 'EXPENSE' ? '' : 'hidden'}>${CATS.map(c => `<option value="${c}"${c === (x.classification && x.classification.category) ? ' selected' : ''}>${esc(t('c_' + c))}</option>`).join('')}</select>
-        <select data-rp="${esc(x.id)}" ${(open[x.id].type || cur) === 'PLATFORM_STATEMENT' ? '' : 'hidden'}>${Object.keys(PF).map(p => `<option value="${p}"${p === (x.classification && x.classification.platform) ? ' selected' : ''}>${esc(PF[p])}</option>`).join('')}</select>
+        <select data-rc="${esc(x.id)}" ${cur === 'EXPENSE' ? '' : 'hidden'}>${CATS.map(c => `<option value="${c}"${c === (x.classification && x.classification.category) ? ' selected' : ''}>${esc(t('c_' + c))}</option>`).join('')}</select>
+        <select data-rp="${esc(x.id)}" ${cur === 'PLATFORM_STATEMENT' ? '' : 'hidden'}>${Object.keys(PF).map(p => `<option value="${p}"${p === (x.classification && x.classification.platform) ? ' selected' : ''}>${esc(PF[p])}</option>`).join('')}</select>
         <button type="button" data-ra="${esc(x.id)}">${esc(t('apply'))}</button></div>` : '';
       const bank = x.bank && open['b' + x.id] ? `<div class="dr-bank">${x.bank.transactions.map(b => `<div class="${b.duplicate ? 'dup' : ''}"><span>${esc(day(b.date))} · ${esc(b.description)}</span><b dir="ltr">${esc(eur(b.amountCents / 100))}</b></div>`).join('')}</div>` : '';
       return `<div class="dr-item"><div class="dr-top"><b>${esc(x.filename)}</b>${badge(x)}</div>
