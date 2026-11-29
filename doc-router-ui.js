@@ -1,0 +1,147 @@
+'use strict';
+// Gemeinsamer Beleg-Eingang (accounting-home, banking, inventory-foundation): Dateien rein → KI sortiert → Entwurf am richtigen Ort.
+// Freigabe nur per Klick des Inhabers. Mount: <section id="doc-router"></section>. Sprache: <html lang> (FT / nara-i18n setzen sie).
+(() => {
+  const L = {
+    title: { de: 'Belege einwerfen', ar: 'صندوق المستندات', en: 'Drop documents' },
+    help: { de: 'Rechnung, Nebenkosten, Plattform-Abrechnung oder Kontoauszug — einfach hier rein. Die KI sortiert, alles bleibt Entwurf bis du freigibst.', ar: 'فاتورة، مصروف، كشف منصة أو كشف بنك — ارميه هون. الذكاء الاصطناعي بيصنّفو، وكلشي بيضل مسودة لحتى توافق.', en: 'Invoice, running cost, platform statement or bank statement — drop it here. AI sorts it; everything stays a draft until you approve.' },
+    pick: { de: 'Dateien wählen oder hierher ziehen (PDF, Foto, CSV · max. {n})', ar: 'اختار ملفات أو اسحبها لهون (PDF، صورة، CSV · أكتر شي {n})', en: 'Choose or drag files here (PDF, photo, CSV · max {n})' },
+    noKey: { de: 'Ohne ANTHROPIC_API_KEY in .env werden nur CSV und eindeutige Dateinamen erkannt — den Rest wählst du selbst.', ar: 'بلا ANTHROPIC_API_KEY بـ .env بس الـ CSV والأسماء الواضحة بتنعرف — الباقي بتختارو إنت.', en: 'Without ANTHROPIC_API_KEY in .env only CSV and clear file names are recognised — you choose the rest.' },
+    sending: { de: 'Wird hochgeladen…', ar: 'عم يرفع…', en: 'Uploading…' },
+    sent: { de: '{n} angekommen — wird sortiert', ar: 'وصل {n} — عم يتصنّف', en: '{n} received — sorting' },
+    dup: { de: 'schon da', ar: 'موجود من قبل', en: 'already there' },
+    fail: { de: 'Hochladen fehlgeschlagen', ar: 'ما زبط الرفع', en: 'Upload failed' },
+    owner: { de: 'Nur der Inhaber', ar: 'بس المالك', en: 'Owner only' },
+    list: { de: 'Eingegangene Belege', ar: 'المستندات الواردة', en: 'Incoming documents' },
+    none: { de: 'Noch nichts eingegangen', ar: 'لسا ما وصل شي', en: 'Nothing yet' },
+    more: { de: 'Alle zeigen ({n})', ar: 'اعرض الكل ({n})', en: 'Show all ({n})' },
+    t_PURCHASE_INVOICE: { de: 'Einkaufsrechnung', ar: 'فاتورة شراء', en: 'Purchase invoice' }, t_EXPENSE: { de: 'Ausgabe', ar: 'مصروف', en: 'Expense' },
+    t_PLATFORM_STATEMENT: { de: 'Plattform-Abrechnung', ar: 'كشف منصة', en: 'Platform statement' }, t_BANK_STATEMENT: { de: 'Kontoauszug', ar: 'كشف بنك', en: 'Bank statement' }, t_UNKNOWN: { de: 'Unklar', ar: 'مو واضح', en: 'Unclear' },
+    c_RENT: { de: 'Miete', ar: 'إيجار', en: 'Rent' }, c_ENERGY: { de: 'Energie', ar: 'كهربا وغاز ومي', en: 'Energy' }, c_TELECOM: { de: 'Telefon / Internet', ar: 'تلفون وإنترنت', en: 'Phone / internet' }, c_INSURANCE: { de: 'Versicherung / Beiträge', ar: 'تأمين واشتراكات', en: 'Insurance / fees' },
+    c_VEHICLE: { de: 'Fahrzeug', ar: 'سيارة', en: 'Vehicle' }, c_MARKETING: { de: 'Werbung', ar: 'تسويق', en: 'Marketing' }, c_EQUIPMENT_SMALL: { de: 'Wartung / Kleingeräte', ar: 'صيانة ومعدات صغيرة', en: 'Maintenance / small equipment' }, c_BANK_FEES: { de: 'Bank / Zahlung', ar: 'بنك ودفع', en: 'Bank / payment' }, c_OTHER: { de: 'Sonstiges', ar: 'متفرقات', en: 'Other' },
+    s_QUEUED: { de: 'wartet', ar: 'بالدور', en: 'queued' }, s_ROUTING: { de: 'wird gelesen…', ar: 'عم ينقرا…', en: 'reading…' }, s_ROUTED: { de: 'wartet auf Freigabe', ar: 'بانتظار موافقتك', en: 'awaiting approval' },
+    s_NEEDS_TYPE: { de: 'Art wählen', ar: 'اختار النوع', en: 'choose type' }, s_FAILED: { de: 'nicht gelesen', ar: 'ما انقرا', en: 'not read' }, s_DUPLICATE: { de: 'schon gespeichert', ar: 'محفوظ من قبل', en: 'already saved' }, s_APPROVED: { de: 'freigegeben ✅', ar: 'معتمد ✅', en: 'approved ✅' },
+    approve: { de: 'Freigeben', ar: 'اعتمد', en: 'Approve' }, open: { de: 'Öffnen', ar: 'افتح', en: 'Open' }, retype: { de: 'Art ändern', ar: 'غيّر النوع', en: 'Change type' }, apply: { de: 'Übernehmen', ar: 'طبّق', en: 'Apply' },
+    review: { de: 'In «Rechnung prüfen» öffnen (Lesen fehlgeschlagen oder Positionen prüfen)', ar: 'افتحها بـ «مراجعة الفواتير» (القراءة ناقصة أو لازم تراجع البنود)', en: 'Open in invoice review (reading incomplete or lines to check)' },
+    askInv: { de: 'Rechnung für die Buchhaltung freigeben?\n{s}\nKein Wareneingang, kein Lager.', ar: 'نعتمد الفاتورة للمحاسبة؟\n{s}\nبدون إدخال مخزون.', en: 'Approve invoice for accounting?\n{s}\nNo goods receipt, no stock.' },
+    askPf: { de: 'Plattform-Abrechnung in die Buchhaltung übernehmen?', ar: 'نحفظ كشف المنصة بالحسابات؟', en: 'Save platform statement to accounting?' },
+    askBank: { de: '{n} neue Buchungen übernehmen? (werden als offen importiert, Abgleich danach)', ar: 'نستورد {n} حركة جديدة؟ (بتدخل مفتوحة، والمطابقة بعدين)', en: 'Import {n} new transactions? (as open, match afterwards)' },
+    okInv: { de: 'Freigegeben ✅', ar: 'انعتمدت ✅', en: 'Approved ✅' }, okBank: { de: '{n} Buchungen importiert ✅', ar: 'انستوردت {n} حركة ✅', en: '{n} transactions imported ✅' },
+    e_MISSING_FIELDS: { de: 'Es fehlt: {f} — bitte in «Rechnung prüfen» ergänzen', ar: 'ناقص: {f} — كمّلها بـ «مراجعة الفواتير»', en: 'Missing: {f} — complete it in invoice review' },
+    e_NET_VAT_MISMATCH: { de: 'Netto + MwSt ≠ Brutto — bitte prüfen', ar: 'الصافي + الضريبة ≠ الإجمالي — راجعها', en: 'Net + VAT ≠ gross — please check' },
+    e_other: { de: 'Ging nicht ({c})', ar: 'ما زبط ({c})', en: 'Failed ({c})' },
+    bankHead: { de: '{n} Buchungen · {k} neu', ar: '{n} حركة · {k} جديدة', en: '{n} transactions · {k} new' },
+  };
+  const TYPES = ['PURCHASE_INVOICE', 'EXPENSE', 'PLATFORM_STATEMENT', 'BANK_STATEMENT'], CATS = ['RENT', 'ENERGY', 'TELECOM', 'INSURANCE', 'EQUIPMENT_SMALL', 'VEHICLE', 'MARKETING', 'BANK_FEES', 'OTHER'];
+  const PF = { LIEFERANDO: 'Lieferando', UBER_EATS: 'Uber Eats', WOLT: 'Wolt', SIDES: 'Sides / Loco', LANCH: 'Lanch', JUST_VIRTUAL: 'Just Virtual' };
+  const ICON = { PURCHASE_INVOICE: '🧾', EXPENSE: '💡', PLATFORM_STATEMENT: '🛵', BANK_STATEMENT: '🏦', UNKNOWN: '❓' };
+  const lang = () => { const l = String(document.documentElement.lang || localStorage.getItem('nara.language') || 'de').slice(0, 2); return ['de', 'ar', 'en'].includes(l) ? l : 'de'; };
+  const t = (k, v) => String((L[k] && (L[k][lang()] || L[k].de)) || k).replace(/\{(\w+)\}/g, (_, x) => v && v[x] != null ? v[x] : '');
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const loc = () => (lang() === 'ar' ? 'ar' : lang() === 'en' ? 'en-GB' : 'de-DE');
+  const eur = n => n == null ? '' : new Intl.NumberFormat(loc(), { style: 'currency', currency: 'EUR' }).format(n);
+  const day = s => { try { return s ? new Intl.DateTimeFormat(loc(), { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'UTC' }).format(new Date(String(s).slice(0, 10) + 'T00:00:00Z')) : ''; } catch (e) { return s; } };
+
+  const host = document.getElementById('doc-router');
+  if (!host) return;
+  if (!document.getElementById('dr-style')) {
+    const st = document.createElement('style'); st.id = 'dr-style';
+    st.textContent = '#doc-router .dr-drop{display:flex;flex-direction:column;align-items:center;gap:6px;padding:18px;border:2px dashed #e7b9a6;border-radius:14px;cursor:pointer;text-align:center}#doc-router .dr-drop.over{background:#fff3ee;border-color:#ef491d}#doc-router .dr-drop input{display:none}'
+      + '#doc-router .dr-item{border-top:1px solid #eee;padding:10px 0;display:flex;flex-direction:column;gap:6px}#doc-router .dr-top{display:flex;gap:10px;align-items:center;flex-wrap:wrap}#doc-router .dr-top b{flex:1;min-width:160px;word-break:break-word}'
+      + '#doc-router .dr-badge{font-size:.78rem;border-radius:8px;padding:2px 8px;background:#eee}#doc-router .dr-badge.wait{background:#ffe8cc;color:#9a5200}#doc-router .dr-badge.ok{background:#d9f2e3;color:#14743c}#doc-router .dr-badge.bad{background:#fde2e1;color:#a0221b}'
+      + '#doc-router .dr-act{display:flex;gap:8px;flex-wrap:wrap;align-items:center}#doc-router .dr-act button,#doc-router .dr-act a,#doc-router .dr-act select{min-height:36px;border-radius:10px;padding:4px 12px;font:inherit}#doc-router .dr-act button.pri{background:#ef491d;color:#fff;border:0}'
+      + '#doc-router .dr-mute{color:#666;font-size:.88rem}#doc-router .dr-bank{max-height:220px;overflow:auto;font-size:.86rem}#doc-router .dr-bank div{display:flex;gap:8px;justify-content:space-between;padding:3px 0}#doc-router .dr-bank .dup{opacity:.45}';
+    document.head.appendChild(st);
+  }
+  host.innerHTML = '<h2>📥 <span id="dr-title"></span></h2><p class="dr-mute" id="dr-help"></p><p class="dr-mute" id="dr-nokey" hidden></p>'
+    + '<label class="dr-drop" id="dr-drop"><span style="font-size:1.6rem">📄</span><b id="dr-pick"></b><input id="dr-files" type="file" multiple accept=".pdf,application/pdf,image/png,image/jpeg,.csv,text/csv"></label>'
+    + '<p id="dr-msg" class="dr-mute" role="status"></p><h3 id="dr-list-h"></h3><div id="dr-list"></div><button type="button" id="dr-more" hidden></button>';
+  const $ = id => document.getElementById(id);
+  let S = { items: [], aiReady: true, maxFiles: 10, busy: 0 }, all = false, timer = null, open = {}, forbidden = false;
+
+  function labels() {
+    $('dr-title').textContent = t('title'); $('dr-help').textContent = t('help'); $('dr-pick').textContent = t('pick', { n: S.maxFiles });
+    $('dr-nokey').textContent = t('noKey'); $('dr-nokey').hidden = !!S.aiReady; $('dr-list-h').textContent = t('list');
+  }
+  const say = s => { $('dr-msg').textContent = s; };
+  async function load() {
+    clearTimeout(timer);
+    try { const r = await fetch('/api/doc-router/inbox?ts=' + Date.now()); if (r.status === 403 || r.status === 401) { forbidden = true; host.hidden = true; return; } if (r.ok) S = await r.json(); } catch (e) { /* offline */ }
+    labels(); draw();
+    if (S.busy) timer = setTimeout(load, 3000);
+    document.dispatchEvent(new CustomEvent('doc-router-updated', { detail: { pending: S.pending || 0 } }));
+  }
+  function what(x) {
+    const c = x.classification || {}, ty = c.type || (x.status === 'NEEDS_TYPE' ? 'UNKNOWN' : null);
+    if (!ty) return '';
+    return (ICON[ty] || '') + ' ' + t('t_' + ty) + (c.category ? ' · ' + t('c_' + c.category) : '') + (c.platform ? ' · ' + (PF[c.platform] || c.platform) : '') + (c.confidence != null && c.by !== 'OWNER' ? ' (' + Math.round(c.confidence * 100) + '%)' : '');
+  }
+  function summary(x) {
+    const s = x.summary; if (!s) return '';
+    if (s.supplierName || s.totalAmount != null) return [s.supplierName, s.invoiceNumber, day(s.invoiceDate), eur(s.totalAmount)].filter(Boolean).join(' · ');
+    if (s.platform) return [PF[s.platform] || s.platform, s.periodFrom && s.periodTo ? day(s.periodFrom) + ' – ' + day(s.periodTo) : '', s.payoutCents != null ? eur(s.payoutCents / 100) : ''].filter(Boolean).join(' · ');
+    if (s.count != null) return t('bankHead', { n: s.count, k: s.newCount });
+    return '';
+  }
+  const badge = x => `<span class="dr-badge ${x.status === 'APPROVED' ? 'ok' : ['FAILED', 'NEEDS_TYPE'].includes(x.status) ? 'bad' : x.status === 'ROUTED' ? 'wait' : ''}">${esc(t('s_' + x.status))}</span>`;
+  function draw() {
+    const list = (S.items || []).slice(0, all ? 200 : 8);
+    $('dr-list').innerHTML = list.map(x => {
+      const tk = x.target && x.target.kind, canApprove = x.status === 'ROUTED' && tk && tk !== 'DOCUMENT', canRetype = !['APPROVED', 'QUEUED', 'ROUTING'].includes(x.status);
+      const href = tk === 'INVOICE' || tk === 'DOCUMENT' ? 'inventory-foundation.html#invoices' : tk === 'PLATFORM_INBOX' ? 'accounting-home.html#pst-inbox' : tk === 'BANK_PREVIEW' && x.status === 'APPROVED' ? 'banking.html' : null;
+      const cur = (x.classification && x.classification.type) || '';
+      const re = open[x.id] ? `<div class="dr-act"><select data-rt="${esc(x.id)}">${TYPES.map(ty => `<option value="${ty}"${ty === cur ? ' selected' : ''}>${esc(t('t_' + ty))}</option>`).join('')}</select>
+        <select data-rc="${esc(x.id)}" ${(open[x.id].type || cur) === 'EXPENSE' ? '' : 'hidden'}>${CATS.map(c => `<option value="${c}"${c === (x.classification && x.classification.category) ? ' selected' : ''}>${esc(t('c_' + c))}</option>`).join('')}</select>
+        <select data-rp="${esc(x.id)}" ${(open[x.id].type || cur) === 'PLATFORM_STATEMENT' ? '' : 'hidden'}>${Object.keys(PF).map(p => `<option value="${p}"${p === (x.classification && x.classification.platform) ? ' selected' : ''}>${esc(PF[p])}</option>`).join('')}</select>
+        <button type="button" data-ra="${esc(x.id)}">${esc(t('apply'))}</button></div>` : '';
+      const bank = x.bank && open['b' + x.id] ? `<div class="dr-bank">${x.bank.transactions.map(b => `<div class="${b.duplicate ? 'dup' : ''}"><span>${esc(day(b.date))} · ${esc(b.description)}</span><b dir="ltr">${esc(eur(b.amountCents / 100))}</b></div>`).join('')}</div>` : '';
+      return `<div class="dr-item"><div class="dr-top"><b>${esc(x.filename)}</b>${badge(x)}</div>
+        <div class="dr-mute">${esc(what(x))}${x.source === 'TELEGRAM' ? ' · Telegram' + (x.uploadedBy ? ' (' + esc(x.uploadedBy) + ')' : '') : ''}${summary(x) ? '<br>' + esc(summary(x)) : ''}${x.error ? '<br>⚠️ ' + esc(x.error) : ''}${tk === 'DOCUMENT' && x.status === 'ROUTED' ? '<br>' + esc(t('review')) : ''}</div>
+        <div class="dr-act">${canApprove ? `<button type="button" class="pri" data-ok="${esc(x.id)}">✅ ${esc(t('approve'))}</button>` : ''}${x.bank ? `<button type="button" data-bk="${esc(x.id)}">🔍 ${esc(t('bankHead', { n: x.summary ? x.summary.count : 0, k: x.summary ? x.summary.newCount : 0 }))}</button>` : ''}${href ? `<a href="${href}">${esc(t('open'))} →</a>` : ''}${canRetype ? `<button type="button" data-re="${esc(x.id)}">✏️ ${esc(t('retype'))}</button>` : ''}</div>${re}${bank}</div>`;
+    }).join('') || `<p class="dr-mute">${esc(t('none'))}</p>`;
+    $('dr-more').hidden = all || (S.items || []).length <= 8; $('dr-more').textContent = t('more', { n: (S.items || []).length });
+    host.querySelectorAll('[data-ok]').forEach(b => b.onclick = () => approve(b.dataset.ok));
+    host.querySelectorAll('[data-re]').forEach(b => b.onclick = () => { open[b.dataset.re] = open[b.dataset.re] ? null : {}; draw(); });
+    host.querySelectorAll('[data-bk]').forEach(b => b.onclick = () => { open['b' + b.dataset.bk] = !open['b' + b.dataset.bk]; draw(); });
+    host.querySelectorAll('[data-rt]').forEach(s => s.onchange = () => { open[s.dataset.rt] = { type: s.value }; draw(); });
+    host.querySelectorAll('[data-ra]').forEach(b => b.onclick = async () => {
+      const id = b.dataset.ra, ty = host.querySelector(`[data-rt="${id}"]`).value;
+      const body = { type: ty, category: host.querySelector(`[data-rc="${id}"]`).value, platform: host.querySelector(`[data-rp="${id}"]`).value };
+      try { const r = await fetch('/api/doc-router/' + encodeURIComponent(id) + '/retype', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }); const j = await r.json().catch(() => ({})); if (!r.ok) say(t('e_other', { c: j.code || r.status })); } catch (e) { say(t('fail')); }
+      open[id] = null; load();
+    });
+  }
+  async function approve(id) {
+    const x = (S.items || []).find(q => q.id === id); if (!x || !x.target) return;
+    const k = x.target.kind, q = k === 'INVOICE' ? t('askInv', { s: summary(x) }) : k === 'PLATFORM_INBOX' ? t('askPf') : t('askBank', { n: x.summary ? x.summary.newCount : 0 });
+    if (!confirm(q)) return;
+    try {
+      const r = await fetch('/api/doc-router/' + encodeURIComponent(id) + '/approve', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+      const j = await r.json().catch(() => ({}));
+      if (r.ok) say(k === 'BANK_PREVIEW' ? t('okBank', { n: j.imported || 0 }) : t('okInv'));
+      else say(j.error === 'MISSING_FIELDS' ? t('e_MISSING_FIELDS', { f: (j.fields || []).join(', ') }) : j.error === 'NET_VAT_MISMATCH' ? t('e_NET_VAT_MISMATCH') : t('e_other', { c: j.code || j.error || r.status }));
+    } catch (e) { say(t('fail')); }
+    load();
+  }
+  const b64 = f => new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(String(r.result)); r.onerror = no; r.readAsDataURL(f); });
+  async function send(fl) {
+    if (!fl.length || forbidden) return;
+    say(t('sending'));
+    try {
+      const files = await Promise.all([...fl].slice(0, S.maxFiles).map(async f => ({ filename: f.name, mime: f.type, data: await b64(f) })));
+      const r = await fetch('/api/doc-router/upload', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ files }) });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) say(r.status === 403 ? t('owner') : (j.error || t('fail')));
+      else { const items = j.items || [], d = items.filter(i => i.duplicate).length; say(t('sent', { n: items.length - d }) + (d ? ' · ' + d + ' ' + t('dup') : '')); }
+    } catch (e) { say(t('fail')); }
+    $('dr-files').value = ''; load();
+  }
+  $('dr-files').onchange = () => send($('dr-files').files);
+  const drop = $('dr-drop');
+  ['dragenter', 'dragover'].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.add('over'); }));
+  ['dragleave', 'drop'].forEach(ev => drop.addEventListener(ev, () => drop.classList.remove('over')));
+  drop.addEventListener('drop', e => { e.preventDefault(); const fl = e.dataTransfer && e.dataTransfer.files; if (fl && fl.length) send(fl); });
+  $('dr-more').onclick = () => { all = true; draw(); };
+  new MutationObserver(() => { labels(); draw(); }).observe(document.documentElement, { attributes: true, attributeFilter: ['lang'] });
+  labels(); load();
+})();

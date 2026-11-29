@@ -15,7 +15,7 @@ function pickFile(msg) {
   return null;
 }
 
-async function handleMessage(msg, { download, isOwner, who, role: roleIn, chatId }, { saveDocument, askAgent, history, documentRequest }) {
+async function handleMessage(msg, { download, isOwner, who, role: roleIn, chatId }, { saveDocument, routeDocument, askAgent, history, documentRequest }) {
   const role = roleIn || (isOwner ? 'OWNER' : 'STAFF'), uploadedBy = { chatId: String(chatId || (msg.chat && msg.chat.id) || ''), name: who || '', role };
   const f = pickFile(msg);
   if (f && f.unsupported) return '⚠️ بس PDF أو صورة (JPG/PNG) للفواتير.';
@@ -24,6 +24,14 @@ async function handleMessage(msg, { download, isOwner, who, role: roleIn, chatId
     const got = await download(f.fileId);
     if (!got || !got.buffer || !got.buffer.length) return '⚠️ ما قدرت نزّل الملف، جرّب كمان مرة.';
     if (got.buffer.length > MAX_BYTES) return '⚠️ الملف أكبر من 20 MB.';
+    // Eingang über den Beleg-Router (erkennt Rechnung/Ausgabe/Plattform/Bank). Partner bekommt nur «angekommen», nie Details.
+    if (routeDocument) {
+      const r = routeDocument({ buffer: got.buffer, filename: f.name, mime: f.mime, caption: String(msg.caption || '').slice(0, 300), who, uploadedBy });
+      if (!r || r.status >= 300) return role === 'OWNER' ? '⚠️ ما قدرت احفظ الملف (' + ((r && r.body && r.body.code) || '?') + ').' : '⚠️ ما قدرت احفظ الملف، جرّب كمان مرة.';
+      const items = (r.body && r.body.items) || [];
+      if (role === 'OWNER' && items.length && items.every(x => x.duplicate)) return '↩️ هالملف وصل من قبل — موجود بـ «المستندات الواردة».';
+      return require('./doc-router.js').receivedText(role, items.map(x => x.id));
+    }
     const doc = saveDocument({ buffer: got.buffer, filename: f.name, mime: f.mime, ext: MIME[f.mime], caption: String(msg.caption || '').slice(0, 300), who, uploadedBy });
     return `🧾 وصلت الفاتورة (${doc.id.slice(-6)}). افتح «المشتريات والفواتير» بـ Flamo لتقراها وتراجعها.`;
   }

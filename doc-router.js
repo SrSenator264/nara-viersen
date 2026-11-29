@@ -1,0 +1,377 @@
+'use strict';
+// doc-router.js — Ein Eingang für alle Belege (Web-Upload + Telegram): erkennen → an die richtige Stelle als Entwurf.
+//   Einkaufsrechnung → Entwurf (DRAFT) + Beleg in «Rechnungen prüfen» (Lieferant/Artikel-Abgleich dort)
+//   Betriebsausgabe (Miete, Energie, Telefon, Versicherung, Wartung …) → Entwurf (DRAFT) mit Kategorie
+//   Plattform-Abrechnung → platform-ingest (Eingang mit ✅/✖)
+//   Kontoauszug → Vorschau; Buchungen erst nach Freigabe (UNMATCHED)
+// Nichts wird ohne Klick des Inhabers freigegeben, gebucht oder in den Bestand übernommen.
+const crypto = require('node:crypto'), fs = require('node:fs'), path = require('node:path');
+const EU = require('./euer-draft.js');
+
+const TYPES = ['PURCHASE_INVOICE', 'EXPENSE', 'PLATFORM_STATEMENT', 'BANK_STATEMENT'];
+const EXPENSE_CATS = ['RENT', 'ENERGY', 'TELECOM', 'INSURANCE', 'VEHICLE', 'MARKETING', 'EQUIPMENT_SMALL', 'BANK_FEES', 'OTHER'];
+const PLATFORMS = ['LIEFERANDO', 'UBER_EATS', 'WOLT', 'SIDES', 'LANCH', 'JUST_VIRTUAL'];
+const MAX_FILES = 10, MAX_BYTES = 20 * 1024 * 1024, MIN_CONFIDENCE = 0.6, KEEP = 300;
+const FILE_TYPES = { '.pdf': 'application/pdf', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png', '.csv': 'text/csv' };
+const str = v => (v == null ? '' : String(v));
+const low = v => str(v).toLowerCase();
+const sha256 = b => crypto.createHash('sha256').update(b).digest('hex');
+
+const PLATFORM_RE = [
+  ['LIEFERANDO', /lieferando|takeaway|just ?eat/], ['UBER_EATS', /uber/], ['WOLT', /\bwolt/], ['SIDES', /\bsides\b|\bloco\b/],
+  ['LANCH', /\blanch\b/], ['JUST_VIRTUAL', /just ?virtual|just ?smashed/],
+];
+const platformOf = text => { const t = low(text); for (const [p, re] of PLATFORM_RE) if (re.test(t)) return p; return null; };
+const EXPENSE_RE = [
+  ['RENT', /miete|mietvertrag|vermiet|hausverwalt|nebenkosten/], ['ENERGY', /strom|energie|\bgas\b|erdgas|stadtwerke|\bewe\b|wasser(werk|versorg)|abschlag/],
+  ['TELECOM', /telekom|vodafone|\bo2\b|1&1|internet|mobilfunk|dsl/], ['INSURANCE', /versicherung|berufsgenossenschaft|\bbgn\b|\bihk\b|rundfunk|\bgez\b/],
+  ['EQUIPMENT_SMALL', /wartung|reparatur|service ?rechnung|kundendienst|techniker|instandhalt/], ['VEHICLE', /tankstelle|\bkfz\b|werkstatt/],
+];
+const expenseOf = text => { const t = low(text); for (const [c, re] of EXPENSE_RE) if (re.test(t)) return c; return null; };
+const BANK_NAME_RE = /kontoauszug|account ?statement|bank ?statement|\bqonto\b|\bwise\b|sparkasse|volksbank|commerzbank|deutsche ?bank|\bn26\b|umsatzliste|umsätze|umsaetze/;
+const BANK_CSV_RE = /buchungstag|valuta|verwendungszweck|iban|settlement|saldo|counterparty|gegenkonto|empf[aä]nger/;
+
+// Schnelle Regeln ohne KI. csvText = erste Zeilen einer CSV (falls CSV).
+function classifyByRules({ filename, csvText, parsePlatformCsv }) {
+  const name = low(filename);
+  if (csvText != null) {
+    const head = low(str(csvText).split(/\r?\n/).slice(0, 3).join('\n'));
+    if (parsePlatformCsv) { try { const s = parsePlatformCsv(str(csvText)); if (Array.isArray(s) && s.length) return { type: 'PLATFORM_STATEMENT', platform: (s[0] && s[0].platform) || platformOf(name) || 'UBER_EATS', confidence: 0.95, by: 'RULES', reason: 'PLATFORM_CSV' }; } catch (e) { /* keine Plattform-CSV */ } }
+    if (BANK_CSV_RE.test(head) || BANK_NAME_RE.test(name)) return { type: 'BANK_STATEMENT', confidence: 0.9, by: 'RULES', reason: 'BANK_CSV' };
+    const p = platformOf(name); if (p) return { type: 'PLATFORM_STATEMENT', platform: p, confidence: 0.75, by: 'RULES', reason: 'FILENAME' };
+    if (/datum|date/.test(head) && /betrag|amount/.test(head)) return { type: 'BANK_STATEMENT', confidence: 0.7, by: 'RULES', reason: 'CSV_COLUMNS' };
+    return null;
+  }
+  // «Kontoauszug/Umsatzliste» im Namen ist eindeutig; nur ein Bankname (Qonto, Wise …) nicht — da darf die KI widersprechen
+  if (/kontoauszug|account ?statement|bank ?statement|umsatzliste/.test(name)) return { type: 'BANK_STATEMENT', confidence: 0.9, by: 'RULES', reason: 'FILENAME' };
+  if (BANK_NAME_RE.test(name)) return { type: 'BANK_STATEMENT', confidence: 0.7, by: 'RULES', reason: 'FILENAME' };
+  const p = platformOf(name); if (p && /abrechnung|statement|auszahlung|payout|settlement|rechnung|invoice|report/.test(name)) return { type: 'PLATFORM_STATEMENT', platform: p, confidence: 0.8, by: 'RULES', reason: 'FILENAME' };
+  const c = expenseOf(name); if (c) return { type: 'EXPENSE', category: c, confidence: 0.65, by: 'RULES', reason: 'FILENAME' };
+  return null;
+}
+
+// KI-Ergebnis säubern
+function normalizeAi(a) {
+  if (!a || typeof a !== 'object') return null;
+  const type = TYPES.includes(str(a.docType).toUpperCase()) ? str(a.docType).toUpperCase() : null;
+  const conf = Math.max(0, Math.min(1, Number(a.confidence)));
+  return { type, platform: PLATFORMS.includes(str(a.platform).toUpperCase()) ? str(a.platform).toUpperCase() : null,
+    category: EXPENSE_CATS.includes(str(a.expenseCategory).toUpperCase()) ? str(a.expenseCategory).toUpperCase() : null,
+    supplierName: str(a.supplierName).slice(0, 120) || null, confidence: Number.isFinite(conf) ? conf : 0, by: 'AI', reason: str(a.reason).slice(0, 160) || null };
+}
+
+// Regeln + KI zusammenführen; unter MIN_CONFIDENCE → UNKNOWN (Inhaber wählt)
+function decide(rules, ai) {
+  let c = null;
+  if (rules && rules.confidence >= 0.85) c = rules;
+  else if (ai && ai.type && (!rules || ai.confidence >= rules.confidence)) c = ai;
+  else c = rules || ai;
+  if (!c || !c.type || c.confidence < MIN_CONFIDENCE) return { type: 'UNKNOWN', confidence: c ? c.confidence || 0 : 0, by: c ? c.by : 'NONE', reason: 'LOW_CONFIDENCE', hint: c && c.type ? c.type : null };
+  const out = { type: c.type, confidence: Math.round(c.confidence * 100) / 100, by: c.by, reason: c.reason || null };
+  if (c.type === 'PLATFORM_STATEMENT') out.platform = c.platform || (ai && ai.platform) || null;
+  if (c.type === 'EXPENSE') out.category = c.category || (ai && ai.category) || expenseOf(ai && ai.supplierName) || 'OTHER';
+  if (ai && ai.supplierName) out.supplierName = ai.supplierName;
+  return out;
+}
+
+// Rechnungsleser-Ergebnis → Ausgabe oder Ware? (wenn die KI unsicher war, entscheidet der Lieferantenname / die Positionen)
+function refineInvoiceType(cls, ex) {
+  if (!ex || cls.by === 'OWNER') return cls;
+  const name = str(ex.supplierName), plat = platformOf(name);
+  if (plat && cls.type !== 'PLATFORM_STATEMENT' && /provision|kommission|commission|gebühr|gebuehr|abrechnung/i.test((ex.lines || []).map(l => l.originalDescription).join(' ') + ' ' + name)) return { ...cls, type: 'PLATFORM_STATEMENT', platform: plat, reason: 'PLATFORM_INVOICE' };
+  const exp = expenseOf(name + ' ' + (ex.lines || []).map(l => l.originalDescription).join(' '));
+  // Lebensmittel-Großhändler bleiben Einkauf, auch wenn eine Position «Gas» o. ä. heißt; kurze Rechnungen von Versorgern = Ausgabe
+  const goodsSupplier = EU.categorize(name, {}, {}).cat === 'GOODS' && !!name;
+  if (cls.type === 'PURCHASE_INVOICE' && exp && !goodsSupplier && (ex.lines || []).length <= 5) return { ...cls, type: 'EXPENSE', category: exp, reason: 'SUPPLIER_IS_EXPENSE' };
+  if (cls.type === 'EXPENSE' && !cls.category) return { ...cls, category: exp || 'OTHER' };
+  return cls;
+}
+
+// CSV-Kontoauszug (Spalten über Kopfzeile erkannt; sonst Datum;Betrag;Text;Referenz;Saldo)
+function parseBankCsv(text) {
+  const rows = str(text).split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+  if (rows.length < 2) return [];
+  const sep = (rows[0].match(/;/g) || []).length >= (rows[0].match(/,/g) || []).length ? ';' : ',';
+  const split = l => { const out = []; let cur = '', q = false; for (const ch of l) { if (ch === '"') q = !q; else if (ch === sep && !q) { out.push(cur.trim()); cur = ''; } else cur += ch; } out.push(cur.trim()); return out; };
+  const head = split(rows[0]).map(low);
+  const col = re => head.findIndex(h => re.test(h));
+  let iDate = col(/buchungstag|^datum|date|settlement|valuta/), iAmt = col(/betrag|amount/), iDesc = col(/verwendungszweck|beschreibung|description|label|counterparty|empf|auftraggeber|name/), iRef = col(/referenz|reference|zweck/), iBal = col(/saldo|balance/);
+  if (iDate < 0 || iAmt < 0) { iDate = 0; iAmt = 1; iDesc = 2; iRef = 3; iBal = 4; }
+  const num = v => { let s = str(v).replace(/[€\s]/g, ''); if (/,\d{1,2}$/.test(s)) s = s.replace(/\./g, '').replace(',', '.'); const n = Number(s); return Number.isFinite(n) ? Math.round(n * 100) : NaN; };
+  const day = v => { const s = str(v); let m = s.match(/^(\d{4})-(\d{2})-(\d{2})/); if (m) return m[0]; m = s.match(/^(\d{1,2})\.(\d{1,2})\.(\d{2,4})/); if (m) return (m[3].length === 2 ? '20' + m[3] : m[3]) + '-' + m[2].padStart(2, '0') + '-' + m[1].padStart(2, '0'); return ''; };
+  return rows.slice(1).map(split).map(c => ({ date: day(c[iDate]), amountCents: num(c[iAmt]), description: iDesc >= 0 ? str(c[iDesc]) : '', reference: iRef >= 0 && iRef !== iDesc ? str(c[iRef]) : '', balanceCents: iBal >= 0 && c[iBal] ? num(c[iBal]) : null }))
+    .filter(x => /^\d{4}-\d{2}-\d{2}$/.test(x.date) && Number.isFinite(x.amountCents) && x.amountCents !== 0);
+}
+
+// Lieferant aus Stammdaten (Name ohne GmbH/KG …)
+function matchSupplier(data, name) { return require('./catalog-import.js').matchSupplier(data, name); }
+const toEuro = v => (v == null || v === '' || !Number.isFinite(Number(v)) ? null : Math.round(Number(v) * 100) / 100);
+
+// Entwurf aus Rechnungsleser-Ergebnis (DRAFT; Einkauf mit Positionen für «Rechnung prüfen», Ausgabe mit Kategorie)
+function draftInvoice(ex, cls, { id, documentId, data, now }) {
+  const sup = matchSupplier(data, ex.supplierName);
+  const inv = { id, documentId, supplierId: sup ? sup.id : null, supplierName: str(ex.supplierName) || (sup && sup.name) || null, invoiceNumber: str(ex.invoiceNumber) || '', invoiceDate: /^\d{4}-\d{2}-\d{2}/.test(str(ex.invoiceDate)) ? str(ex.invoiceDate).slice(0, 10) : '',
+    deliveryDate: /^\d{4}-\d{2}-\d{2}/.test(str(ex.deliveryDate)) ? str(ex.deliveryDate).slice(0, 10) : null, totalAmount: toEuro(ex.grossAmount) || 0, netAmount: toEuro(ex.netAmount), vatAmount: toEuro(ex.vatAmount),
+    currency: str(ex.currency) || 'EUR', status: 'DRAFT', source: 'DOC_ROUTER', createdAt: now, updatedAt: now, lineItems: [] };
+  const lines = (ex.lines || []).map(l => ({ code: str(l.supplierArticleCode), description: str(l.originalDescription), suggestedName: str(l.suggestedInventoryName), quantity: l.quantity ?? '', packageUnit: str(l.packageUnit), packageContent: l.packageContent ?? '', packageContentUnit: str(l.packageContentUnit), unitPrice: l.unitPrice ?? '', lineTotal: l.lineTotal ?? '', vatRate: l.vatRate ?? '', inventoryItemId: '' }));
+  if (cls.type === 'EXPENSE') { inv.category = cls.category || 'OTHER'; inv.expenseLines = lines; } else inv.lineItems = lines;
+  return inv;
+}
+
+// gleiche Prüfungen wie /api/accounting/invoices/approve (DRAFT → APPROVED, ohne Lagerbewegung)
+function approveInvoiceDraft(d, invoiceId, by, now, newId) {
+  const inv = (d.invoices || []).find(x => x.id === invoiceId);
+  if (!inv) return { status: 404, body: { error: 'NOT_FOUND' } };
+  const st = str(inv.status || 'DRAFT').toUpperCase();
+  if (st === 'APPROVED' || st === 'POSTED' || inv.postedAt) return { status: 409, body: { error: 'ALREADY_APPROVED', status: st } };
+  if (st !== 'DRAFT') return { status: 422, body: { error: 'BAD_STATUS', status: st } };
+  const gross = Number(inv.totalAmount), net = inv.netAmount == null || inv.netAmount === '' ? null : Number(inv.netAmount), vat = inv.vatAmount == null || inv.vatAmount === '' ? null : Number(inv.vatAmount);
+  const missing = [!inv.supplierId && !inv.supplierName && 'supplier', !/^\d{4}-\d{2}-\d{2}$/.test(str(inv.invoiceDate)) && 'invoiceDate', !(Number.isFinite(gross) && gross > 0) && 'totalAmount'].filter(Boolean);
+  if (missing.length) return { status: 422, body: { error: 'MISSING_FIELDS', fields: missing } };
+  if (net != null && vat != null && Math.abs(Math.round((net + vat) * 100) - Math.round(gross * 100)) > 2) return { status: 422, body: { error: 'NET_VAT_MISMATCH', netAmount: net, vatAmount: vat, totalAmount: gross } };
+  Object.assign(inv, { status: 'APPROVED', approvedAt: now, approvedBy: by, updatedAt: now });
+  (d.auditEvents ??= []).push({ id: newId('audit'), type: 'INVOICE_APPROVED', entityId: inv.id, createdAt: now, details: { by, invoiceNumber: inv.invoiceNumber || null, supplierId: inv.supplierId || null, totalAmount: gross, via: 'DOC_ROUTER' } });
+  return { status: 200, body: { ok: true, invoiceId: inv.id } };
+}
+
+// ---------- Eingang ----------
+function accept(files, meta, { updateData, readData, docsDir, newId, now = () => new Date().toISOString() }) {
+  const list = Array.isArray(files) ? files : [];
+  if (!list.length) return { status: 422, body: { error: 'Keine Dateien', code: 'NO_FILES' } };
+  if (list.length > MAX_FILES) return { status: 422, body: { error: 'Max. ' + MAX_FILES + ' Dateien', code: 'TOO_MANY_FILES', max: MAX_FILES } };
+  const prepared = [];
+  for (const f of list) {
+    const filename = path.basename(str(f && f.filename) || 'beleg').slice(0, 200), ext = path.extname(filename).toLowerCase();
+    if (!FILE_TYPES[ext]) return { status: 422, body: { error: 'Nur PDF, JPG, PNG oder CSV: ' + filename, code: 'BAD_FILE' } };
+    const buf = Buffer.isBuffer(f.buffer) ? f.buffer : Buffer.from(str(f.data).replace(/^data:[^;]*;base64,/, ''), 'base64');
+    if (!buf.length) return { status: 422, body: { error: 'Leere Datei: ' + filename, code: 'EMPTY_FILE' } };
+    if (buf.length > MAX_BYTES) return { status: 413, body: { error: 'Datei zu groß: ' + filename, code: 'FILE_TOO_LARGE' } };
+    prepared.push({ filename, ext, mime: FILE_TYPES[ext], buf, hash: sha256(buf) });
+  }
+  const at = now(), known = new Map((readData().documentInbox || []).map(r => [r.sha256, r])), out = [];
+  fs.mkdirSync(path.join(docsDir, 'inbox'), { recursive: true });
+  const recs = [];
+  for (const p of prepared) {
+    const dup = known.get(p.hash);
+    if (dup) { out.push({ id: dup.id, filename: p.filename, duplicate: true, status: dup.status }); continue; }
+    const id = newId('din'), file = 'inbox/' + id + p.ext;
+    fs.writeFileSync(path.join(docsDir, file), p.buf);
+    const rec = { id, sha256: p.hash, filename: p.filename, mime: p.mime, file, source: meta.source || 'UPLOAD', uploadedBy: meta.uploadedBy || null, role: meta.role || 'OWNER', caption: str(meta.caption).slice(0, 300) || null, status: 'QUEUED', classification: null, target: null, error: null, createdAt: at };
+    if (meta.forceType && TYPES.includes(meta.forceType)) rec.forced = { type: meta.forceType, category: meta.category || null, platform: meta.platform || null };
+    recs.push(rec); known.set(p.hash, rec); out.push({ id, filename: p.filename, duplicate: false, status: 'QUEUED' });
+  }
+  if (recs.length) updateData(d => {
+    d.documentInbox = [...(d.documentInbox || []), ...recs].slice(-KEEP);
+    (d.auditEvents ??= []).push({ id: newId('audit'), type: 'DOCUMENT_RECEIVED', createdAt: at, details: { ids: recs.map(r => r.id), source: meta.source || 'UPLOAD', by: meta.uploadedBy && meta.uploadedBy.name || null } });
+  });
+  return { status: 202, body: { ok: true, items: out } };
+}
+
+// ---------- Verarbeiten (ein Lauf gleichzeitig) ----------
+let running = null;
+function kick(deps) {
+  if (running) { running.again = true; return running.p; }
+  const state = { again: false };
+  state.p = (async () => { do { state.again = false; await drain(deps); } while (state.again); })().finally(() => { running = null; });
+  running = state;
+  return state.p;
+}
+async function drain(deps) {
+  for (;;) {
+    const rec = (deps.readData().documentInbox || []).find(r => r.status === 'QUEUED');
+    if (!rec) return;
+    await processOne(rec.id, deps);
+  }
+}
+const patch = (deps, id, fn) => deps.updateData(d => { const r = (d.documentInbox || []).find(x => x.id === id); if (r) fn(r, d); });
+
+async function processOne(id, deps) {
+  const { readData, docsDir, classifyAI, now = () => new Date().toISOString() } = deps;
+  const rec = (readData().documentInbox || []).find(r => r.id === id); if (!rec) return;
+  patch(deps, id, r => { r.status = 'ROUTING'; });
+  const buf = fs.readFileSync(path.join(docsDir, rec.file)), isCsv = rec.mime === 'text/csv';
+  let cls;
+  if (rec.forced) cls = { ...rec.forced, confidence: 1, by: 'OWNER', reason: 'CHOSEN' };
+  else {
+    const rules = classifyByRules({ filename: rec.filename, csvText: isCsv ? buf.toString('utf8') : null, parsePlatformCsv: deps.parsePlatformCsv });
+    let ai = null;
+    if (!isCsv && !(rules && rules.confidence >= 0.85) && classifyAI) { try { ai = normalizeAi(await classifyAI(buf.toString('base64'), rec.mime, rec.filename)); } catch (e) { ai = null; } }
+    cls = decide(rules, ai);
+  }
+  try { await routeTo(id, rec, buf, cls, deps); }
+  catch (e) { patch(deps, id, r => { Object.assign(r, { status: 'FAILED', classification: cls, error: str(e && (e.code || e.message)).slice(0, 120) || 'ROUTE_FAILED', routedAt: now() }); }); }
+  const done = (readData().documentInbox || []).find(r => r.id === id);
+  if (done && deps.onRouted) { try { await deps.onRouted(done); } catch (e) { /* Telegram optional */ } }
+}
+
+async function routeTo(id, rec, buf, cls0, deps) {
+  const { updateData, readData, newId, docsDir, now = () => new Date().toISOString() } = deps;
+  const at = now(), b64 = buf.toString('base64');
+  let cls = cls0;
+  if (cls.type === 'UNKNOWN') { patch(deps, id, r => Object.assign(r, { status: 'NEEDS_TYPE', classification: cls, routedAt: at })); return; }
+
+  if (cls.type === 'PURCHASE_INVOICE' || cls.type === 'EXPENSE') {
+    let ex = null, err = null;
+    try { ex = await deps.extractInvoice({ files: [b64], mimeTypes: [rec.mime] }); } catch (e) { err = str(e && (e.code || e.message)).slice(0, 120); }
+    cls = refineInvoiceType(cls, ex);
+    if (cls.type === 'PLATFORM_STATEMENT') return routeTo(id, rec, buf, cls, deps);
+    const docId = newId('doc'), pageFile = docId + '_001' + path.extname(rec.file);
+    fs.copyFileSync(path.join(docsDir, rec.file), path.join(docsDir, pageFile));
+    let invoiceId = null;
+    updateData(d => {
+      const doc = { id: docId, type: cls.type === 'EXPENSE' ? 'EXPENSE_INVOICE' : 'SUPPLIER_INVOICE', accountingType: cls.type === 'EXPENSE' ? 'EXPENSE' : 'PURCHASE', supplierId: null, invoiceId: null, originalFilenames: [rec.filename], pageFiles: [pageFile], createdAt: at, capturedAt: at, source: rec.source === 'TELEGRAM' ? 'TELEGRAM' : 'UPLOAD', extractionStatus: ex ? 'EXTRACTED' : 'NOT_RUN', routedFrom: id, notes: rec.caption || '' };
+      (d.documents ??= []).push(doc);
+      if (ex) { const inv = draftInvoice(ex, cls, { id: newId('invoice'), documentId: docId, data: d, now: at }); (d.invoices ??= []).push(inv); doc.invoiceId = inv.id; doc.supplierId = inv.supplierId; invoiceId = inv.id; }
+      const r = d.documentInbox.find(x => x.id === id);
+      Object.assign(r, { status: 'ROUTED', classification: cls, routedAt: at, error: ex ? null : (err || 'READ_FAILED'), target: invoiceId ? { kind: 'INVOICE', id: invoiceId, documentId: docId } : { kind: 'DOCUMENT', id: docId },
+        summary: ex ? { supplierName: str(ex.supplierName) || null, invoiceNumber: str(ex.invoiceNumber) || null, invoiceDate: str(ex.invoiceDate).slice(0, 10) || null, totalAmount: toEuro(ex.grossAmount) } : null });
+      (d.auditEvents ??= []).push({ id: newId('audit'), type: 'DOCUMENT_ROUTED', entityId: id, createdAt: at, details: { type: cls.type, category: cls.category || null, by: cls.by, confidence: cls.confidence, invoiceId, documentId: docId } });
+    });
+    return;
+  }
+
+  if (cls.type === 'PLATFORM_STATEMENT') {
+    const r = await deps.ingestPlatform({ filename: rec.filename, mime: rec.mime, data: b64, platform: cls.platform || undefined, source: 'UPLOAD' });
+    if (!r || r.status >= 300) throw Object.assign(new Error('INGEST_FAILED'), { code: (r && r.body && r.body.code) || 'INGEST_FAILED' });
+    updateData(d => {
+      const x = d.documentInbox.find(q => q.id === id);
+      const pin = (d.platformInbox || []).find(q => q.id === r.body.id);
+      Object.assign(x, { status: r.body.duplicate ? 'DUPLICATE' : 'ROUTED', classification: cls, routedAt: at, target: { kind: 'PLATFORM_INBOX', id: r.body.id }, error: (pin && pin.error) || null,
+        summary: pin && pin.items && pin.items[0] ? { platform: pin.items[0].statement.platform, periodFrom: pin.items[0].statement.periodFrom, periodTo: pin.items[0].statement.periodTo, payoutCents: pin.items[0].statement.payoutCents } : null });
+      (d.auditEvents ??= []).push({ id: newId('audit'), type: 'DOCUMENT_ROUTED', entityId: id, createdAt: at, details: { type: cls.type, platform: cls.platform || null, by: cls.by, confidence: cls.confidence, platformInboxId: r.body.id } });
+    });
+    return;
+  }
+
+  if (cls.type === 'BANK_STATEMENT') {
+    let st;
+    if (rec.mime === 'text/csv') st = { bankName: null, periodFrom: null, periodTo: null, balanceCheck: 'UNKNOWN', transactions: parseBankCsv(buf.toString('utf8')) };
+    else st = await deps.readBankStatement({ files: [b64], mimeTypes: [rec.mime] });
+    const txs = (st && st.transactions) || [];
+    if (!txs.length) throw Object.assign(new Error('NOTHING_FOUND'), { code: 'NOTHING_FOUND' });
+    const marked = require('./bank-match.js').markDuplicates(readData().bankTransactions || [], txs.map(t => ({ date: t.date, amountCents: t.amountCents, description: t.description || '', reference: t.reference || '', balanceCents: t.balanceCents ?? null })));
+    const docId = newId('bank-doc'), pageFile = docId + path.extname(rec.file);
+    fs.copyFileSync(path.join(docsDir, rec.file), path.join(docsDir, pageFile));
+    updateData(d => {
+      (d.documents ??= []).push({ id: docId, type: 'BANK_STATEMENT', accountingType: 'BANK_STATEMENT', originalFilenames: [rec.filename], pageFiles: [pageFile], extractionStatus: 'EXTRACTED', source: 'DOC_ROUTER', bankName: st.bankName || null, periodFrom: st.periodFrom || null, periodTo: st.periodTo || null, createdAt: at, routedFrom: id });
+      const x = d.documentInbox.find(q => q.id === id);
+      Object.assign(x, { status: 'ROUTED', classification: cls, routedAt: at, target: { kind: 'BANK_PREVIEW', id: docId }, error: null,
+        bank: { bankName: st.bankName || null, periodFrom: st.periodFrom || null, periodTo: st.periodTo || null, balanceCheck: st.balanceCheck || 'UNKNOWN', transactions: marked },
+        summary: { count: marked.length, newCount: marked.filter(t => !t.duplicate).length } });
+      (d.auditEvents ??= []).push({ id: newId('audit'), type: 'DOCUMENT_ROUTED', entityId: id, createdAt: at, details: { type: cls.type, by: cls.by, confidence: cls.confidence, transactions: marked.length } });
+    });
+  }
+}
+
+// ---------- Freigabe (ein Klick) ----------
+async function approve(id, by, deps) {
+  const { updateData, readData, newId, now = () => new Date().toISOString() } = deps;
+  const rec = (readData().documentInbox || []).find(r => r.id === id);
+  if (!rec) return { status: 404, body: { error: 'NOT_FOUND', code: 'NOT_FOUND' } };
+  if (rec.status === 'APPROVED') return { status: 409, body: { error: 'ALREADY_APPROVED', code: 'ALREADY_APPROVED' } };
+  if (rec.status !== 'ROUTED' || !rec.target) return { status: 409, body: { error: 'NOT_READY', code: 'NOT_READY', status: rec.status } };
+  const at = now(), t = rec.target;
+  if (t.kind === 'DOCUMENT') return { status: 409, body: { error: 'NEEDS_REVIEW', code: 'NEEDS_REVIEW' } };
+  if (t.kind === 'PLATFORM_INBOX') {
+    const r = deps.decidePlatform(t.id, 'approve', by);
+    if (!r || !r.ok) return { status: 409, body: { error: (r && r.code) || 'PLATFORM_FAILED', code: (r && r.code) || 'PLATFORM_FAILED' } };
+    patch(deps, id, x => Object.assign(x, { status: 'APPROVED', approvedAt: at, approvedBy: by }));
+    updateData(d => (d.auditEvents ??= []).push({ id: newId('audit'), type: 'DOCUMENT_ROUTE_APPROVED', entityId: id, createdAt: at, details: { kind: t.kind, by } }));
+    return { status: 200, body: { ok: true, kind: t.kind, saved: r.saved || 0 } };
+  }
+  let out = null;
+  updateData(d => {
+    const x = d.documentInbox.find(q => q.id === id);
+    if (t.kind === 'INVOICE') { out = approveInvoiceDraft(d, t.id, by, at, newId); if (out.status !== 200) return; }
+    else if (t.kind === 'BANK_PREVIEW') {
+      const fresh = require('./bank-match.js').markDuplicates(d.bankTransactions || [], (x.bank && x.bank.transactions || []).filter(q => !q.duplicate));
+      const added = fresh.filter(q => !q.duplicate).map(q => ({ id: newId('bank'), date: q.date, amountCents: q.amountCents, description: q.description, reference: q.reference, balanceCents: q.balanceCents ?? null, sourceDocumentId: t.id, status: 'UNMATCHED', createdAt: at }));
+      (d.bankTransactions ??= []).push(...added);
+      (d.auditEvents ??= []).push({ id: newId('audit'), type: 'BANK_STATEMENT_IMPORTED', createdAt: at, details: { count: added.length, sourceDocumentId: t.id, via: 'DOC_ROUTER' } });
+      out = { status: 200, body: { ok: true, imported: added.length } };
+    } else { out = { status: 409, body: { error: 'BAD_TARGET', code: 'BAD_TARGET' } }; return; }
+    Object.assign(x, { status: 'APPROVED', approvedAt: at, approvedBy: by });
+    (d.auditEvents ??= []).push({ id: newId('audit'), type: 'DOCUMENT_ROUTE_APPROVED', entityId: id, createdAt: at, details: { kind: t.kind, by } });
+    out.body = { ...out.body, kind: t.kind };
+  });
+  return out;
+}
+
+// ---------- Typ ändern (vorheriger Entwurf wird storniert, nie gelöscht) ----------
+function retype(id, choice, by, deps) {
+  const { updateData, newId, now = () => new Date().toISOString() } = deps;
+  const type = str(choice && choice.type).toUpperCase();
+  if (!TYPES.includes(type)) return { status: 422, body: { error: 'BAD_TYPE', code: 'BAD_TYPE' } };
+  const category = type === 'EXPENSE' ? (EXPENSE_CATS.includes(str(choice.category).toUpperCase()) ? str(choice.category).toUpperCase() : 'OTHER') : null;
+  const platform = type === 'PLATFORM_STATEMENT' && PLATFORMS.includes(str(choice.platform).toUpperCase()) ? str(choice.platform).toUpperCase() : null;
+  let out = null, rejectPlatform = null;
+  updateData(d => {
+    const x = (d.documentInbox || []).find(q => q.id === id);
+    if (!x) { out = { status: 404, body: { error: 'NOT_FOUND', code: 'NOT_FOUND' } }; return; }
+    if (x.status === 'APPROVED') { out = { status: 409, body: { error: 'ALREADY_APPROVED', code: 'ALREADY_APPROVED' } }; return; }
+    if (['QUEUED', 'ROUTING'].includes(x.status)) { out = { status: 409, body: { error: 'STILL_ROUTING', code: 'STILL_ROUTING' } }; return; }
+    const at = now(), t = x.target;
+    if (t && t.kind === 'INVOICE') {
+      const inv = (d.invoices || []).find(q => q.id === t.id);
+      if (inv && str(inv.status).toUpperCase() !== 'DRAFT') { out = { status: 409, body: { error: 'INVOICE_NOT_DRAFT', code: 'INVOICE_NOT_DRAFT' } }; return; }
+      if (inv) Object.assign(inv, { status: 'CANCELLED', cancelReason: 'RETYPED', cancelledAt: at, updatedAt: at });
+    }
+    if (t && (t.kind === 'INVOICE' || t.kind === 'DOCUMENT')) { const doc = (d.documents || []).find(q => q.id === (t.documentId || t.id)); if (doc) Object.assign(doc, { superseded: true, supersededAt: at }); }
+    if (t && t.kind === 'PLATFORM_INBOX') rejectPlatform = t.id;
+    const prev = x.classification && x.classification.type;
+    Object.assign(x, { status: 'QUEUED', forced: { type, category, platform }, target: null, bank: undefined, summary: null, error: null });
+    (d.auditEvents ??= []).push({ id: newId('audit'), type: 'DOCUMENT_RETYPED', entityId: id, createdAt: at, details: { from: prev || null, to: type, category, platform, by } });
+    out = { status: 200, body: { ok: true, id, type } };
+  });
+  if (rejectPlatform && deps.decidePlatform) { try { deps.decidePlatform(rejectPlatform, 'reject', by); } catch (e) { /* schon entschieden */ } }
+  return out;
+}
+
+const view = r => ({ id: r.id, filename: r.filename, source: r.source, role: r.role, uploadedBy: r.uploadedBy ? r.uploadedBy.name || null : null, status: r.status, classification: r.classification, target: r.target, error: r.error, summary: r.summary || null, createdAt: r.createdAt, routedAt: r.routedAt || null, approvedAt: r.approvedAt || null,
+  bank: r.bank ? { bankName: r.bank.bankName, periodFrom: r.bank.periodFrom, periodTo: r.bank.periodTo, balanceCheck: r.bank.balanceCheck, transactions: (r.bank.transactions || []).slice(0, 200) } : undefined });
+
+// Telegram-Texte: Partner bekommt NIE Details (nur «angekommen»), Inhaber bekommt Typ/Ziel
+const TYPE_AR = { PURCHASE_INVOICE: 'فاتورة شراء', EXPENSE: 'مصروف', PLATFORM_STATEMENT: 'كشف منصة', BANK_STATEMENT: 'كشف بنك', UNKNOWN: 'نوع مو واضح' };
+const CAT_AR = { RENT: 'إيجار', ENERGY: 'كهربا/غاز/مي', TELECOM: 'تلفون/إنترنت', INSURANCE: 'تأمين', VEHICLE: 'سيارة', MARKETING: 'تسويق', EQUIPMENT_SMALL: 'صيانة/معدات', BANK_FEES: 'بنك', OTHER: 'متفرقات' };
+function receivedText(role, ids) {
+  if (role !== 'OWNER') return '📥 وصل للمراجعة ✅';
+  return `📥 وصل الملف (${ids.map(x => x.slice(-6)).join(', ')}). عم صنّفو — رح قلّك لوين راح.`;
+}
+function ownerRoutedText(rec) {
+  const c = rec.classification || {}, who = rec.uploadedBy && rec.uploadedBy.name ? ' من ' + rec.uploadedBy.name : '';
+  const head = `🧾 مستند${who}: ${rec.filename}`;
+  if (rec.status === 'NEEDS_TYPE') return `${head}\n❓ ما عرفت نوعو — افتح «المستندات الواردة» بالمحاسبة واختار النوع.`;
+  if (rec.status === 'FAILED') return `${head}\n⚠️ ما زبطت القراءة (${rec.error || '?'}) — الملف محفوظ بـ «المستندات الواردة».`;
+  if (rec.status === 'DUPLICATE') return `${head}\n↩️ هالكشف محفوظ من قبل.`;
+  const what = TYPE_AR[c.type] + (c.type === 'EXPENSE' && c.category ? ' · ' + (CAT_AR[c.category] || c.category) : '') + (c.platform ? ' · ' + c.platform : '');
+  return `${head}\n➡️ ${what} (${Math.round((c.confidence || 0) * 100)}%)${rec.error ? '\n⚠️ القراءة ناقصة — راجعها' : ''}\nبانتظار موافقتك بـ «المستندات الواردة».`;
+}
+
+// KI-Erkennung (kurz, günstiges Modell): nur Art des Belegs, keine Zahlen
+const CLASSIFY_SCHEMA = { type: 'object', properties: {
+  docType: { type: 'string', enum: [...TYPES, 'OTHER'] }, platform: { type: ['string', 'null'], enum: [...PLATFORMS, null] },
+  expenseCategory: { type: ['string', 'null'], enum: [...EXPENSE_CATS, null] }, supplierName: { type: ['string', 'null'] },
+  confidence: { type: 'number' }, reason: { type: ['string', 'null'] } }, required: ['docType', 'confidence'] };
+const CLASSIFY_PROMPT = 'Du sortierst Belege eines Restaurants in Deutschland. Bestimme NUR die Art des Dokuments:\n'
+  + 'PURCHASE_INVOICE = Einkaufsrechnung für Waren (Lebensmittel, Getränke, Verpackung, Reinigung) von einem Lieferanten.\n'
+  + 'EXPENSE = Rechnung für Betriebskosten: Miete, Strom, Gas, Wasser, Internet/Telefon, Versicherung, Wartung/Reparatur, Werbung, Fahrzeug, Bankgebühren.\n'
+  + 'PLATFORM_STATEMENT = Abrechnung/Auszahlung/Provisionsrechnung eines Lieferportals (Lieferando/Takeaway, Uber Eats, Wolt, Sides/Loco, Lanch, Just Virtual).\n'
+  + 'BANK_STATEMENT = Kontoauszug / Umsatzliste einer Bank.\nOTHER = etwas anderes.\n'
+  + 'confidence 0..1 ehrlich angeben. Erfinde nichts. Rufe das Tool classify_document genau einmal auf.';
+async function classifyWithClaude(b64, mime, filename, { env = process.env, fetchImpl = fetch } = {}) {
+  const key = str(env.ANTHROPIC_API_KEY).trim(); if (!key) return null;
+  const model = str(env.NARA_ROUTER_MODEL) || 'claude-haiku-5-5';
+  const file = mime === 'application/pdf' ? { type: 'document', source: { type: 'base64', media_type: 'application/pdf', data: b64 } } : { type: 'image', source: { type: 'base64', media_type: mime, data: b64 } };
+  const body = { model, max_tokens: 400, tools: [{ name: 'classify_document', description: 'Art des Belegs.', input_schema: CLASSIFY_SCHEMA }], tool_choice: { type: 'tool', name: 'classify_document' },
+    messages: [{ role: 'user', content: [file, { type: 'text', text: CLASSIFY_PROMPT + '\nDateiname: ' + str(filename).slice(0, 120) }] }] };
+  const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), 60000);
+  try {
+    const r = await fetchImpl(str(env.ANTHROPIC_BASE_URL || 'https://api.anthropic.com').replace(/\/+$/, '') + '/v1/messages', { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-api-key': key, 'anthropic-version': '2023-06-01' }, body: JSON.stringify(body), signal: ctl.signal });
+    const j = await r.json().catch(() => null);
+    if (!r.ok) throw Object.assign(new Error('Claude HTTP ' + r.status), { code: 'CLASSIFY_HTTP_' + r.status });
+    const block = ((j && j.content) || []).find(b => b.type === 'tool_use' && b.name === 'classify_document');
+    return block ? block.input : null;
+  } finally { clearTimeout(timer); }
+}
+
+module.exports = { classifyWithClaude, TYPES, EXPENSE_CATS, PLATFORMS, MAX_FILES, MIN_CONFIDENCE, classifyByRules, normalizeAi, decide, refineInvoiceType, parseBankCsv, draftInvoice, approveInvoiceDraft, accept, kick, processOne, approve, retype, view, receivedText, ownerRoutedText, platformOf, expenseOf };
