@@ -75,6 +75,10 @@ const TOOLS = [
     parameters: { type: 'object', properties: { year: { type: 'integer' }, month: { type: 'integer' } } } },
   { name: 'cashbook', description: 'Kassenbuch-Einträge (Anfangsbestand, Einlagen, Entnahmen, Abschluss) im Zeitraum.',
     parameters: { type: 'object', properties: { from: { type: 'string' }, to: { type: 'string' } } } },
+  { name: 'incoming_documents', description: 'Beleg-Eingang (Upload und Telegram): was kam rein, von wem (Inhaber/Partner), als was erkannt (Einkaufsrechnung, Ausgabe mit Kategorie, Plattform-Abrechnung, Kontoauszug), Sicherheit, Status (wartet auf Freigabe, Art wählen, nicht gelesen, freigegeben). Filter source=TELEGRAM|UPLOAD, status.',
+    parameters: { type: 'object', properties: { source: { type: 'string' }, status: { type: 'string' }, from: { type: 'string' }, to: { type: 'string' } } } },
+  { name: 'price_alerts', description: 'Einkaufspreise, die um ≥ 10 % gestiegen sind (gegen letzten Preis desselben Artikels in den 12 Monaten davor, inkl. importierter alter Rechnungen): Artikel, alter/neuer Preis, Datum, Lieferant, Rechnung.',
+    parameters: { type: 'object', properties: { days: { type: 'integer' } } } },
 ];
 
 function makeTools(data, { today } = {}) {
@@ -139,7 +143,9 @@ function makeTools(data, { today } = {}) {
     bank: a => {
       const q = low(a.query), st = str(a.status).toUpperCase();
       const rows = (data.bankTransactions || []).filter(x => inRange(str(x.date), a.from, a.to) && (!st || x.status === st) && (!q || low(x.description).includes(q) || low(x.reference).includes(q))).sort((x, y) => str(y.date).localeCompare(str(x.date)));
-      return { count: rows.length, inCents: rows.filter(x => x.amountCents > 0).reduce((s, x) => s + x.amountCents, 0), outCents: rows.filter(x => x.amountCents < 0).reduce((s, x) => s + x.amountCents, 0), rows: rows.slice(0, 60).map(x => ({ id: x.id, date: x.date, amountCents: x.amountCents, description: x.description, reference: x.reference, status: x.status, matched: x.matchedEntityType ? x.matchedEntityType + ':' + x.matchedEntityId : null })) };
+      const open = (data.bankTransactions || []).filter(x => x.status === 'UNMATCHED');
+      return { count: rows.length, inCents: rows.filter(x => x.amountCents > 0).reduce((s, x) => s + x.amountCents, 0), outCents: rows.filter(x => x.amountCents < 0).reduce((s, x) => s + x.amountCents, 0),
+        unmatchedAll: { count: open.length, incoming: open.filter(x => x.amountCents > 0).length, outgoing: open.filter(x => x.amountCents < 0).length, outCents: open.filter(x => x.amountCents < 0).reduce((s, x) => s + x.amountCents, 0), oldest: open.map(x => str(x.date)).sort()[0] || null }, rows:rows.slice(0, 60).map(x => ({ id: x.id, date: x.date, amountCents: x.amountCents, description: x.description, reference: x.reference, status: x.status, matched: x.matchedEntityType ? x.matchedEntityType + ':' + x.matchedEntityId : null })) };
     },
     journal: a => {
       const acc = str(a.account);
@@ -165,6 +171,21 @@ function makeTools(data, { today } = {}) {
     cashbook: a => {
       const rows = (data.cashbooks || []).filter(x => inRange(str(x.date), a.from, a.to)).sort((x, y) => str(x.date).localeCompare(str(y.date)));
       return { count: rows.length, balanceCents: rows.reduce((s, x) => s + num(x.inCents) - num(x.outCents), 0), rows: rows.slice(-80) };
+    },
+    incoming_documents: a => {
+      const src = str(a.source).toUpperCase(), st = str(a.status).toUpperCase();
+      const all = (data.documentInbox || []).filter(r => inRange(dayOf(r.createdAt), a.from, a.to));
+      const rows = all.filter(r => (!src || r.source === src) && (!st || r.status === st)).sort((x, y) => str(y.createdAt).localeCompare(str(x.createdAt)));
+      const by = k => all.reduce((o, r) => (o[r[k]] = (o[r[k]] || 0) + 1, o), {});
+      return { count: rows.length, byStatus: by('status'), bySource: by('source'), waitingForOwner: all.filter(r => ['ROUTED', 'NEEDS_TYPE', 'FAILED'].includes(r.status)).length,
+        statusMeaning: { ROUTED: 'erkannt, wartet auf Freigabe', NEEDS_TYPE: 'Art unklar, Inhaber muss wählen', FAILED: 'nicht gelesen', APPROVED: 'freigegeben', DUPLICATE: 'schon gespeichert', QUEUED: 'wartet', ROUTING: 'wird gelesen' },
+        documents: rows.slice(0, 40).map(r => ({ id: r.id, file: r.filename, received: r.createdAt, source: r.source, uploadedBy: (r.uploadedBy && r.uploadedBy.name) || null, role: r.role || null, status: r.status,
+          type: (r.classification && r.classification.type) || null, category: (r.classification && r.classification.category) || null, platform: (r.classification && r.classification.platform) || null,
+          confidence: r.classification ? r.classification.confidence : null, summary: r.summary || null, error: r.error || null, approvedAt: r.approvedAt || null })) };
+    },
+    price_alerts: a => {
+      const days = Math.max(1, Math.min(365, num(a.days) || 60)), list = require('./price-watch.js').recent(data, { today, days });
+      return { days, threshold: 10, count: list.length, note: 'kind BASE: Preis pro g/ml/Stück (×1000 = pro kg/l); PACKAGE: Preis pro Gebinde', alerts: list.slice(0, 40) };
     },
   };
   return {

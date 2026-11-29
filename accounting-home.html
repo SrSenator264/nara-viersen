@@ -494,6 +494,8 @@ load();
     todoHead:{de:'Das ist noch offen:',ar:'هدول لسا ناقصين:',en:'Still open:'},
     more:{de:'weitere',ar:'كمان',en:'more'},
     closings:{de:'{n} Verkaufstag(e) ohne Tagesabschluss',ar:'{n} يوم بيع بلا تقفيلة',en:'{n} sales day(s) without a daily closing'},
+    docs:{de:'{n} eingegangene(r) Beleg(e) warten auf dich (Freigabe oder Art wählen)',ar:'{n} مستند وارد ناطرك (موافقة أو اختيار النوع)',en:'{n} incoming document(s) waiting for you (approve or choose type)'},
+    prices:{de:'{n} Einkaufspreis(e) um ≥ 10 % gestiegen',ar:'{n} سعر شراء ارتفع ≥ 10%',en:'{n} purchase price(s) up ≥ 10 %'},
     inbox:{de:'{n} Plattform-Abrechnung(en) warten auf deine Freigabe',ar:'{n} كشف منصة ناطر موافقتك',en:'{n} platform statement(s) waiting for your approval'},
     bank:{de:'{n} Bankbuchung(en) noch nicht zugeordnet',ar:'{n} حركة بنك لسا ما انربطت',en:'{n} bank transaction(s) not matched yet'},
     belege:{de:'{n} Beleg(e) warten auf Prüfung',ar:'{n} فاتورة/إيصال ناطرين مراجعة',en:'{n} receipt(s) waiting for review'},
@@ -519,9 +521,9 @@ load();
   const eur=c=>(Number(c||0)/100).toLocaleString(L()==='en'?'en-IE':'de-DE',{style:'currency',currency:'EUR'});
   const get=u=>fetch(u,{cache:'no-store'}).then(r=>r.ok?r.json():null).catch(()=>null);
   // was fehlt → Link (gleiche Seiten wie der Rest der Buchhaltung)
-  const LINK={inbox:'#pst-inbox',closings:'kasse-settlement.html',bank:'banking.html',belege:'inventory-foundation.html',journal:'accounting.html',
+  const LINK={docs:'#doc-router',prices:'inventory-foundation.html#invoices',inbox:'#pst-inbox',closings:'kasse-settlement.html',bank:'banking.html',belege:'inventory-foundation.html',journal:'accounting.html',
     NO_PURCHASE_INVOICES:'inventory-foundation.html',NO_RENT:'#fxList',NO_PAYROLL:'staff.html',NO_PLATFORM_FEES:'#c-plat',PLATFORM_STATEMENT_GAPS:'#c-plat',VAT_SALES_RATE_ASSUMED:'accounting.html',CATEGORIES_GUESSED:'banking.html'};
-  const ICON={inbox:'📥',closings:'📊',bank:'🏦',belege:'🧾',journal:'📒',NO_PURCHASE_INVOICES:'🧾',NO_RENT:'🏠',NO_PAYROLL:'👥',NO_PLATFORM_FEES:'🛵',PLATFORM_STATEMENT_GAPS:'🛵',VAT_SALES_RATE_ASSUMED:'％',CATEGORIES_GUESSED:'🏷️'};
+  const ICON={docs:'📂',prices:'📈',inbox:'📥',closings:'📊',bank:'🏦',belege:'🧾',journal:'📒',NO_PURCHASE_INVOICES:'🧾',NO_RENT:'🏠',NO_PAYROLL:'👥',NO_PLATFORM_FEES:'🛵',PLATFORM_STATEMENT_GAPS:'🛵',VAT_SALES_RATE_ASSUMED:'％',CATEGORIES_GUESSED:'🏷️'};
   let data={};
   function render(){
     document.querySelectorAll('#c-steps [data-s]').forEach(el=>{el.textContent=s(el.dataset.s)});
@@ -533,7 +535,11 @@ load();
       +kpi(s('mprofit'),pl?pl.profitCents:null,pl&&Number(pl.profitCents)<0,eu.profitCents!=null?esc(s('year'))+': '+esc(eur(eu.profitCents)):'');
     // Offene Punkte: Monats-Checkliste (ohne TSE — die bleibt unten in der Checkliste) + Hinweise aus dem Entwurf (Jahr)
     const todo=[];
+    // Beleg-Eingang (Rechnungen/Ausgaben/Kontoauszüge warten auf Freigabe oder Art), Plattform-Eingang, Preisanstiege
+    if(data.docs&&data.docs.pending)todo.push({k:'docs',txt:s('docs').replace('{n}',data.docs.pending)});
     if(data.inbox&&data.inbox.pending)todo.push({k:'inbox',txt:s('inbox').replace('{n}',data.inbox.pending)});
+    const pa=(data.prices&&data.prices.alerts)||[];
+    if(pa.length)todo.push({k:'prices',txt:s('prices').replace('{n}',pa.length)+': '+pa.slice(0,2).map(a=>a.itemName+' +'+a.pct+' %').join(', ')+(pa.length>2?' …':'')});
     for(const it of (m.items||[]))if(it&&it.status!=='ok'&&it.status!=='wait'&&LINK[it.key]&&Number(it.count)>0)todo.push({k:it.key,txt:s(it.key).replace('{n}',it.count)});
     for(const w of (eu.warnings||[]))if(LINK[w]&&S[w])todo.push({k:w,txt:s(w)});
     const dl=(h.deadlines||[])[0];
@@ -555,10 +561,12 @@ load();
     const today=String((health&&health.today)||new Date().toISOString().slice(0,10)),y=today.slice(0,4),mo=today.slice(0,7);
     const last=new Date(Date.UTC(Number(y),Number(today.slice(5,7)),0)).getUTCDate();
     const [euer,pl,day]=await Promise.all([get('/api/accounting/euer?year='+y),get('/api/reports/profit-loss?from='+mo+'-01&to='+mo+'-'+String(last).padStart(2,'0')),get('/api/day-closing/preview')]);
-    const inbox=await get('/api/accounting/platform-statements/inbox');
-    data={health,euer,pl,day,inbox};render();
+    const [inbox,docs,prices]=await Promise.all([get('/api/accounting/platform-statements/inbox'),get('/api/doc-router/inbox'),get('/api/accounting/price-alerts?days=60')]);
+    data={health,euer,pl,day,inbox,docs,prices};render();
   }
   quick();render();load();
+  // Beleg-Eingang hat sich geändert (Upload/Freigabe) → «Was fehlt?» neu laden
+  document.addEventListener('doc-router-updated',e=>{const n=(e.detail&&e.detail.pending)||0;if(!data.docs||data.docs.pending!==n){data.docs=Object.assign({},data.docs,{pending:n});render();get('/api/accounting/platform-statements/inbox').then(x=>{data.inbox=x;render()})}});
   window.addEventListener('nara-lang',()=>{quick();render()});
   document.addEventListener('click',e=>{if(e.target.closest&&e.target.closest('[data-lang]'))setTimeout(()=>{quick();render()},0)});
 })();
