@@ -45,7 +45,11 @@ test('Programmierprotokoll (Server): Menü-Preis, Einstellungen, Rollen & PIN we
   assert.equal(f('ACCOUNTING_SETTINGS', 'vatRegime').after, 'REGEL');
   assert.deepEqual([f('USERS', 'role').before, f('USERS', 'role').after], ['CASHIER', 'KITCHEN']);
   assert.equal(f('USERS', 'pin').after, '***');
-  for (const secret of ['4821', '5937', '739402']) assert.ok(!r.text.includes(secret), secret);
+  // PIN darf nirgends als eigener Wert auftauchen — nur als freistehende Zahl prüfen (nicht als Teil von IDs, Hashes, Zeitstempeln)
+  for (const secret of ['4821', '5937', '739402']) {
+    assert.ok(!new RegExp('(?<![0-9a-zA-Z])' + secret + '(?![0-9a-zA-Z])').test(r.text), secret);
+    assert.ok(!r.json.entries.some(e => String(e.before) === secret || String(e.after) === secret), secret);
+  }
   const csv = await call('GET', '/api/programming-log?format=csv', null, owner); assert.equal(csv.status, 200); assert.match(csv.text, /Zeit;Benutzer/);
   const cs = (await call('POST', '/api/auth/login', { employeeId: cashierId, pin: '5937' })).cookie; // Sitzung wurde bei Rollen-/PIN-Änderung beendet
   assert.equal((await call('GET', '/api/programming-log', null, cs)).status, 403);
