@@ -89,7 +89,7 @@ test('ما في كتابة لنسخة قديمة بعد await (smart-plan, invoi
 });
 
 // ───────── السيرفر الحقيقي (data/ فاضي) ─────────
-const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'nara-fix-')), port = 4600 + Math.floor(Math.random() * 300), base = `http://127.0.0.1:${port}`;
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'nara-fix-')), port = require('./helpers/free-port.js').freePort(), base = `http://127.0.0.1:${port}`;
 const SKIP = new Set(['.git', 'data', 'node_modules', 'logs', '.env', 'dist', 'tse-sdk', 'nara-worker-deploy-archive-backup-20261007']);
 let proc; const S = {};
 test.before(async () => {

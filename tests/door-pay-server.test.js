@@ -5,7 +5,7 @@ const { stopServer } = require('./helpers/stop-server.js');
 const fs = require('node:fs'), os = require('node:os'), path = require('node:path'), { spawn } = require('node:child_process');
 const root = path.resolve(__dirname, '..');
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'nara-door-'));
-const port = 4900 + Math.floor(Math.random() * 400), base = `http://127.0.0.1:${port}`;
+const port = require('./helpers/free-port.js').freePort(), base = `http://127.0.0.1:${port}`;
 const SKIP = new Set(['.git', 'data', 'node_modules', 'logs', '.env', 'dist', 'tse-sdk', 'nara-worker-deploy-archive-backup-20261007']);
 let proc, cookie;
 const env = off => ({ ...process.env, PORT: String(port), HOST: '127.0.0.1', NARA_SERVICE_KEY: '', NARA_MANAGER_KEY: '', NARA_GEOCODE: 'off', QONTO_LOGIN: '', QONTO_SECRET: '', ...(off ? { NARA_PAY_IBAN: '', NARA_PAY_PAYEE: '' } : { NARA_PAY_IBAN: 'DE89370400440532013000', NARA_PAY_PAYEE: 'IU GENE' }) });

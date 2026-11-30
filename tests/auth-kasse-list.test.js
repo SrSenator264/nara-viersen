@@ -6,7 +6,7 @@ const { stopServer } = require('./helpers/stop-server.js');
 const fs = require('node:fs'), os = require('node:os'), path = require('node:path'), http = require('node:http'), { spawn } = require('node:child_process');
 const root = path.resolve(__dirname, '..');
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'nara-kasse-list-'));
-const port = 4800 + Math.floor(Math.random() * 400);
+const port = require('./helpers/free-port.js').freePort();
 const KASSE_HOST = 'kasse.flamo.co.de', MAIL = 'me@example.com';
 const SKIP = new Set(['.git', 'data', 'node_modules', 'logs', '.env', 'dist', 'tse-sdk', 'nara-worker-deploy-archive-backup-20261007']);
 let proc;

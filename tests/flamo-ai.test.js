@@ -78,7 +78,7 @@ test('usage store: monthly counter and cost', () => {
 // ── Server E2E mit gefälschtem Gemini ──
 const root = path.resolve(__dirname, '..'), tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'nara-flamo-'));
 const SKIP = new Set(['.git', 'data', 'node_modules', 'logs', '.env', 'dist', 'nara-worker-deploy-archive-backup-20261007', 'flamo-source']);
-const port = 5300 + Math.floor(Math.random() * 300), fport = port + 400, base = `http://127.0.0.1:${port}`;
+const port = require('./helpers/free-port.js').freePort(), fport = require('./helpers/free-port.js').freePort(), base = `http://127.0.0.1:${port}`;
 let proc, fakeSrv, calls = [];
 async function startServer(env) {
   proc = spawn(process.execPath, ['server.js'], { cwd: tmp, env: { ...process.env, PORT: String(port), HOST: '127.0.0.1', NARA_GEOCODE: 'off', GEMINI_API_KEY: '', OPENAI_API_KEY: '', GROQ_API_KEY: '', ANTHROPIC_API_KEY: '', NARA_AI_PROVIDER: '', ...env }, stdio: 'ignore' });

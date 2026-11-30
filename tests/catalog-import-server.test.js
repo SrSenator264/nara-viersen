@@ -27,7 +27,7 @@ test('alte Rechnungen: nur Inhaber, Stapel lesen, freigeben, Bestand/Rechnungen/
   fs.cpSync(root, tmp, { recursive: true, filter: s => !SKIP.has(path.basename(s)) && !/\.(backup|mvp-backup)/.test(s) });
   fs.mkdirSync(path.join(tmp, 'data'));
   fs.writeFileSync(path.join(tmp, '.env'), 'SECRET_KEY=topsecret\n');
-  const port = 6100 + Math.floor(Math.random() * 300), base = `http://127.0.0.1:${port}`;
+  const port = require('./helpers/free-port.js').freePort(), base = `http://127.0.0.1:${port}`;
   const proc = spawn(process.execPath, ['server.js'], { cwd: tmp, env: { ...process.env, PORT: String(port), HOST: '127.0.0.1', NARA_SERVICE_KEY: '', NARA_MANAGER_KEY: '', GEMINI_API_KEY: '', QONTO_LOGIN: '', QONTO_SECRET: '', NARA_INVOICE_PROVIDER: '',
     ANTHROPIC_API_KEY: 'test-key', ANTHROPIC_BASE_URL: 'http://127.0.0.1:' + ai.address().port }, stdio: 'ignore' });
   t.after(() => stopServer(proc, tmp));

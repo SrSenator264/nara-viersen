@@ -46,7 +46,7 @@ test('seller can be changed in settings (one place)', () => {
 });
 
 // ── End-to-End mit echtem Server (leeres data/) ──
-const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'nara-sinv-')), port = 4900 + Math.floor(Math.random() * 300), baseUrl = `http://127.0.0.1:${port}`;
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'nara-sinv-')), port = require('./helpers/free-port.js').freePort(), baseUrl = `http://127.0.0.1:${port}`;
 let proc, owner, cashier;
 const SKIP = new Set(['.git', 'data', 'node_modules', 'logs', '.env', 'dist', 'tse-sdk', 'nara-worker-deploy-archive-backup-20261007']);
 async function call(method, url, body, cookie) {

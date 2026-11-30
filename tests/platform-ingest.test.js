@@ -73,7 +73,7 @@ test('Server: /ingest nur mit Service-Schlüssel, Eingang + Freigabe über die A
   const SKIP = new Set(['.git', 'data', 'node_modules', 'logs', '.env', 'dist', 'tse-sdk', 'web-prototype', 'android-app', 'tests', 'nara-worker-deploy-archive-backup-20261007']);
   fs.cpSync(root, tmp, { recursive: true, filter: s => !SKIP.has(path.basename(s)) && !/\.(backup|mvp-backup)/.test(s) });
   fs.mkdirSync(path.join(tmp, 'data')); fs.writeFileSync(path.join(tmp, '.env'), 'X=1\n');
-  const port = 5800 + Math.floor(Math.random() * 300), base = `http://127.0.0.1:${port}`;
+  const port = require('./helpers/free-port.js').freePort(), base = `http://127.0.0.1:${port}`;
   const proc = spawn(process.execPath, ['server.js'], { cwd: tmp, env: { ...process.env, PORT: String(port), HOST: '127.0.0.1', NARA_SERVICE_KEY: 'svc-test-key', NARA_MANAGER_KEY: 'mgr-test-key', NARA_NO_MONITOR: '1', NARA_GEOCODE: 'off', ANTHROPIC_API_KEY: '', GEMINI_API_KEY: '', TELEGRAM_BOT_TOKEN: '' }, stdio: 'ignore' });
   t.after(() => stopServer(proc, tmp));
   for (let i = 0; i < 80; i++) { try { await fetch(base + '/api/health'); break; } catch { await new Promise(r => setTimeout(r, 150)); } }

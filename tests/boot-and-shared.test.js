@@ -6,7 +6,7 @@ const { stopServer } = require('./helpers/stop-server.js');
 const fs = require('node:fs'), os = require('node:os'), path = require('node:path'), { spawn } = require('node:child_process');
 const root = path.resolve(__dirname, '..');
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'nara-boot-'));
-const port = 4900 + Math.floor(Math.random() * 400), base = `http://127.0.0.1:${port}`;
+const port = require('./helpers/free-port.js').freePort(), base = `http://127.0.0.1:${port}`;
 const KEY = 'test-manager-key';
 const SKIP = new Set(['.git', 'data', 'node_modules', 'logs', '.env', 'dist', 'tse-sdk', 'nara-worker-deploy-archive-backup-20261007']);
 const dataFile = path.join(tmp, 'data', 'nara-admin.json');

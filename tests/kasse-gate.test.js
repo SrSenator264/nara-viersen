@@ -31,7 +31,7 @@ test('Kasse-Host: fremde/keine Mail, fehlender Tunnel-Header oder Nicht-Loopback
 });
 
 const root = path.resolve(__dirname, '..'), tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'nara-kg-'));
-const port = 4900 + Math.floor(Math.random() * 300);
+const port = require('./helpers/free-port.js').freePort();
 let proc;
 const SKIP = new Set(['.git', 'data', 'node_modules', 'logs', '.env', 'dist', 'tse-sdk', 'nara-worker-deploy-archive-backup-20261007']);
 test.before(async () => {

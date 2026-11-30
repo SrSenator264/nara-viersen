@@ -6,7 +6,7 @@ const fs = require('node:fs'), os = require('node:os'), path = require('node:pat
 const root = path.resolve(__dirname, '..');
 const DAYS = process.env.NARA_STRESS ? 730 : 180; // 180 Tage × 40 Bestellungen ≈ 7 200 Bestellungen (~15 MB)
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'nara-res-'));
-const port = 4800 + Math.floor(Math.random() * 400), base = `http://127.0.0.1:${port}`;
+const port = require('./helpers/free-port.js').freePort(), base = `http://127.0.0.1:${port}`;
 const dataFile = path.join(tmp, 'data', 'nara-admin.json');
 let proc, cookie = '', tg, telegramMsgs = [];
 const SKIP = new Set(['.git', 'data', 'node_modules', 'logs', '.env', 'dist', 'tse-sdk', 'android-app', 'tests', 'web-prototype', 'backups']);

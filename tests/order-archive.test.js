@@ -94,7 +94,7 @@ test('الجدول: الاثنين بعد 4 الصبح (برلين)، مرة ب�
 });
 
 // ───────── السيرفر الحقيقي: التقرير القديم نفسه بعد الأرشفة، والمسار للمدير بس ─────────
-const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nara-arc-srv-')), port = 4300 + Math.floor(Math.random() * 300), base = `http://127.0.0.1:${port}`;
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nara-arc-srv-')), port = require('./helpers/free-port.js').freePort(), base = `http://127.0.0.1:${port}`;
 const SKIP = new Set(['.git', 'data', 'node_modules', 'logs', '.env', 'dist', 'tse-sdk', 'nara-worker-deploy-archive-backup-20261007']);
 let proc; const S = {};
 test.before(async () => {

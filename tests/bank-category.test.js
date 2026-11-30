@@ -55,7 +55,7 @@ test('GuV: Bank-Vergleich ändert die Ausgaben nicht', () => {
 // Route mit echtem Server (leeres data-Verzeichnis)
 const root = path.resolve(__dirname, '..');
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'nara-bankcat-'));
-const port = 5300 + Math.floor(Math.random() * 400), base = `http://127.0.0.1:${port}`;
+const port = require('./helpers/free-port.js').freePort(), base = `http://127.0.0.1:${port}`;
 const SKIP = new Set(['.git', 'data', 'node_modules', 'logs', '.env', 'dist', 'tse-sdk', 'nara-worker-deploy-archive-backup-20261007']);
 let proc, owner;
 async function call(method, url, body, cookie) {
