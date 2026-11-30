@@ -91,4 +91,11 @@ test('Beleg-Router: hochladen → sortiert → Entwurf; Freigabe per Klick; Rech
   assert.equal(pc.status, 200); assert.deepEqual(pc.json.alerts, []); assert.equal(pc.json.threshold, 10);
   assert.equal((await call('GET', '/api/accounting/price-alerts', null, owner)).status, 200);
   assert.equal((await call('GET', '/api/accounting/price-alerts')).status, 401);
+  // Grenzfälle über die echte Route: > 20 MB → 413, > 10 Dateien → 422; Eingang wächst nicht
+  const before = (await call('GET', '/api/doc-router/inbox', null, owner)).json.items.length;
+  const huge = await call('POST', '/api/doc-router/upload', { files: [{ filename: 'gross.pdf', data: Buffer.alloc(20 * 1024 * 1024 + 1, 0x41).toString('base64') }] }, owner);
+  assert.deepEqual([huge.status, huge.json && huge.json.code], [413, 'FILE_TOO_LARGE']);
+  const many = await call('POST', '/api/doc-router/upload', { files: Array.from({ length: 11 }, (_, i) => f('n' + i + '.pdf', '%PDF n' + i)) }, owner);
+  assert.deepEqual([many.status, many.json.code], [422, 'TOO_MANY_FILES']);
+  assert.equal((await call('GET', '/api/doc-router/inbox', null, owner)).json.items.length, before);
 });

@@ -131,6 +131,64 @@ test('Datei fehlt auf der Platte → FAILED statt ewig ROUTING; Typ ändern blei
   assert.equal(DR.retype(rec(E).id, { type: 'EXPENSE' }, 'Chef', E.deps).status, 200);
 });
 
+// ---------- Grenzfälle ----------
+const filesIn = E => fs.existsSync(path.join(E.docs, 'inbox')) ? fs.readdirSync(path.join(E.docs, 'inbox')) : [];
+
+test('Grenze: Datei > 20 MB → 413, ganzer Stapel abgelehnt, nichts gespeichert; genau 20 MB geht', () => {
+  const E = env(), big = Buffer.alloc(20 * 1024 * 1024 + 1, 0x41), exact = Buffer.alloc(20 * 1024 * 1024, 0x42);
+  const r = DR.accept([{ filename: 'ok.pdf', buffer: Buffer.from('%PDF ok') }, { filename: 'riesig.pdf', buffer: big }], { source: 'UPLOAD' }, E.deps);
+  assert.deepEqual([r.status, r.body.code], [413, 'FILE_TOO_LARGE']);
+  assert.equal((E.data.documentInbox || []).length, 0); assert.deepEqual(filesIn(E), []);
+  assert.equal(DR.accept([{ filename: 'grenze.pdf', buffer: exact }], { source: 'UPLOAD' }, E.deps).status, 202);
+});
+
+test('Grenze: genau 10 Dateien gehen, 11 → TOO_MANY_FILES ohne etwas zu speichern', () => {
+  const E = env();
+  const eleven = DR.accept(Array.from({ length: 11 }, (_, i) => pdf('x' + i + '.pdf')), {}, E.deps);
+  assert.deepEqual([eleven.status, eleven.body.max], [422, 10]); assert.deepEqual(filesIn(E), []);
+  const ten = DR.accept(Array.from({ length: 10 }, (_, i) => pdf('y' + i + '.pdf')), {}, E.deps);
+  assert.equal(ten.status, 202); assert.equal(E.data.documentInbox.length, 10);
+});
+
+test('Grenze: CSV leer (0 Byte) → EMPTY_FILE; nur Kopfzeile → FAILED NOTHING_FOUND; nur Leerzeilen → NEEDS_TYPE, nie Buchungen', async () => {
+  const E = env();
+  assert.equal(DR.accept([{ filename: 'leer.csv', data: '' }], {}, E.deps).body.code, 'EMPTY_FILE');
+  await upload(E, [{ filename: 'kopf.csv', data: Buffer.from('Buchungstag;Betrag;Verwendungszweck\n').toString('base64') }]);
+  assert.deepEqual([rec(E).status, rec(E).error], ['FAILED', 'NOTHING_FOUND']);
+  await upload(E, [{ filename: 'nichts.csv', data: Buffer.from('\n\n  \n').toString('base64') }]);
+  assert.equal(rec(E, 1).status, 'NEEDS_TYPE');
+  assert.equal(E.calls.ai, 0); assert.equal(E.data.bankTransactions.length, 1); // nur die alte Buchung aus env()
+});
+
+test('Grenze: gleiche Datei zweimal im selben Stapel (auch unter anderem Namen) → einmal gespeichert', async () => {
+  const E = env(), same = Buffer.from('%PDF gleich').toString('base64');
+  const r = await upload(E, [{ filename: 'a.pdf', data: same }, { filename: 'b.pdf', data: same }]);
+  assert.deepEqual(r.body.items.map(x => x.duplicate), [false, true]);
+  assert.equal(r.body.items[0].id, r.body.items[1].id);
+  assert.equal(E.data.documentInbox.length, 1); assert.equal(E.data.invoices.length, 1); assert.equal(filesIn(E).length, 1);
+});
+
+test('Grenze: nach APPROVED kein Typwechsel und keine zweite Freigabe — Bank-Buchungen nicht doppelt', async () => {
+  const E = env();
+  await upload(E, [pdf('Kontoauszug Nov.pdf')]);
+  assert.equal((await DR.approve(rec(E).id, 'Chef', E.deps)).status, 200);
+  const n = E.data.bankTransactions.length, inv = E.data.invoices.length;
+  const rt = DR.retype(rec(E).id, { type: 'PURCHASE_INVOICE' }, 'Chef', E.deps);
+  assert.deepEqual([rt.status, rt.body.code], [409, 'ALREADY_APPROVED']);
+  assert.equal((await DR.approve(rec(E).id, 'Chef', E.deps)).body.code, 'ALREADY_APPROVED');
+  await DR.kick(E.deps);
+  assert.deepEqual([rec(E).status, E.data.bankTransactions.length, E.data.invoices.length], ['APPROVED', n, inv]);
+});
+
+test('Grenze: Rechnung woanders schon freigegeben → Typwechsel 409, Eingang unverändert', async () => {
+  const E = env();
+  await upload(E, [pdf('scan7.pdf')]);
+  E.data.invoices[0].status = 'APPROVED'; // z. B. über «Rechnungen prüfen»
+  const rt = DR.retype(rec(E).id, { type: 'EXPENSE' }, 'Chef', E.deps);
+  assert.deepEqual([rt.status, rt.body.code], [409, 'INVOICE_NOT_DRAFT']);
+  assert.deepEqual([rec(E).status, rec(E).target.kind, E.data.invoices[0].status], ['ROUTED', 'INVOICE', 'APPROVED']);
+});
+
 test('Plattform-CSV (Uber) → platform-ingest ohne KI', async () => {
   const E = env();
   await upload(E, [{ filename: 'payout.csv', data: Buffer.from('Uber Eats Payout;a\n1;2').toString('base64') }]);
