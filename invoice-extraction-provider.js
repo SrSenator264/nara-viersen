@@ -38,13 +38,41 @@ async function requestWithRetry(model,body,key,maxAttempts=2){
   }
   throw last;
 }
+// Mehrere Gemini-Schlüssel: GEMINI_API_KEY (Pflicht) + GEMINI_API_KEY_2 … _9. Ist ein Schlüssel am Limit (429)
+// oder ungültig (401/403), kommt der nächste dran; der erschöpfte pausiert. 503/Netz/Timeout verbrennen keinen Schlüssel.
+// Schlüssel werden nie geloggt, nur ihre Nummer (key#2).
+const KEY_COOLDOWN_MS={429:10*60*1000,401:60*60*1000,403:60*60*1000};
+const keyCooldown=new Map();
+function geminiKeys(env=process.env){
+  const first=String(env.GEMINI_API_KEY||'').trim();if(!first)return [];
+  const out=[first];for(let i=2;i<=9;i++){const k=String(env['GEMINI_API_KEY_'+i]||'').trim();if(k&&!out.includes(k))out.push(k)}
+  return out;
+}
+async function requestWithKeys(model,body,keys,now=Date.now){
+  let last=null,tried=0;
+  for(let i=0;i<keys.length;i++){
+    // Limits gelten bei Gemini je Modell: Pause gilt für (Modell, Schlüssel), damit das Eskalationsmodell den Schlüssel noch nutzen kann.
+    const key=keys[i],slot=model+'|'+key,until=Math.max(keyCooldown.get(slot)||0,keyCooldown.get('*|'+key)||0);
+    if(until>now()){console.log('[NARA][GEMINI_KEYS] skip key#'+(i+1)+' (pausiert noch '+Math.ceil((until-now())/60000)+' min)');continue}
+    tried++;
+    try{const res=await requestWithRetry(model,body,key);if(i>0)console.log('[NARA][GEMINI_KEYS] ok key#'+(i+1)+' model='+model);return res}
+    catch(error){
+      const pause=KEY_COOLDOWN_MS[error?.status];
+      if(!pause)throw error;
+      keyCooldown.set(error.status===429?slot:'*|'+key,now()+pause);last=error;
+      console.log('[NARA][GEMINI_KEYS] key#'+(i+1)+' status='+error.status+' -> pausiert '+Math.round(pause/60000)+' min'+(i<keys.length-1?', nächster Schlüssel':''));
+    }
+  }
+  if(last)throw last;
+  throw Object.assign(new Error('Alle Gemini-Schlüssel pausieren gerade (Limit).'),{status:429,code:'GEMINI_ALL_KEYS_PAUSED',transient:false,tried});
+}
 async function extract({files=[],mimeTypes=[]}){
   const totalStarted=Date.now(),prepStarted=Date.now();
   if(process.env.ANTHROPIC_API_KEY&&String(process.env.NARA_INVOICE_PROVIDER||'').toLowerCase()!=='gemini'){
     try{const parsed=await extractClaude({files,mimeTypes});if(Array.isArray(parsed.lines)&&parsed.lines.length)return parsed;console.warn('[NARA][CLAUDE_INVOICE] keine Positionen, Fallback Gemini')}catch(error){console.warn('[NARA][CLAUDE_INVOICE] Fehler, Fallback Gemini:',error.code||error.message);if(!process.env.GEMINI_API_KEY)throw Object.assign(new Error('AI invoice reading is temporarily unavailable. Your invoice data has not been changed. Please try again shortly.'),{code:'CLAUDE_UNAVAILABLE',cause:error})}
   }
-  const key=process.env.GEMINI_API_KEY;
-  if(!key)throw Object.assign(new Error('Gemini API ist noch nicht konfiguriert.'),{code:'MISSING_KEY'});
+  const keys=geminiKeys();
+  if(!keys.length)throw Object.assign(new Error('Gemini API ist noch nicht konfiguriert.'),{code:'MISSING_KEY'});
   const parts=[{text:'Extrahiere ausschließlich sichtbare Rechnungsdaten. Erfinde niemals Werte. Fehlende Werte null. Bewahre Artikelcodes und Originalbeschreibungen. Erzeuge zusätzlich pro Zeile suggestedInventoryName: einen kurzen, eindeutigen und aussagekräftigen Inventarnamen aus 2 bis 5 Wörtern ohne Marke, Werbewörter, Halal- oder Tiefkühlhinweise und ohne Packungsgröße. Deutsche Dezimalzahlen als JSON-Zahlen. Konvertiere 2.5 kg explizit zu 2500 g und 10 L explizit zu 10000 ml, niemals kg zu ml. '+DOC_KIND_HINT+' Antworte nur JSON gemäß Schema.'}];
   files.forEach((data,i)=>parts.push({inline_data:{mime_type:mimeTypes[i],data}}));
   const body={contents:[{role:'user',parts}],generationConfig:{responseMimeType:'application/json',responseSchema:schema}};
@@ -54,7 +82,7 @@ async function extract({files=[],mimeTypes=[]}){
   const parseResponse=response=>{const txt=response?.candidates?.[0]?.content?.parts?.map(x=>x.text||'').join('')||'';const parseStarted=Date.now();try{const parsed=JSON.parse(txt);Object.defineProperty(parsed,'__validation',{value:validateExtraction(parsed),enumerable:false});console.info('[NARA][GEMINI_ITEMS_COUNT]',Array.isArray(parsed?.lines)?parsed.lines.length:0);console.log('[NARA][INVOICE_TIMING] parsing='+(Date.now()-parseStarted)+'ms');return parsed}catch{console.log('[NARA][INVOICE_TIMING] parsing='+(Date.now()-parseStarted)+'ms error=json');return null}};
   const usable=parsed=>Array.isArray(parsed?.lines)&&parsed.lines.length>0&&parsed.lines.every(line=>line&&typeof line==='object');
   let parsed=null,fastError=null,primaryCandidate=null;
-  try{parsed=parseResponse(await requestWithRetry(primary,body,key));}catch(error){fastError=error}
+  try{parsed=parseResponse(await requestWithKeys(primary,body,keys));}catch(error){fastError=error}
   primaryCandidate=parsed;
   console.info('[NARA][GEMINI_CANDIDATE]',{stage:'PRIMARY',model:primary,rows:Array.isArray(parsed?.lines)?parsed.lines.length:0,validation:parsed?.__validation?.suspicious?'SUSPICIOUS':parsed?'VALID':'UNAVAILABLE',reasons:parsed?.__validation?.reasons||[]});
   // The free lightweight model can extract all rows correctly while totals
@@ -62,7 +90,7 @@ async function extract({files=[],mimeTypes=[]}){
   // to a less-available model and turning a successful extraction into 503.
   if(usable(parsed)){console.log('[NARA][INVOICE_TIMING] primary='+primary+' total='+(Date.now()-totalStarted)+'ms reviewRequired='+(parsed.__validation.suspicious?'true':'false'));return parsed}
   console.log('[NARA][INVOICE_TIMING] escalation primary='+primary+' model='+escalation+' reason='+(fastError?.status===429?'HTTP_429':fastError?.code||(!parsed?'PRIMARY_FAILED':parsed?.__validation?.suspicious?'VALIDATION_SUSPICIOUS':'INVALID_OR_INCOMPLETE_JSON')));
-  try{parsed=parseResponse(await requestWithRetry(escalation,body,key));}catch(error){throw Object.assign(new Error('AI invoice reading is temporarily unavailable. Your invoice data has not been changed. Please try again shortly.'),{code:'GEMINI_UNAVAILABLE',cause:error})}
+  try{parsed=parseResponse(await requestWithKeys(escalation,body,keys));}catch(error){throw Object.assign(new Error('AI invoice reading is temporarily unavailable. Your invoice data has not been changed. Please try again shortly.'),{code:'GEMINI_UNAVAILABLE',cause:error})}
   const fallbackRows=Array.isArray(parsed?.lines)?parsed.lines.length:0,primaryRows=Array.isArray(primaryCandidate?.lines)?primaryCandidate.lines.length:0;
   const drasticDrop=primaryRows>=8&&fallbackRows<primaryRows&&fallbackRows/primaryRows<0.75;
   const fallbackUnsafe=!usable(parsed)||parsed.__validation?.suspicious||drasticDrop;
@@ -118,4 +146,4 @@ async function extractDeepSeek({files=[],mimeTypes=[]}){
   }catch(error){if(error.name==='AbortError')error=Object.assign(new Error('DeepSeek Timeout'),{code:'DEEPSEEK_TIMEOUT'});console.error('[NARA][DEEPSEEK_ERROR]',{code:error.code||null,status:error.status||null,message:error.message||null});throw error}
   finally{clearTimeout(timer)}
 }
-module.exports={extract,extractClaude,extractDeepSeek,validateExtraction,toClaudeSchema};
+module.exports={extract,extractClaude,extractDeepSeek,validateExtraction,toClaudeSchema,geminiKeys,_keyCooldown:keyCooldown};
