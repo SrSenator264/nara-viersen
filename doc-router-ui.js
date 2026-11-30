@@ -20,7 +20,7 @@
     c_RENT: { de: 'Miete', ar: 'إيجار', en: 'Rent' }, c_ENERGY: { de: 'Energie', ar: 'كهربا وغاز ومي', en: 'Energy' }, c_TELECOM: { de: 'Telefon / Internet', ar: 'تلفون وإنترنت', en: 'Phone / internet' }, c_INSURANCE: { de: 'Versicherung / Beiträge', ar: 'تأمين واشتراكات', en: 'Insurance / fees' },
     c_VEHICLE: { de: 'Fahrzeug', ar: 'سيارة', en: 'Vehicle' }, c_MARKETING: { de: 'Werbung', ar: 'تسويق', en: 'Marketing' }, c_EQUIPMENT_SMALL: { de: 'Wartung / Kleingeräte', ar: 'صيانة ومعدات صغيرة', en: 'Maintenance / small equipment' }, c_BANK_FEES: { de: 'Bank / Zahlung', ar: 'بنك ودفع', en: 'Bank / payment' }, c_OTHER: { de: 'Sonstiges', ar: 'متفرقات', en: 'Other' },
     s_QUEUED: { de: 'wartet', ar: 'بالدور', en: 'queued' }, s_ROUTING: { de: 'wird gelesen…', ar: 'عم ينقرا…', en: 'reading…' }, s_ROUTED: { de: 'wartet auf Freigabe', ar: 'بانتظار موافقتك', en: 'awaiting approval' },
-    s_NEEDS_TYPE: { de: 'Art wählen', ar: 'اختار النوع', en: 'choose type' }, s_FAILED: { de: 'nicht gelesen', ar: 'ما انقرا', en: 'not read' }, s_DUPLICATE: { de: 'schon gespeichert', ar: 'محفوظ من قبل', en: 'already saved' }, s_APPROVED: { de: 'freigegeben ✅', ar: 'معتمد ✅', en: 'approved ✅' },
+    s_NEEDS_TYPE: { de: 'Art wählen', ar: 'اختار النوع', en: 'choose type' }, s_FAILED: { de: 'nicht gelesen', ar: 'ما انقرا', en: 'not read' }, s_DUPLICATE: { de: 'doppelt', ar: 'مكررة', en: 'duplicate' }, s_APPROVED: { de: 'freigegeben ✅', ar: 'معتمد ✅', en: 'approved ✅' },
     s_FILED: { de: 'abgelegt 📎', ar: 'محفوظ كمرجع 📎', en: 'filed 📎' },
     k_COLLECTIVE_INVOICE: { de: 'Sammelrechnung', ar: 'فاتورة مجمّعة', en: 'Collective invoice' }, k_DELIVERY_NOTE: { de: 'Lieferschein', ar: 'ورقة توصيل', en: 'Delivery note' },
     k_ORDER_CONFIRMATION: { de: 'Bestellnachweis', ar: 'إشعار طلب', en: 'Order confirmation' }, k_CREDIT_NOTE: { de: 'Gutschrift', ar: 'إشعار دائن', en: 'Credit note' },
@@ -29,6 +29,10 @@
     incl: { de: 'enthält {n} Lieferscheine', ar: 'فيها {n} ورقة توصيل', en: 'includes {n} delivery notes' },
     dupWarn: { de: 'Mögliche Doppelbuchung mit: {l}', ar: 'ممكن تكون مكررة مع: {l}', en: 'Possible duplicate of: {l}' },
     r_SAME_NUMBER: { de: 'gleiche Nummer', ar: 'نفس الرقم', en: 'same number' }, r_CONTAINS_DELIVERY_NOTE: { de: 'Lieferschein steckt in dieser Sammelrechnung', ar: 'ورقة توصيل جوّا هالفاتورة المجمّعة', en: 'delivery note inside this collective invoice' }, r_IN_COLLECTIVE_INVOICE: { de: 'steckt schon in Sammelrechnung', ar: 'موجودة بفاتورة مجمّعة', en: 'already in a collective invoice' },
+    dupOf: { de: 'Dieselbe Rechnung {n} ist schon da ({f}) — zählt nicht doppelt. Ignorieren oder trotzdem freigeben.', ar: 'نفس الفاتورة {n} موجودة من قبل ({f}) — ما بتنحسب مرتين. تجاهلها أو اعتمدها إذا متأكد.', en: 'Same invoice {n} already exists ({f}) — not counted twice. Ignore it or approve anyway.' },
+    dismiss: { de: 'Ignorieren', ar: 'تجاهل', en: 'Ignore' },
+    askDismiss: { de: '«{f}» ignorieren?\nVerschwindet aus dem Eingang, wird nicht gebucht. Die Datei bleibt im Archiv.', ar: 'نتجاهل «{f}»؟\nبيختفي من الوارد وما بينحسب. الملف بيضل بالأرشيف.', en: 'Ignore «{f}»?\nDisappears from the inbox, nothing is booked. The file stays in the archive.' },
+    okDismiss: { de: 'Ignoriert ✅', ar: 'انتجاهل ✅', en: 'Ignored ✅' },
     askDup: { de: 'Achtung, möglicherweise doppelt:\n{l}\n\nTrotzdem freigeben?', ar: 'انتبه، ممكن تكون مكررة:\n{l}\n\nبدك تعتمدها رغم هيك؟', en: 'Careful, possibly a duplicate:\n{l}\n\nApprove anyway?' },
     approve: { de: 'Freigeben', ar: 'اعتمد', en: 'Approve' }, open: { de: 'Öffnen', ar: 'افتح', en: 'Open' }, retype: { de: 'Art ändern', ar: 'غيّر النوع', en: 'Change type' }, apply: { de: 'Übernehmen', ar: 'طبّق', en: 'Apply' },
     review: { de: 'In «Rechnung prüfen» öffnen (Lesen fehlgeschlagen oder Positionen prüfen)', ar: 'افتحها بـ «مراجعة الفواتير» (القراءة ناقصة أو لازم تراجع البنود)', en: 'Open in invoice review (reading incomplete or lines to check)' },
@@ -97,14 +101,15 @@
     const s = x.summary || {}, out = [];
     if (x.status === 'FILED') { out.push('📎 ' + t('filedHint')); if (s.linkedInvoiceNumber) out.push('🔗 ' + t('linkedTo', { n: s.linkedInvoiceNumber })); }
     if (s.includedDeliveryNotes) out.push('🔗 ' + t('incl', { n: s.includedDeliveryNotes }));
-    if (s.duplicates && x.status !== 'APPROVED') out.push('⚠️ ' + t('dupWarn', { l: dupList(s.duplicates).replace(/\n/g, '; ') }));
+    if (s.duplicateOf && x.status === 'DUPLICATE') out.push('♻️ ' + t('dupOf', { n: s.duplicateOf.invoiceNumber || '?', f: s.duplicateOf.filename || '—' }));
+    else if (s.duplicates && x.status !== 'APPROVED') out.push('⚠️ ' + t('dupWarn', { l: dupList(s.duplicates).replace(/\n/g, '; ') }));
     return out.map(esc).join('<br>');
   }
   const badge = x => `<span class="dr-badge ${x.status === 'APPROVED' ? 'ok' : ['FAILED', 'NEEDS_TYPE'].includes(x.status) ? 'bad' : x.status === 'ROUTED' ? 'wait' : ''}">${esc(t('s_' + x.status))}</span>`;
   function draw() {
     const list = (S.items || []).slice(0, all ? 200 : 8);
     $('dr-list').innerHTML = list.map(x => {
-      const tk = x.target && x.target.kind, canApprove = x.status === 'ROUTED' && tk && tk !== 'DOCUMENT', canRetype = !['APPROVED', 'QUEUED', 'ROUTING'].includes(x.status);
+      const tk = x.target && x.target.kind, canApprove = (x.status === 'ROUTED' && tk && tk !== 'DOCUMENT') || (x.status === 'DUPLICATE' && tk === 'INVOICE'), canRetype = !['APPROVED', 'QUEUED', 'ROUTING'].includes(x.status);
       const href = tk === 'INVOICE' || tk === 'DOCUMENT' ? 'inventory-foundation.html#invoices' : tk === 'PLATFORM_INBOX' ? 'accounting-home.html#pst-inbox' : tk === 'BANK_PREVIEW' && x.status === 'APPROVED' ? 'banking.html' : null;
       const cur = (open[x.id] && open[x.id].type) || (x.classification && x.classification.type) || ''; // gewählte Art bleibt nach dem Neuzeichnen stehen
       const re = open[x.id] ? `<div class="dr-act"><select data-rt="${esc(x.id)}">${TYPES.map(ty => `<option value="${ty}"${ty === cur ? ' selected' : ''}>${esc(t('t_' + ty))}</option>`).join('')}</select>
@@ -114,11 +119,16 @@
       const bank = x.bank && open['b' + x.id] ? `<div class="dr-bank">${x.bank.transactions.map(b => `<div class="${b.duplicate ? 'dup' : ''}"><span>${esc(day(b.date))} · ${esc(b.description)}</span><b dir="ltr">${esc(eur(b.amountCents / 100))}</b></div>`).join('')}</div>` : '';
       return `<div class="dr-item"><div class="dr-top"><b>${esc(x.filename)}</b>${badge(x)}</div>
         <div class="dr-mute">${esc(what(x))}${x.source === 'TELEGRAM' ? ' · Telegram' + (x.uploadedBy ? ' (' + esc(x.uploadedBy) + ')' : '') : ''}${summary(x) ? '<br>' + esc(summary(x)) : ''}${x.error ? '<br>⚠️ ' + esc(x.error) : ''}${tk === 'DOCUMENT' && x.status === 'ROUTED' ? '<br>' + esc(t('review')) : ''}${notes(x) ? '<br>' + notes(x) : ''}</div>
-        <div class="dr-act">${canApprove ? `<button type="button" class="pri" data-ok="${esc(x.id)}">✅ ${esc(t('approve'))}</button>` : ''}${x.bank ? `<button type="button" data-bk="${esc(x.id)}">🔍 ${esc(t('bankHead', { n: x.summary ? x.summary.count : 0, k: x.summary ? x.summary.newCount : 0 }))}</button>` : ''}${href ? `<a href="${href}">${esc(t('open'))} →</a>` : ''}${canRetype ? `<button type="button" data-re="${esc(x.id)}">✏️ ${esc(t('retype'))}</button>` : ''}</div>${re}${bank}</div>`;
+        <div class="dr-act">${canApprove ? `<button type="button" class="pri" data-ok="${esc(x.id)}">✅ ${esc(t('approve'))}</button>` : ''}${x.bank ? `<button type="button" data-bk="${esc(x.id)}">🔍 ${esc(t('bankHead', { n: x.summary ? x.summary.count : 0, k: x.summary ? x.summary.newCount : 0 }))}</button>` : ''}${href ? `<a href="${href}">${esc(t('open'))} →</a>` : ''}${canRetype ? `<button type="button" data-re="${esc(x.id)}">✏️ ${esc(t('retype'))}</button><button type="button" data-ds="${esc(x.id)}">🚫 ${esc(t('dismiss'))}</button>` : ''}</div>${re}${bank}</div>`;
     }).join('') || `<p class="dr-mute">${esc(t('none'))}</p>`;
     $('dr-more').hidden = all || (S.items || []).length <= 8; $('dr-more').textContent = t('more', { n: (S.items || []).length });
     host.querySelectorAll('[data-ok]').forEach(b => b.onclick = () => approve(b.dataset.ok));
     host.querySelectorAll('[data-re]').forEach(b => b.onclick = () => { open[b.dataset.re] = open[b.dataset.re] ? null : {}; draw(); });
+    host.querySelectorAll('[data-ds]').forEach(b => b.onclick = async () => {
+      const x = (S.items || []).find(q => q.id === b.dataset.ds); if (!x || !confirm(t('askDismiss', { f: x.filename }))) return;
+      try { const r = await fetch('/api/doc-router/' + encodeURIComponent(x.id) + '/dismiss', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }); const j = await r.json().catch(() => ({})); say(r.ok ? t('okDismiss') : t('e_other', { c: j.code || r.status })); } catch (e) { say(t('fail')); }
+      load();
+    });
     host.querySelectorAll('[data-bk]').forEach(b => b.onclick = () => { open['b' + b.dataset.bk] = !open['b' + b.dataset.bk]; draw(); });
     host.querySelectorAll('[data-rt]').forEach(s => s.onchange = () => { open[s.dataset.rt] = { type: s.value }; draw(); });
     host.querySelectorAll('[data-ra]').forEach(b => b.onclick = async () => {

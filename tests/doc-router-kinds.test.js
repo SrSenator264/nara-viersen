@@ -85,7 +85,9 @@ test('Freigabe einer möglichen Doppelten: 409 POSSIBLE_DUPLICATE, bleibt DRAFT;
   assert.deepEqual(second.summary.duplicates.map(d => [d.reason, d.status]), [['SAME_NUMBER', 'APPROVED']]);
   const blocked = await DR.approve(second.id, 'Chef', E.deps);
   assert.deepEqual([blocked.status, blocked.body.code, blocked.body.duplicates.length], [409, 'POSSIBLE_DUPLICATE', 1]);
-  assert.equal(E.data.invoices.find(i => i.id === second.target.id).status, 'DRAFT');
+  // since 2026-12-01: an exact duplicate waits as DUPLICATE (draft parked as CANCELLED/DUPLICATE, not counted), approval still possible with confirmation
+  assert.equal(second.status, 'DUPLICATE');
+  assert.deepEqual(['status', 'cancelReason'].map(k => E.data.invoices.find(i => i.id === second.target.id)[k]), ['CANCELLED', 'DUPLICATE']);
   const ok = await DR.approve(second.id, 'Chef', E.deps, { confirmDuplicate: true });
   assert.equal(ok.status, 200);
   assert.ok(E.data.auditEvents.some(e => e.type === 'DOCUMENT_ROUTE_APPROVED' && e.entityId === second.id && e.details.duplicateConfirmed));

@@ -112,6 +112,8 @@ const DOC_KINDS = ['INVOICE', 'COLLECTIVE_INVOICE', 'DELIVERY_NOTE', 'ORDER_CONF
 const REFERENCE_KINDS = ['DELIVERY_NOTE', 'ORDER_CONFIRMATION']; // nur ablegen: kein Entwurf, keine Ausgabe, keine Vorsteuer
 const docKindOf = ex => { const k = str(ex && ex.documentKind).toUpperCase().replace(/[\s-]+/g, '_'); return DOC_KINDS.includes(k) ? k : 'INVOICE'; };
 const normNo = v => str(v).toUpperCase().replace(/[^0-9A-Z]/g, '');
+// «RE-500311819» und «500311819» sind dieselbe Nummer: Buchstaben-Präfix vor mind. 4 Ziffern zählt nicht
+const coreNo = v => { const m = /^[A-Z]{1,4}(\d{4,})$/.exec(v); return m ? m[1] : (/^\d{4,}$/.test(v) ? v : ''); };
 const relatedOf = ex => [...new Set((Array.isArray(ex && ex.relatedDocumentNumbers) ? ex.relatedDocumentNumbers : []).map(normNo).filter(Boolean))];
 const normSupplier = v => low(v).replace(/\b(gmbh|mbh|co|kg|ag|ug|ohg|se|e\.?\s?k\.?|haftungsbeschränkt)\b/g, ' ').replace(/[^a-z0-9äöüß]+/g, '');
 // gleicher Lieferant? (ID, sonst Name; ohne Angaben → nicht ausschließen)
@@ -126,7 +128,7 @@ function findDuplicates(invoices, inv) {
   for (const o of invoices || []) {
     if (o.id === inv.id || str(o.status).toUpperCase() === 'CANCELLED' || !sameSupplier(o, inv)) continue;
     const ono = normNo(o.invoiceNumber), orel = o.includedDeliveryNotes || [];
-    const reason = no && ono === no ? 'SAME_NUMBER' : ono && rel.includes(ono) ? 'CONTAINS_DELIVERY_NOTE' : no && orel.includes(no) ? 'IN_COLLECTIVE_INVOICE' : null;
+    const reason = no && (ono === no || (coreNo(no) && coreNo(no) === coreNo(ono))) ? 'SAME_NUMBER' : ono && rel.includes(ono) ? 'CONTAINS_DELIVERY_NOTE' : no && orel.includes(no) ? 'IN_COLLECTIVE_INVOICE' : null;
     if (reason) out.push({ id: o.id, invoiceNumber: o.invoiceNumber || null, status: str(o.status).toUpperCase() || 'DRAFT', totalAmount: o.totalAmount ?? null, reason });
   }
   return out;
@@ -272,18 +274,25 @@ async function routeTo(id, rec, buf, cls0, deps) {
     updateData(d => {
       const doc = { ...base, type: cls.type === 'EXPENSE' ? 'EXPENSE_INVOICE' : 'SUPPLIER_INVOICE', accountingType: cls.type === 'EXPENSE' ? 'EXPENSE' : 'PURCHASE', supplierId: null, invoiceId: null, extractionStatus: ex ? 'EXTRACTED' : 'NOT_RUN' };
       (d.documents ??= []).push(doc);
-      let dups = [], linked = 0;
+      let dups = [], linked = 0, dupOf = null;
       if (ex) {
         const inv = draftInvoice(ex, cls, { id: newId('invoice'), documentId: docId, data: d, now: at }); (d.invoices ??= []).push(inv); doc.invoiceId = inv.id; doc.supplierId = inv.supplierId; invoiceId = inv.id;
         dups = findDuplicates(d.invoices, inv); if (dups.length) inv.possibleDuplicates = dups;
+        // gleiche Nummer + gleicher Lieferant = dieselbe Rechnung nochmal → Entwurf ruht (storniert, nie gelöscht), Eingang «doppelt»; Freigabe nur mit Bestätigung
+        const same = dups.find(q => q.reason === 'SAME_NUMBER');
+        if (same) {
+          Object.assign(inv, { status: 'CANCELLED', cancelReason: 'DUPLICATE', cancelledAt: at, duplicateOfInvoiceId: same.id });
+          const orig = (d.documentInbox || []).find(q => q.target && q.target.kind === 'INVOICE' && q.target.id === same.id);
+          dupOf = { invoiceId: same.id, invoiceNumber: same.invoiceNumber, filename: orig ? orig.filename : null };
+        }
         // schon abgelegte Lieferscheine dieser Sammelrechnung verknüpfen
         for (const ref of d.documents) if (REFERENCE_KINDS.includes(ref.type) && !ref.superseded && normNo(ref.documentNumber) && (inv.includedDeliveryNotes || []).includes(normNo(ref.documentNumber)) && sameSupplier(ref, inv)) { ref.linkedInvoiceId = inv.id; linked++; }
       }
       const r = d.documentInbox.find(x => x.id === id);
-      Object.assign(r, { status: 'ROUTED', classification: kind ? { ...cls, documentKind: kind } : cls, routedAt: at, error: ex ? null : (err || 'READ_FAILED'), target: invoiceId ? { kind: 'INVOICE', id: invoiceId, documentId: docId } : { kind: 'DOCUMENT', id: docId },
+      Object.assign(r, { status: dupOf ? 'DUPLICATE' : 'ROUTED', classification: kind ? { ...cls, documentKind: kind } : cls, routedAt: at, error: ex ? null : (err || 'READ_FAILED'), target: invoiceId ? { kind: 'INVOICE', id: invoiceId, documentId: docId } : { kind: 'DOCUMENT', id: docId },
         summary: ex ? { supplierName: str(ex.supplierName) || null, invoiceNumber: str(ex.invoiceNumber) || null, invoiceDate: str(ex.invoiceDate).slice(0, 10) || null, totalAmount: toEuro(ex.grossAmount), documentKind: kind,
-          includedDeliveryNotes: relatedOf(ex).length || null, linkedDeliveryNotes: linked || null, duplicates: dups.length ? dups : null } : null });
-      (d.auditEvents ??= []).push({ id: newId('audit'), type: 'DOCUMENT_ROUTED', entityId: id, createdAt: at, details: { type: cls.type, category: cls.category || null, by: cls.by, confidence: cls.confidence, invoiceId, documentId: docId, documentKind: kind, possibleDuplicates: dups.length } });
+          includedDeliveryNotes: relatedOf(ex).length || null, linkedDeliveryNotes: linked || null, duplicates: dups.length ? dups : null, duplicateOf: dupOf } : null });
+      (d.auditEvents ??= []).push({ id: newId('audit'), type: 'DOCUMENT_ROUTED', entityId: id, createdAt: at, details: { type: cls.type, category: cls.category || null, by: cls.by, confidence: cls.confidence, invoiceId, documentId: docId, documentKind: kind, possibleDuplicates: dups.length, duplicateOf: dupOf ? dupOf.invoiceId : undefined } });
     });
     return;
   }
@@ -327,7 +336,8 @@ async function approve(id, by, deps, opts = {}) {
   const rec = (readData().documentInbox || []).find(r => r.id === id);
   if (!rec) return { status: 404, body: { error: 'NOT_FOUND', code: 'NOT_FOUND' } };
   if (rec.status === 'APPROVED') return { status: 409, body: { error: 'ALREADY_APPROVED', code: 'ALREADY_APPROVED' } };
-  if (rec.status !== 'ROUTED' || !rec.target) return { status: 409, body: { error: 'NOT_READY', code: 'NOT_READY', status: rec.status } };
+  const dupInvoice = rec.status === 'DUPLICATE' && rec.target && rec.target.kind === 'INVOICE'; // ruhender Doppel-Entwurf: nur mit ausdrücklicher Bestätigung
+  if ((rec.status !== 'ROUTED' && !dupInvoice) || !rec.target) return { status: 409, body: { error: 'NOT_READY', code: 'NOT_READY', status: rec.status } };
   const at = now(), t = rec.target;
   if (t.kind === 'DOCUMENT') return { status: 409, body: { error: 'NEEDS_REVIEW', code: 'NEEDS_REVIEW' } };
   // mögliche Doppelbuchung (jetzt geprüft, nicht nur beim Einlesen) → nur mit ausdrücklicher Bestätigung des Inhabers
@@ -345,7 +355,10 @@ async function approve(id, by, deps, opts = {}) {
   let out = null;
   updateData(d => {
     const x = d.documentInbox.find(q => q.id === id);
-    if (t.kind === 'INVOICE') { out = approveInvoiceDraft(d, t.id, by, at, newId); if (out.status !== 200) return; }
+    if (t.kind === 'INVOICE') {
+      const inv = (d.invoices || []).find(q => q.id === t.id);
+      if (dupInvoice && inv && inv.status === 'CANCELLED' && inv.cancelReason === 'DUPLICATE') Object.assign(inv, { status: 'DRAFT', cancelReason: undefined, cancelledAt: undefined });
+      out = approveInvoiceDraft(d, t.id, by, at, newId); if (out.status !== 200) return; }
     else if (t.kind === 'BANK_PREVIEW') {
       const fresh = require('./bank-match.js').markDuplicates(d.bankTransactions || [], (x.bank && x.bank.transactions || []).filter(q => !q.duplicate));
       const added = fresh.filter(q => !q.duplicate).map(q => ({ id: newId('bank'), date: q.date, amountCents: q.amountCents, description: q.description, reference: q.reference, balanceCents: q.balanceCents ?? null, sourceDocumentId: t.id, status: 'UNMATCHED', createdAt: at }));
@@ -376,8 +389,8 @@ function retype(id, choice, by, deps) {
     const at = now(), t = x.target;
     if (t && t.kind === 'INVOICE') {
       const inv = (d.invoices || []).find(q => q.id === t.id);
-      if (inv && str(inv.status).toUpperCase() !== 'DRAFT') { out = { status: 409, body: { error: 'INVOICE_NOT_DRAFT', code: 'INVOICE_NOT_DRAFT' } }; return; }
-      if (inv) Object.assign(inv, { status: 'CANCELLED', cancelReason: 'RETYPED', cancelledAt: at, updatedAt: at });
+      if (inv && !['DRAFT', 'CANCELLED'].includes(str(inv.status).toUpperCase())) { out = { status: 409, body: { error: 'INVOICE_NOT_DRAFT', code: 'INVOICE_NOT_DRAFT' } }; return; }
+      if (inv && str(inv.status).toUpperCase() === 'DRAFT') Object.assign(inv, { status: 'CANCELLED', cancelReason: 'RETYPED', cancelledAt: at, updatedAt: at });
     }
     if (t && (t.kind === 'INVOICE' || t.kind === 'DOCUMENT' || t.kind === 'REFERENCE')) { const doc = (d.documents || []).find(q => q.id === (t.documentId || t.id)); if (doc) Object.assign(doc, { superseded: true, supersededAt: at }); }
     if (t && t.kind === 'PLATFORM_INBOX') rejectPlatform = t.id;
@@ -385,6 +398,31 @@ function retype(id, choice, by, deps) {
     Object.assign(x, { status: 'QUEUED', forced: { type, category, platform }, target: null, bank: undefined, summary: null, error: null });
     (d.auditEvents ??= []).push({ id: newId('audit'), type: 'DOCUMENT_RETYPED', entityId: id, createdAt: at, details: { from: prev || null, to: type, category, platform, by } });
     out = { status: 200, body: { ok: true, id, type } };
+  });
+  if (rejectPlatform && deps.decidePlatform) { try { deps.decidePlatform(rejectPlatform, 'reject', by); } catch (e) { /* schon entschieden */ } }
+  return out;
+}
+
+// ---------- Ignorieren (nur nicht freigegebene; Datei + Entwurf bleiben im Archiv, nichts wird gelöscht) ----------
+function dismiss(id, by, deps) {
+  const { updateData, newId, now = () => new Date().toISOString() } = deps;
+  let out = null, rejectPlatform = null;
+  updateData(d => {
+    const x = (d.documentInbox || []).find(q => q.id === id);
+    if (!x) { out = { status: 404, body: { error: 'NOT_FOUND', code: 'NOT_FOUND' } }; return; }
+    if (x.status === 'APPROVED') { out = { status: 409, body: { error: 'ALREADY_APPROVED', code: 'ALREADY_APPROVED' } }; return; }
+    if (x.status === 'DISMISSED') { out = { status: 200, body: { ok: true, id } }; return; }
+    if (['QUEUED', 'ROUTING'].includes(x.status)) { out = { status: 409, body: { error: 'STILL_ROUTING', code: 'STILL_ROUTING' } }; return; }
+    const at = now(), t = x.target;
+    if (t && t.kind === 'INVOICE') {
+      const inv = (d.invoices || []).find(q => q.id === t.id), st = inv ? str(inv.status).toUpperCase() : '';
+      if (inv && !['DRAFT', 'CANCELLED'].includes(st)) { out = { status: 409, body: { error: 'INVOICE_NOT_DRAFT', code: 'INVOICE_NOT_DRAFT' } }; return; }
+      if (inv && st === 'DRAFT') Object.assign(inv, { status: 'CANCELLED', cancelReason: 'DISMISSED', cancelledAt: at, updatedAt: at });
+    }
+    if (t && t.kind === 'PLATFORM_INBOX') rejectPlatform = t.id;
+    Object.assign(x, { status: 'DISMISSED', dismissedAt: at, dismissedBy: by, statusBeforeDismiss: x.status });
+    (d.auditEvents ??= []).push({ id: newId('audit'), type: 'DOCUMENT_DISMISSED', entityId: id, createdAt: at, details: { by, filename: x.filename, target: t ? t.kind : null } });
+    out = { status: 200, body: { ok: true, id } };
   });
   if (rejectPlatform && deps.decidePlatform) { try { deps.decidePlatform(rejectPlatform, 'reject', by); } catch (e) { /* schon entschieden */ } }
   return out;
@@ -439,4 +477,4 @@ async function classifyWithClaude(b64, mime, filename, { env = process.env, fetc
   } finally { clearTimeout(timer); }
 }
 
-module.exports = { classifyWithClaude, TYPES, EXPENSE_CATS, PLATFORMS, MAX_FILES, MIN_CONFIDENCE, classifyByRules, normalizeAi, decide, refineInvoiceType, parseBankCsv, draftInvoice, approveInvoiceDraft, accept, kick, processOne, approve, retype, view, receivedText, ownerRoutedText, platformOf, expenseOf, DOC_KINDS, docKindOf, findDuplicates, sameSupplier };
+module.exports = { classifyWithClaude, TYPES, EXPENSE_CATS, PLATFORMS, MAX_FILES, MIN_CONFIDENCE, classifyByRules, normalizeAi, decide, refineInvoiceType, parseBankCsv, draftInvoice, approveInvoiceDraft, accept, kick, processOne, approve, retype, dismiss, view, receivedText, ownerRoutedText, platformOf, expenseOf, DOC_KINDS, docKindOf, findDuplicates, sameSupplier };

@@ -20,7 +20,7 @@ test('Beleg-Router: hochladen → sortiert → Entwurf; Freigabe per Klick; Rech
       if (tool === 'classify_document') { const f = Object.keys(CLASS).find(k => text.includes('Dateiname: ' + k)); input = f ? CLASS[f] : { docType: 'OTHER', confidence: 0.1 }; }
       else if (tool === 'save_invoice') { // Dateiinhalt dekodieren (base64 hängt von der Position ab) — sonst bekäme Telekom die Ware-Rechnung RE-7 (= echte Doppelte)
         const raw = (body.messages || []).flatMap(m => m.content || []).map(c => c.source && c.source.data ? Buffer.from(c.source.data, 'base64').toString('latin1') : '').join(' ');
-        input = raw.includes('TELEKOM') ? EXP : INV;
+        input = raw.includes('TELEKOM') ? EXP : raw.includes('jpgdata') ? { ...INV, invoiceNumber: 'FOTO-1' } : INV; // Foto = eigene Rechnung (sonst echte Doppelte zu RE-7)
       }
       else if (tool === 'save_statement') input = { bankName: 'Qonto', periodFrom: '2026-11-01', periodTo: '2026-11-30', transactions: [{ date: '2026-11-05', amount: -900, description: 'Miete Dezember' }, { date: '2026-11-06', amount: 346.56, description: 'LANCH GmbH' }] };
       else if (tool === 'save_platform_statement') input = { platform: 'WOLT', documentKind: 'SETTLEMENT', periodFrom: '2026-11-01', periodTo: '2026-11-07', grossSales: 500, payout: 380 };
@@ -101,4 +101,11 @@ test('Beleg-Router: hochladen → sortiert → Entwurf; Freigabe per Klick; Rech
   const many = await call('POST', '/api/doc-router/upload', { files: Array.from({ length: 11 }, (_, i) => f('n' + i + '.pdf', '%PDF n' + i)) }, owner);
   assert.deepEqual([many.status, many.json.code], [422, 'TOO_MANY_FILES']);
   assert.equal((await call('GET', '/api/doc-router/inbox', null, owner)).json.items.length, before);
+  // Ignorieren: nur der Inhaber; danach nicht mehr im Eingang, Freigegebenes nie
+  const fid = by('foto.jpg').id;
+  assert.equal((await call('POST', '/api/doc-router/' + fid + '/dismiss', {}, acct)).status, 403);
+  assert.equal((await call('POST', '/api/doc-router/' + fid + '/dismiss', {}, owner)).status, 200);
+  assert.equal((await call('GET', '/api/doc-router/inbox', null, owner)).json.items.some(x => x.id === fid), false);
+  const approvedOne = (await call('GET', '/api/doc-router/inbox', null, owner)).json.items.find(x => x.status === 'APPROVED');
+  assert.equal((await call('POST', '/api/doc-router/' + approvedOne.id + '/dismiss', {}, owner)).status, 409);
 });
