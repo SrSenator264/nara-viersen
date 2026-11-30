@@ -65,3 +65,13 @@ test('Buchhaltung-Start: 3 Schritte sichtbar und nur lesend (keine POST-Aufrufe)
   assert.doesNotMatch(steps, /method:\s*'POST'/);
   assert.ok(h.includes("s1:{de:'Wie stehen wir?',ar:'شو وضعنا؟',en:'Where do we stand?'}"), 'Wörterbuch im Hausformat key:{de,ar,en}');
 });
+
+test('Plattform-Abrechnungen: gespeicherte Liste ist eingeklappt (ein Klick öffnet), Upload bleibt sichtbar', () => {
+  const h = read('accounting-home.html');
+  const draw = h.slice(h.indexOf('function drawPlat()'), h.indexOf("$('plFile').onchange"));
+  assert.match(draw, /<details class="plSaved" id="plSaved"><summary>/, 'äußere Klappe um die Liste');
+  assert.doesNotMatch(draw, /<details class="plSaved"[^>]*\sopen/, 'standardmäßig zu');
+  assert.match(draw, /id="plFile"/, 'Upload-Feld bleibt außerhalb der Klappe sichtbar');
+  assert.match(draw, /t\('plNone'\)/, 'leerer Zustand bleibt');
+  assert.ok(h.includes("plSaved:{de:'Gespeicherte Abrechnungen ({n})',ar:'الكشوف المحفوظة ({n})',en:'Saved statements ({n})'}"));
+});
