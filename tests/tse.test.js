@@ -123,7 +123,11 @@ test('Server: Start mit NARA_TSE_MODE=sim', async () => {
   for (let i = 0; i < 60; i++) { try { await fetch(base + '/api/auth/me'); break; } catch { await new Promise(r => setTimeout(r, 150)); } }
   const b = await call('POST', '/api/auth/bootstrap', { name: 'Chef', pin: '739402' }); assert.equal(b.status, 200); S.owner = b.cookie;
 });
-test.after(() => { proc && proc.kill(); fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); });
+test.after(async () => {
+  // Windows: wait until the server process has really exited, otherwise it still holds files in tmp (EPERM).
+  if (proc && proc.exitCode === null && proc.signalCode === null) { const done = new Promise(r => proc.once('exit', r)); proc.kill(); await done; }
+  fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+});
 
 test('Server: Barzahlung wird signiert (Transaktionsnr., Signatur, Beleg FL-…)', async () => {
   const r = await sell('tse-cash', [{ method: 'CASH', amountCents: 2000 }]);
