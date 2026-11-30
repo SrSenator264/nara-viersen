@@ -1,11 +1,12 @@
 'use strict';
 // daily-report.js — تقرير آخر اليوم على Telegram (قراءة بس، ما بيغيّر أي بيانات).
 // الأرقام من نفس حساب التقفيلة (day-closing.build)، والمقارنة مع نفس اليوم الأسبوع الماضي.
-// مرة وحدة لكل يوم شغل: الحالة بملف data/daily-report.json. إذا السيرفر كان طافي وقت التقرير بيبعته لما يرجع (آخر يوم بس).
+// تقرير نهائي واحد باليوم الساعة 03:00 (برلين) عن يوم مبارح (مع طلبات بعد نص الليل). الحالة بملف data/daily-report.json (finalDay).
+// إذا السيرفر كان طافي وقت التقرير بيبعته لما يرجع (آخر يوم بس). ما في تقرير 23:30 بعد هلق.
 const fs = require('fs'), path = require('path');
 const DC = require('./day-closing.js');
 
-const SEND_AT = '23:30';                 // بتوقيت برلين
+const SEND_AT = '03:00';                 // بتوقيت برلين: تقرير يوم مبارح
 const TZ = 'Europe/Berlin';
 const PLATFORM_LABEL = { LIEFERANDO: 'Lieferando', UBER_EATS: 'Uber Eats', WOLT: 'Wolt', LANCH: 'Lanch', SIDES: 'Sides', LOCO: 'Loco Chicken' };
 const up = v => String(v == null ? '' : v).toUpperCase();
@@ -18,10 +19,10 @@ function berlin(ms) {
 }
 const addDays = (day, n) => { const t = new Date(day + 'T12:00:00Z'); t.setUTCDate(t.getUTCDate() + n); return t.toISOString().slice(0, 10); };
 
-// آخر يوم شغل فات وقت تقريرو
+// يوم التقرير المستحق: بعد وقت الإرسال = مبارح (تاريخ برلين - 1)، قبلو = أول مبارح. (بالدقايق المحلية، فالتوقيت الصيفي ما بيأثّر)
 function dueDay(nowMs, sendAt = SEND_AT) {
   const b = berlin(nowMs), [h, m] = sendAt.split(':').map(Number);
-  return b.minutes >= h * 60 + m ? b.date : addDays(b.date, -1);
+  return addDays(b.date, b.minutes >= h * 60 + m ? -1 : -2);
 }
 
 // أرقام يوم واحد (من التقفيلة + عدد طلبات الموقع)
@@ -78,16 +79,21 @@ function compose(data, day) {
   return { text: lines.join('\n'), today: t, lastWeek: w, warnings: warn };
 }
 
-function loadState(file) { try { return JSON.parse(fs.readFileSync(file, 'utf8')) || {}; } catch (_) { return {}; } }
+function loadState(file) {
+  let st; try { st = JSON.parse(fs.readFileSync(file, 'utf8')) || {}; } catch (_) { st = {}; }
+  // الصيغة القديمة {lastSentDay} = تقرير 23:30 (مو نهائي): ما بيحجب النهائي لنفس اليوم، بس بيحجب الأيام اللي قبلو
+  if (st.finalDay == null && st.lastSentDay) st.finalDay = addDays(st.lastSentDay, -1);
+  return st;
+}
 function saveState(file, st) { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file + '.tmp', JSON.stringify(st)); fs.renameSync(file + '.tmp', file); }
 
 // كل دقيقة: إذا في تقرير مستحق وما انبعت، ابعتو. الحالة بتنحفظ بس إذا الإرسال نجح.
 async function tick({ readData, alerts, file, now = Date.now(), sendAt = SEND_AT }) {
   const day = dueDay(now, sendAt), st = loadState(file);
-  if (st.lastSentDay && st.lastSentDay >= day) return { sent: false, reason: 'done', day };
+  if (st.finalDay && st.finalDay >= day) return { sent: false, reason: 'done', day };
   const { text } = compose(readData(), day);
   const r = await alerts.send('daily-report-' + day, text, { force: true, level: 'info' });
-  if (r && (r.sent || r.reason === 'not-configured')) { saveState(file, { lastSentDay: day, at: new Date(now).toISOString() }); return { sent: !!r.sent, day }; }
+  if (r && (r.sent || r.reason === 'not-configured')) { saveState(file, { finalDay: day, at: new Date(now).toISOString() }); return { sent: !!r.sent, day }; }
   return { sent: false, reason: (r && r.reason) || 'failed', day };
 }
 
