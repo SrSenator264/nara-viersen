@@ -88,6 +88,14 @@ test('apply: Einheit passt nicht zum verknüpften Artikel → Fehler statt falsc
   assert.deepEqual(r.errors.map(e => e.error), ['UNIT_MISMATCH']); assert.equal(data.purchasePriceHistory.length, 0);
 });
 
+test('apply: Fehlerzeile mit unbekanntem Lieferanten legt keinen Lieferanten an (kein Waisen-Lieferant)', () => {
+  const data = base(), job = { id: 'j', rows: CI.buildRows(inv([line({ packageContent: 1, packageContentUnit: 'l' })], { supplierName: 'Neu Feinkost GmbH' }), file, data) };
+  const r1 = CI.apply(data, job, [{ rowId: job.rows[0].rowId, action: 'LINK', itemId: 'it1' }], { newId });
+  const r2 = CI.apply(data, job, [{ rowId: job.rows[0].rowId, action: 'LINK', itemId: 'gibtsnicht' }], { newId });
+  assert.deepEqual([r1.errors[0].error, r2.errors[0].error], ['UNIT_MISMATCH', 'NO_ITEM']);
+  assert.equal(data.suppliers.length, 1); assert.equal(r1.newSuppliers + r2.newSuppliers, 0);
+});
+
 test('Wareneinsatz-Filter: historische Preise zählen nicht', () => {
   assert.equal(CI.countsForCogs({ source: 'HISTORICAL_IMPORT' }), false);
   assert.equal(CI.countsForCogs({ invoiceId: 'x' }), true);

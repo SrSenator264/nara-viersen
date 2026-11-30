@@ -124,10 +124,12 @@ function apply(data, job, edits, { now = new Date(), newId, by = 'OWNER' }) {
     if (res.error) { out.errors.push({ rowId: base.rowId, error: res.error }); continue; }
     const r = res.row;
     if (done.has(r.importKey)) { out.errors.push({ rowId: r.rowId, error: 'ALREADY_IMPORTED' }); continue; }
-    let sup = data.suppliers.find(s => str(s.id) === str(r.supplierId)) || matchSupplier(data, r.supplierName);
-    if (!sup) { sup = { id: id('supplier'), name: r.supplierName.trim(), active: true, source: SOURCE, createdAt: ts, updatedAt: ts }; data.suppliers.push(sup); out.newSuppliers++; }
+    // erst prüfen, dann anlegen — sonst bleibt bei NO_ITEM / UNIT_MISMATCH ein neuer Lieferant ohne Preis zurück
     let item = r.action === 'LINK' ? data.inventoryItems.find(i => str(i.id) === str(r.itemId)) : null;
     if (r.action === 'LINK' && !item) { out.errors.push({ rowId: r.rowId, error: 'NO_ITEM' }); continue; }
+    if (item && unitOf(item) && unitOf(item) !== r.baseUnit) { out.errors.push({ rowId: r.rowId, error: 'UNIT_MISMATCH' }); continue; }
+    let sup = data.suppliers.find(s => str(s.id) === str(r.supplierId)) || matchSupplier(data, r.supplierName);
+    if (!sup) { sup = { id: id('supplier'), name: r.supplierName.trim(), active: true, source: SOURCE, createdAt: ts, updatedAt: ts }; data.suppliers.push(sup); out.newSuppliers++; }
     if (!item) {
       const nm = str(r.name || r.suggestedName).trim();
       item = data.inventoryItems.find(i => norm(i.name) === norm(nm) && unitOf(i) === r.baseUnit);

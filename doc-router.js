@@ -89,7 +89,7 @@ function refineInvoiceType(cls, ex) {
 
 // CSV-Kontoauszug (Spalten über Kopfzeile erkannt; sonst Datum;Betrag;Text;Referenz;Saldo)
 function parseBankCsv(text) {
-  const rows = str(text).split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+  const rows = str(text).replace(/^﻿/, '').split(/\r?\n/).map(l => l.trim()).filter(Boolean);
   if (rows.length < 2) return [];
   const sep = (rows[0].match(/;/g) || []).length >= (rows[0].match(/,/g) || []).length ? ';' : ',';
   const split = l => { const out = []; let cur = '', q = false; for (const ch of l) { if (ch === '"') q = !q; else if (ch === sep && !q) { out.push(cur.trim()); cur = ''; } else cur += ch; } out.push(cur.trim()); return out; };
@@ -169,8 +169,13 @@ function accept(files, meta, { updateData, readData, docsDir, newId, now = () =>
 
 // ---------- Verarbeiten (ein Lauf gleichzeitig) ----------
 let running = null;
+// ROUTING ohne laufenden Lauf = hängen geblieben (Neustart mitten im Lesen) → wieder in die Schlange, sonst bleibt der Beleg für immer gesperrt
+function requeueStuck(deps) {
+  if ((deps.readData().documentInbox || []).some(r => r.status === 'ROUTING')) deps.updateData(d => { for (const r of d.documentInbox || []) if (r.status === 'ROUTING') r.status = 'QUEUED'; });
+}
 function kick(deps) {
   if (running) { running.again = true; return running.p; }
+  requeueStuck(deps);
   const state = { again: false };
   state.p = (async () => { do { state.again = false; await drain(deps); } while (state.again); })().finally(() => { running = null; });
   running = state;
@@ -189,16 +194,18 @@ async function processOne(id, deps) {
   const { readData, docsDir, classifyAI, now = () => new Date().toISOString() } = deps;
   const rec = (readData().documentInbox || []).find(r => r.id === id); if (!rec) return;
   patch(deps, id, r => { r.status = 'ROUTING'; });
-  const buf = fs.readFileSync(path.join(docsDir, rec.file)), isCsv = rec.mime === 'text/csv';
-  let cls;
-  if (rec.forced) cls = { ...rec.forced, confidence: 1, by: 'OWNER', reason: 'CHOSEN' };
-  else {
-    const rules = classifyByRules({ filename: rec.filename, csvText: isCsv ? buf.toString('utf8') : null, parsePlatformCsv: deps.parsePlatformCsv });
-    let ai = null;
-    if (!isCsv && !(rules && rules.confidence >= 0.85) && classifyAI) { try { ai = normalizeAi(await classifyAI(buf.toString('base64'), rec.mime, rec.filename)); } catch (e) { ai = null; } }
-    cls = decide(rules, ai);
+  let cls = null;
+  try {
+    const buf = fs.readFileSync(path.join(docsDir, rec.file)), isCsv = rec.mime === 'text/csv';
+    if (rec.forced) cls = { ...rec.forced, confidence: 1, by: 'OWNER', reason: 'CHOSEN' };
+    else {
+      const rules = classifyByRules({ filename: rec.filename, csvText: isCsv ? buf.toString('utf8') : null, parsePlatformCsv: deps.parsePlatformCsv });
+      let ai = null;
+      if (!isCsv && !(rules && rules.confidence >= 0.85) && classifyAI) { try { ai = normalizeAi(await classifyAI(buf.toString('base64'), rec.mime, rec.filename)); } catch (e) { ai = null; } }
+      cls = decide(rules, ai);
+    }
+    await routeTo(id, rec, buf, cls, deps);
   }
-  try { await routeTo(id, rec, buf, cls, deps); }
   catch (e) { patch(deps, id, r => { Object.assign(r, { status: 'FAILED', classification: cls, error: str(e && (e.code || e.message)).slice(0, 120) || 'ROUTE_FAILED', routedAt: now() }); }); }
   const done = (readData().documentInbox || []).find(r => r.id === id);
   if (done && deps.onRouted) { try { await deps.onRouted(done); } catch (e) { /* Telegram optional */ } }

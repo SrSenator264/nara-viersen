@@ -57,8 +57,12 @@ async function fetchAll({ since, fetchImpl = fetch, maxPages = 50, perPage = 100
 }
 
 // ab wann holen: letzte Qonto-Buchung minus 5 Tage Überlappung (Duplikate fängt externalId), sonst QONTO_SYNC_FROM oder 1. Januar
+// Nur nach einem erfolgreichen Voll-Lauf (Audit BANK_SYNC_QONTO): der 20-s-Eingangs-Check legt auch QONTO-Zeilen an
+// (nur Gutschriften) — die dürfen den Startpunkt nicht vorziehen, sonst fehlen beim ersten Voll-Lauf alle älteren Buchungen.
 function sinceDate(data, now = new Date()) {
-  const last = (data.bankTransactions || []).filter(x => x.source === 'QONTO' && x.date).map(x => x.date).sort().pop();
+  const lastFull = (data.auditEvents || []).filter(e => e && e.type === 'BANK_SYNC_QONTO' && e.createdAt).map(e => String(e.createdAt).slice(0, 10)).sort().pop();
+  const lastTx = (data.bankTransactions || []).filter(x => x.source === 'QONTO' && x.date).map(x => x.date).sort().pop();
+  const last = lastFull && lastTx ? (lastTx < lastFull ? lastTx : lastFull) : null;
   if (last) { const d = new Date(last + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() - 5); return d.toISOString().slice(0, 10); }
   const env = String(process.env.QONTO_SYNC_FROM || '');
   return /^\d{4}-\d{2}-\d{2}$/.test(env) ? env : now.getUTCFullYear() + '-01-01';

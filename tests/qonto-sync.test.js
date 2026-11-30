@@ -50,7 +50,15 @@ test('sinceDate: letzte Qonto-Buchung minus 5 Tage, sonst QONTO_SYNC_FROM oder 1
   process.env.QONTO_SYNC_FROM = '2025-07-01';
   assert.equal(Q.sinceDate({}, new Date('2026-11-28T10:00:00Z')), '2025-07-01');
   delete process.env.QONTO_SYNC_FROM;
-  assert.equal(Q.sinceDate({ bankTransactions: [{ source: 'QONTO', date: '2026-11-03' }, { source: 'CSV', date: '2026-11-27' }] }), '2026-10-29');
+  const synced = [{ type: 'BANK_SYNC_QONTO', createdAt: '2026-11-20T08:00:00.000Z' }];
+  assert.equal(Q.sinceDate({ auditEvents: synced, bankTransactions: [{ source: 'QONTO', date: '2026-11-03' }, { source: 'CSV', date: '2026-11-27' }] }), '2026-10-29');
+  // Eingänge vom 20-s-Check nach dem letzten Voll-Lauf ziehen den Start nicht nach vorn
+  assert.equal(Q.sinceDate({ auditEvents: synced, bankTransactions: [{ source: 'QONTO', date: '2026-11-28' }] }), '2026-11-15');
+});
+
+test('sinceDate: nur Eingänge vom Schnell-Check, noch nie Voll-Lauf → ab 1. Januar (Ausgänge des Jahres nicht verlieren)', () => {
+  delete process.env.QONTO_SYNC_FROM;
+  assert.equal(Q.sinceDate({ bankTransactions: [{ source: 'QONTO', date: '2026-11-27', amountCents: 5000 }] }, new Date('2026-11-28T10:00:00Z')), '2026-01-01');
 });
 
 test('merge: schon aus CSV importierte Buchung wird als mögliches Duplikat markiert, nicht abgeglichen', () => {

@@ -109,6 +109,28 @@ test('Bank-CSV ohne KI: Spalten erkannt, deutsches Format', async () => {
   assert.equal(E.calls.bank, 0); assert.equal(E.calls.ai, 0);
 });
 
+test('Bank-CSV mit BOM (Excel-Export): Kopfzeile trotzdem erkannt', () => {
+  const csv = '﻿Datum;Empfänger;Betrag\n03.11.2026;Meledi GmbH;-12,50\n';
+  assert.deepEqual(DR.parseBankCsv(csv).map(t => [t.date, t.amountCents, t.description]), [['2026-11-03', -1250, 'Meledi GmbH']]);
+});
+
+test('hängen geblieben (ROUTING nach Neustart) → beim nächsten Lauf wieder verarbeitet, nicht für immer gesperrt', async () => {
+  const E = env();
+  DR.accept([pdf('stuck.pdf')], { source: 'UPLOAD', role: 'OWNER' }, E.deps);
+  rec(E).status = 'ROUTING'; // Server ist mitten im Lesen neu gestartet
+  await DR.kick(E.deps);
+  assert.equal(rec(E).status, 'ROUTED'); assert.equal(E.data.invoices.length, 1);
+});
+
+test('Datei fehlt auf der Platte → FAILED statt ewig ROUTING; Typ ändern bleibt möglich', async () => {
+  const E = env();
+  DR.accept([pdf('gone.pdf')], { source: 'UPLOAD', role: 'OWNER' }, E.deps);
+  fs.unlinkSync(path.join(E.docs, rec(E).file));
+  await DR.kick(E.deps);
+  assert.equal(rec(E).status, 'FAILED'); assert.ok(rec(E).error);
+  assert.equal(DR.retype(rec(E).id, { type: 'EXPENSE' }, 'Chef', E.deps).status, 200);
+});
+
 test('Plattform-CSV (Uber) → platform-ingest ohne KI', async () => {
   const E = env();
   await upload(E, [{ filename: 'payout.csv', data: Buffer.from('Uber Eats Payout;a\n1;2').toString('base64') }]);
