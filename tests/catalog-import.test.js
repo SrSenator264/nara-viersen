@@ -96,6 +96,17 @@ test('apply: Fehlerzeile mit unbekanntem Lieferanten legt keinen Lieferanten an 
   assert.equal(data.suppliers.length, 1); assert.equal(r1.newSuppliers + r2.newSuppliers, 0);
 });
 
+test('Lieferant: Branchenwort als erste Silbe reicht nicht («Getränke Müller» ≠ «Getränke Schmidt»), echte Namen weiter', () => {
+  const data = { suppliers: [{ id: 's1', name: 'Getränke Schmidt GmbH' }, { id: 's2', name: 'Bäckerei Krause' }, { id: 's3', name: 'Getränke' }, { id: 'm', name: 'Meledi' }, { id: 'h', name: 'Hamberger Großmarkt' }] };
+  assert.equal(CI.matchSupplier(data, 'Getränke Müller KG'), null);
+  assert.equal(CI.matchSupplier(data, 'Bäckerei Schulz'), null);
+  assert.equal(CI.matchSupplier(data, 'GETRÄNKE SCHMIDT'), data.suppliers[0]);
+  assert.equal(CI.matchSupplier(data, 'Getränke'), data.suppliers[2]); // exakt gleich geht immer
+  assert.equal(CI.matchSupplier(data, 'MELEDI GmbH & Co. KG'), data.suppliers[3]);
+  assert.equal(CI.matchSupplier(data, 'Hamberger Großmarkt Düsseldorf'), data.suppliers[4]);
+  assert.equal(CI.matchSupplier(data, 'Hamberger Food Service'), data.suppliers[4]); // erste Silbe kein Branchenwort
+});
+
 test('Wareneinsatz-Filter: historische Preise zählen nicht', () => {
   assert.equal(CI.countsForCogs({ source: 'HISTORICAL_IMPORT' }), false);
   assert.equal(CI.countsForCogs({ invoiceId: 'x' }), true);

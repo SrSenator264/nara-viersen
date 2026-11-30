@@ -37,12 +37,16 @@ function basePrice({ packagePrice, packageContent, packageContentUnit, packageUn
   return { baseUnit: b.unit, unitPrice: round4(p / (content * b.factor)) };
 }
 
+// Branchenwörter: «Getränke Müller» ≠ «Getränke Schmidt» — gleiche erste Silbe reicht hier nicht
+const GENERIC = new Set(['getranke', 'getraenke', 'backerei', 'baeckerei', 'metzgerei', 'fleischerei', 'konditorei', 'obst', 'gemuse', 'gemuese', 'lebensmittel', 'feinkost', 'gastro', 'gastronomie',
+  'frischdienst', 'frischemarkt', 'food', 'foods', 'import', 'export', 'vertrieb', 'service', 'international', 'bio', 'cash', 'markt', 'supermarkt', 'brauerei', 'kaffee', 'fisch', 'fischhandel', 'verpackung', 'reinigung']);
 function matchSupplier(data, name) {
   const n = coreName(name); if (!n) return null;
   const list = data.suppliers || [];
+  const first = n.split(' ')[0];
   return list.find(s => coreName(s.name) === n)
-    || list.find(s => { const c = coreName(s.name); return c && (n.includes(c) || c.includes(n)); })
-    || list.find(s => { const a = coreName(s.name).split(' ')[0]; return a && a.length >= 4 && n.split(' ')[0] === a; })
+    || list.find(s => { const c = coreName(s.name); return c && !GENERIC.has(c) && !GENERIC.has(n) && (n.includes(c) || c.includes(n)); })
+    || list.find(s => { const a = coreName(s.name).split(' ')[0]; return a && a.length >= 4 && !GENERIC.has(a) && first === a; })
     || null;
 }
 function matchItem(data, supplierId, code, names) {
