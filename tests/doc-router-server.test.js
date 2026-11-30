@@ -18,7 +18,10 @@ test('Beleg-Router: hochladen → sortiert → Entwurf; Freigabe per Klick; Rech
       const body = JSON.parse(b || '{}'), tool = body.tool_choice && body.tool_choice.name, text = JSON.stringify(body.messages || []);
       let input = {};
       if (tool === 'classify_document') { const f = Object.keys(CLASS).find(k => text.includes('Dateiname: ' + k)); input = f ? CLASS[f] : { docType: 'OTHER', confidence: 0.1 }; }
-      else if (tool === 'save_invoice') input = text.includes('VEVMRUtPTQ') ? EXP : INV; // base64 von «TELEKOM»
+      else if (tool === 'save_invoice') { // Dateiinhalt dekodieren (base64 hängt von der Position ab) — sonst bekäme Telekom die Ware-Rechnung RE-7 (= echte Doppelte)
+        const raw = (body.messages || []).flatMap(m => m.content || []).map(c => c.source && c.source.data ? Buffer.from(c.source.data, 'base64').toString('latin1') : '').join(' ');
+        input = raw.includes('TELEKOM') ? EXP : INV;
+      }
       else if (tool === 'save_statement') input = { bankName: 'Qonto', periodFrom: '2026-11-01', periodTo: '2026-11-30', transactions: [{ date: '2026-11-05', amount: -900, description: 'Miete Dezember' }, { date: '2026-11-06', amount: 346.56, description: 'LANCH GmbH' }] };
       else if (tool === 'save_platform_statement') input = { platform: 'WOLT', documentKind: 'SETTLEMENT', periodFrom: '2026-11-01', periodTo: '2026-11-07', grossSales: 500, payout: 380 };
       res.setHeader('content-type', 'application/json'); res.end(JSON.stringify({ content: [{ type: 'tool_use', name: tool, input }] }));

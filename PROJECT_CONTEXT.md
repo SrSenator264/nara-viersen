@@ -186,6 +186,11 @@
     - موافقة بضغطة لكل مستند، بنفس فحوص `invoices/approve` (مورّد + تاريخ + إجمالي، والصافي + الضريبة = الإجمالي). ما في Wareneingang.
     - «غيّر النوع» بيلغي المسودة القديمة (`CANCELLED`، ما بتنحذف)، والمستند القديم بيتعلّم `superseded`، وكشف المنصة المعلّق بيترفض. بعد الاعتماد ممنوع.
     - منع التكرار بـ sha256. الطابور بالخلفية بيكمّل بعد restart.
+    - **نوع الورقة (2026-11-30، بعد فواتير The Pool):** القارئ بيرجّع `documentKind` (INVOICE / COLLECTIVE_INVOICE / DELIVERY_NOTE / ORDER_CONFIRMATION / CREDIT_NOTE) و`relatedDocumentNumbers` (أوراق التوصيل جوّا الـ Sammelrechnung).
+      - Lieferschein/Bestellnachweis → حالة `FILED`، هدف `REFERENCE`، مستند `accountingType:'NONE'` فيه البنود، **بلا مسودة فاتورة** (مش فاتورة UStG، ما في Vorsteuer). إذا المالك اختار «فاتورة شراء» بنفسو (`by:'OWNER'`) بتنعمل مسودة عادية (مورّد بلا فواتير).
+      - Sammelrechnung → مسودة وحدة فيها `includedDeliveryNotes`، وبتربط أوراق التوصيل المحفوظة (`linkedInvoiceId`)؛ وورقة توصيل بتوصل بعدها بتنربط فيها.
+      - `findDuplicates`: نفس المورّد + نفس الرقم، أو Sammelrechnung ↔ ورقة توصيل جوّاها (الملغاة ما بتنحسب). بيطلع بالـ summary وبرسالة التلغرام، والاعتماد بيرجع 409 `POSSIBLE_DUPLICATE` إلا مع `confirmDuplicate:true` (تأكيد تاني بالواجهة، ومسجّل بالـ audit).
+      - بدون `documentKind` (Gemini/قديم) = فاتورة عادية متل قبل. اختبارات: `tests/doc-router-kinds.test.js` (8).
     - Routes (للمالك؛ مفتاح المدير = OWNER): `POST /api/doc-router/upload`، `GET /api/doc-router/inbox`، `POST /api/doc-router/:id/retype`، `POST /api/doc-router/:id/approve`.
     - Audit: `DOCUMENT_RECEIVED`، `DOCUMENT_ROUTED`، `DOCUMENT_RETYPED`، `DOCUMENT_ROUTE_APPROVED`.
     - **Telegram:** `telegram-accounting.js` بيبعت الملفات عبر `routeDocument`. **الشريك** بيوصلو «📥 وصل للمراجعة ✅» بس، بدون نوع ولا أرقام. المالك بيوصلو «وصل» وبعدين وين راح (`ownerRoutedText`). مسار `saveDocument` القديم بيضل احتياطي.
@@ -221,4 +226,5 @@
   - أسعار الشراء (`eb77507`): `price-unit.js` بيحوّل `purchasePriceHistory.unitPrice` وقت القراءة لسعر وحدة الصنف (فاتورة مرحّلة = سعر العبوة ÷ المحتوى؛ استيراد g/ml → وحدة الصنف). مستعمل بـ COGS (GuV + القيد التلقائي)، dish-cost، anomalies، المحاسب. بلا migration. القيود COGS القديمة ما انلمست.
   - doc-router حالات حدية (`cc3b079`): > 20MB، > 10 ملفات، CSV فاضي، نفس الملف مرتين، retype بعد APPROVED — كلها مظبوطة، صار عليها اختبارات.
   - النتيجة: `npm test` 923 ✅ + 3 skipped من 927 (الأحمر بس `tse.test.js` المعروف)، `i18n:audit` ✅. ما في E2E (ما انلمس UI).
+  - جولة تانية: `cogs-diff.js` + `node scripts/cogs-diff-report.mjs` (قراءة بس → `outputs/`). البيانات الحقيقية ما فيها قيود COGS، فما في تصحيح (`df5a5bc`). باقي اختبارات السيرفر صار ياخد port من النظام (`ad23d19`). `matchSupplier` ما عاد يطابق بكلمة مهنة متل Getränke/Bäckerei (`390cb4e`). `npm test` 936 ✅ من 940.
 - **للمالك الصبح:** (1) `git push` ما مشي من اللابتوب (ما في تسجيل دخول GitHub بالـ git) — افتح GitHub Desktop واكبس «Push origin». (2) طابعة المطبخ: إذا بدك ولا نافذة طباعة أبداً، حط طابعة المطبخ على «Windows» أو «Netzwerk» من لوحة 🖨️ بالكاشير (الطباعة من السيرفر بدون نافذة). (3) مفاتيح `.env`: `ANTHROPIC_API_KEY` (قراءة PDF الكشوف والوكلاء)، و`NARA_SERVICE_KEY` إذا الجامع رح يشتغل من جهاز تاني. (4) جلسة الجامع لكل منصة: نسجّل دخول سوا مرة ونحفظ الـ storageState، ونضبط روابط البوابات. (5) أسماء منتجات بالمنيو لسا «IU Gene Burger / Iu Gene Taco» — بيانات المنيو، مو كود.

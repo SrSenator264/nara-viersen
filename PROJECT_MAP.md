@@ -42,7 +42,7 @@ Stand: 2026-11-30. Neu erzeugen: `node scripts/project-map.mjs`. Nicht von Hand 
 - `web-prototype/datenschutz.html` — Datenschutzerklärung – Flamo Viersen
 - `web-prototype/impressum.html` — Impressum – Flamo Viersen
 
-## Code (Server & Frontend) (180)
+## Code (Server & Frontend) (181)
 
 - `accounting-agent.js` — المحاسب الذكي: وكيل مخصص للحسابات بس. · benutzt von: manager-agent.js, server.js
 - `accounting-anomalies.js` — "شي مو طبيعي" بالحسابات. قراءة بس، كل نتيجة = تنبيه مع سبب، والقرار عند عمر. · benutzt von: accounting-agent.js, accounting-weekly.js, server.js
@@ -75,6 +75,7 @@ Stand: 2026-11-30. Neu erzeugen: `node scripts/project-map.mjs`. Nicht von Hand 
 - `catalog-import.js` — alte Einkaufsrechnungen → Artikelstamm + Preisverlauf (nur Stammdaten). · benutzt von: catalog-import-jobs.js, doc-router.js, price-unit.js, price-watch.js, server.js
 - `catalog.js` — Legacy preview records followed by sourced corrections. Owner approval still required before launch. · benutzt von: kasse.html
 - `clean-options.mjs` — clean-options.mjs (v2) — ترتيب قوائم الإضافات على الهيكل المتفق عليه:
+- `cogs-diff.js` — NUR LESEN: alte automatische Wareneinsatz-Buchungen (journalEntries, sourceRef «COGS:<Bewegung>»)
 - `compact-benchmark-evidence.py`
 - `compact-ocr-evidence.py`
 - `customer-book.js` — سجل الزباين (جدول + بطاقة بتتحفظ أوتوماتيك). · benutzt von: server.js
@@ -109,7 +110,7 @@ Stand: 2026-11-30. Neu erzeugen: `node scripts/project-map.mjs`. Nicht von Hand 
 - `flamo-night.js` · benutzt von: accounting-agent.html, accounting-home.html, accounting.html, banking.html, driver.html
 - `flamo-t.js` — kleine Übersetzungshilfe für Seiten mit eigenem Wörterbuch (de · ar · en). · benutzt von: accounting-agent.html, accounting-home.html, accounting.html, admin-foundation.html, banking.html
 - `inventory-foundation.js` · benutzt von: inventory-foundation.html
-- `invoice-extraction-provider.js` · benutzt von: deepseek-benchmark.js, server.js
+- `invoice-extraction-provider.js` — Belegart: Lieferscheine/Bestellnachweise sind keine Rechnungen (kein Vorsteuerabzug) — Sammelrechnungen nennen die enthaltenen Lieferscheine · benutzt von: deepseek-benchmark.js, server.js
 - `invoice-review-model.js`
 - `kasse-agent-suite.js` · benutzt von: kasse.html
 - `kasse-customer-directory.js` · benutzt von: kasse.html
@@ -188,7 +189,7 @@ Stand: 2026-11-30. Neu erzeugen: `node scripts/project-map.mjs`. Nicht von Hand 
 - `platform-trips.js` — NARA بيتعلّم الخريطة من سواقينّا وهني عم يشتغلوا بتطبيق Lieferando. · benutzt von: server.js
 - `playwright.config.mjs` — اختبارات E2E لـ Flamo.  التشغيل: npm run test:e2e
 - `prep-learning.js` — البرنامج بيتعلّم قديش كل صنف بياخد بالمطبخ، وبيتوقع إيمتى الطلب بيخلص. · benutzt von: delivery-quote.js, dispatch-service.js, server.js
-- `price-unit.js` — purchasePriceHistory.unitPrice beim LESEN auf «Preis pro Lagereinheit des Artikels» bringen. · benutzt von: accounting-agent.js, accounting-anomalies.js, dish-cost.js, server.js
+- `price-unit.js` — purchasePriceHistory.unitPrice beim LESEN auf «Preis pro Lagereinheit des Artikels» bringen. · benutzt von: accounting-agent.js, accounting-anomalies.js, cogs-diff.js, dish-cost.js, server.js
 - `price-watch-ui.js` — Hinweis «Preis gestiegen ≥ 10 %» in der Rechnungs-Prüfmaske (inventory-foundation). Liest nur die Felder, ändert nichts. · benutzt von: inventory-foundation.html
 - `price-watch.js` — Preisanstieg erkennen: neuer Einkaufspreis vs. letzter Preis desselben Artikels (purchasePriceHistory, · benutzt von: accounting-agent.js, server.js
 - `print-service.js` — الطباعة من السيرفر مباشرة، بلا نافذة طباعة. · benutzt von: server.js, tests/day-closing-routes.test.js
@@ -230,7 +231,7 @@ Stand: 2026-11-30. Neu erzeugen: `node scripts/project-map.mjs`. Nicht von Hand 
 - `web-prototype/builder/builder.js` — ───────────────────────── KERN (rein, testbar) ─────────────────────────
 - `web-prototype/builder/layers.json`
 
-## Skripte & Startdateien (59)
+## Skripte & Startdateien (60)
 
 - `Create-Desktop-Shortcut.cmd`
 - `Flamo-Autostart-Einrichten.cmd` — Startet NARA-Autostart-Komplett.ps1 mit Administrator-Rechten (Windows fragt einmal nach: "Ja" klicken).
@@ -268,6 +269,7 @@ Stand: 2026-11-30. Neu erzeugen: `node scripts/project-map.mjs`. Nicht von Hand 
 - `scripts/build-guide-menu.mjs`
 - `scripts/build-menu-translations.py`
 - `scripts/build.mjs`
+- `scripts/cogs-diff-report.mjs` — NUR LESEN. Vergleicht alte COGS-Buchungen mit dem korrigierten Preis pro Lagereinheit.
 - `scripts/demo-orders.mjs` — طلبات وهمية لتجربة شاشة المطبخ / Live Orders / التوزيع.
 - `scripts/i18n-audit.mjs` — Prüft, welche Seiten dreisprachig sind (DE · AR · EN). Nutzung: node scripts/i18n-audit.mjs [--json]
 - `scripts/list-printers.ps1` — list-printers.ps1 - Namen aller installierten Windows-Drucker (eine Zeile pro Drucker)
@@ -292,7 +294,7 @@ Stand: 2026-11-30. Neu erzeugen: `node scripts/project-map.mjs`. Nicht von Hand 
 - `start-nara.cmd`
 - `Tunnel-Config-Aktualisieren.ps1` — Tunnel-Config-Aktualisieren.ps1
 
-## Dokumente & Pläne (45)
+## Dokumente & Pläne (46)
 
 - `ACCOUNTING_AGENT_SYSTEM.md` — NARA Accounting Agent System
 - `AI_AGENT_SYSTEM.md` — NARA · AI Orchestrator Behavior
@@ -309,6 +311,7 @@ Stand: 2026-11-30. Neu erzeugen: `node scripts/project-map.mjs`. Nicht von Hand 
 - `NARA-FUTURE-PLAN.md` — NARA — خطة مؤجلة
 - `NARA-TUNNEL-HANDOFF.md` — Übergabe: Zugriff ohne VPN (Cloudflare Tunnel) – Stand 14.10.2026
 - `NIGHT_LOG.md` — NIGHT_LOG — 2026-11-30 (Claude Code, تشغيل ليلي بدون رقابة)
+- `outputs/cogs-diff-2026-11-30.md` — فرق قيود COGS (تقرير قراءة بس)
 - `plans/ACCOUNTING_AUDIT.md` — جرد قسم المحاسبة (المرحلة 0)
 - `plans/ACCOUNTING_STRATEGY.md` — استراتيجية المحاسبة الكاملة — Flamo
 - `plans/BURGER_BUILDER_SPEC.md` — Burger-Builder ("✏️ عدّل / اصنع برغرك") — Spezifikation
@@ -340,7 +343,7 @@ Stand: 2026-11-30. Neu erzeugen: `node scripts/project-map.mjs`. Nicht von Hand 
 - `README.md` — NARA – Restaurant Operations Platform
 - `web-prototype/README.md` — Website-Prototyp (Kunden-Seite)
 
-## Tests (139)
+## Tests (141)
 
 - `tests/accounting-agent.test.js`
 - `tests/accounting-books.test.js`
@@ -365,6 +368,7 @@ Stand: 2026-11-30. Neu erzeugen: `node scripts/project-map.mjs`. Nicht von Hand 
 - `tests/business-day.test.js`
 - `tests/catalog-import-server.test.js`
 - `tests/catalog-import.test.js`
+- `tests/cogs-diff-report.test.js`
 - `tests/customer-book.test.js`
 - `tests/customer-db.test.js`
 - `tests/customers-sync.test.js`
@@ -382,6 +386,7 @@ Stand: 2026-11-30. Neu erzeugen: `node scripts/project-map.mjs`. Nicht von Hand 
 - `tests/dispatch-manual.test.js`
 - `tests/dispatch-scenarios.test.js`
 - `tests/dispatch-service.test.js`
+- `tests/doc-router-kinds.test.js`
 - `tests/doc-router-server.test.js`
 - `tests/doc-router.test.js`
 - `tests/documents-archive-copy.test.js`

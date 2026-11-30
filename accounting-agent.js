@@ -178,7 +178,7 @@ function makeTools(data, { today } = {}) {
       const rows = all.filter(r => (!src || r.source === src) && (!st || r.status === st)).sort((x, y) => str(y.createdAt).localeCompare(str(x.createdAt)));
       const by = k => all.reduce((o, r) => (o[r[k]] = (o[r[k]] || 0) + 1, o), {});
       return { count: rows.length, byStatus: by('status'), bySource: by('source'), waitingForOwner: all.filter(r => ['ROUTED', 'NEEDS_TYPE', 'FAILED'].includes(r.status)).length,
-        statusMeaning: { ROUTED: 'erkannt, wartet auf Freigabe', NEEDS_TYPE: 'Art unklar, Inhaber muss wählen', FAILED: 'nicht gelesen', APPROVED: 'freigegeben', DUPLICATE: 'schon gespeichert', QUEUED: 'wartet', ROUTING: 'wird gelesen' },
+        statusMeaning: { ROUTED: 'erkannt, wartet auf Freigabe', NEEDS_TYPE: 'Art unklar, Inhaber muss wählen', FAILED: 'nicht gelesen', APPROVED: 'freigegeben', DUPLICATE: 'schon gespeichert', FILED: 'Lieferschein/Bestellnachweis, nur als Nachweis abgelegt (keine Rechnung, keine Ausgabe)', QUEUED: 'wartet', ROUTING: 'wird gelesen' },
         documents: rows.slice(0, 40).map(r => ({ id: r.id, file: r.filename, received: r.createdAt, source: r.source, uploadedBy: (r.uploadedBy && r.uploadedBy.name) || null, role: r.role || null, status: r.status,
           type: (r.classification && r.classification.type) || null, category: (r.classification && r.classification.category) || null, platform: (r.classification && r.classification.platform) || null,
           confidence: r.classification ? r.classification.confidence : null, summary: r.summary || null, error: r.error || null, approvedAt: r.approvedAt || null })) };

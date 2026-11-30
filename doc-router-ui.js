@@ -21,6 +21,15 @@
     c_VEHICLE: { de: 'Fahrzeug', ar: 'سيارة', en: 'Vehicle' }, c_MARKETING: { de: 'Werbung', ar: 'تسويق', en: 'Marketing' }, c_EQUIPMENT_SMALL: { de: 'Wartung / Kleingeräte', ar: 'صيانة ومعدات صغيرة', en: 'Maintenance / small equipment' }, c_BANK_FEES: { de: 'Bank / Zahlung', ar: 'بنك ودفع', en: 'Bank / payment' }, c_OTHER: { de: 'Sonstiges', ar: 'متفرقات', en: 'Other' },
     s_QUEUED: { de: 'wartet', ar: 'بالدور', en: 'queued' }, s_ROUTING: { de: 'wird gelesen…', ar: 'عم ينقرا…', en: 'reading…' }, s_ROUTED: { de: 'wartet auf Freigabe', ar: 'بانتظار موافقتك', en: 'awaiting approval' },
     s_NEEDS_TYPE: { de: 'Art wählen', ar: 'اختار النوع', en: 'choose type' }, s_FAILED: { de: 'nicht gelesen', ar: 'ما انقرا', en: 'not read' }, s_DUPLICATE: { de: 'schon gespeichert', ar: 'محفوظ من قبل', en: 'already saved' }, s_APPROVED: { de: 'freigegeben ✅', ar: 'معتمد ✅', en: 'approved ✅' },
+    s_FILED: { de: 'abgelegt 📎', ar: 'محفوظ كمرجع 📎', en: 'filed 📎' },
+    k_COLLECTIVE_INVOICE: { de: 'Sammelrechnung', ar: 'فاتورة مجمّعة', en: 'Collective invoice' }, k_DELIVERY_NOTE: { de: 'Lieferschein', ar: 'ورقة توصيل', en: 'Delivery note' },
+    k_ORDER_CONFIRMATION: { de: 'Bestellnachweis', ar: 'إشعار طلب', en: 'Order confirmation' }, k_CREDIT_NOTE: { de: 'Gutschrift', ar: 'إشعار دائن', en: 'Credit note' },
+    filedHint: { de: 'Keine Rechnung — nur als Nachweis gespeichert, zählt nicht als Ausgabe. Falls der Lieferant keine Rechnung schickt: «Art ändern» → Einkaufsrechnung.', ar: 'مش فاتورة — انحفظ كمرجع بس وما بينحسب مصروف. إذا المورّد ما بيبعت فاتورة: «غيّر النوع» ← فاتورة شراء.', en: 'Not an invoice — stored as reference only, not counted as expense. If the supplier sends no invoice: «Change type» → purchase invoice.' },
+    linkedTo: { de: 'gehört zur Sammelrechnung {n}', ar: 'تابعة للفاتورة المجمّعة {n}', en: 'belongs to collective invoice {n}' },
+    incl: { de: 'enthält {n} Lieferscheine', ar: 'فيها {n} ورقة توصيل', en: 'includes {n} delivery notes' },
+    dupWarn: { de: 'Mögliche Doppelbuchung mit: {l}', ar: 'ممكن تكون مكررة مع: {l}', en: 'Possible duplicate of: {l}' },
+    r_SAME_NUMBER: { de: 'gleiche Nummer', ar: 'نفس الرقم', en: 'same number' }, r_CONTAINS_DELIVERY_NOTE: { de: 'Lieferschein steckt in dieser Sammelrechnung', ar: 'ورقة توصيل جوّا هالفاتورة المجمّعة', en: 'delivery note inside this collective invoice' }, r_IN_COLLECTIVE_INVOICE: { de: 'steckt schon in Sammelrechnung', ar: 'موجودة بفاتورة مجمّعة', en: 'already in a collective invoice' },
+    askDup: { de: 'Achtung, möglicherweise doppelt:\n{l}\n\nTrotzdem freigeben?', ar: 'انتبه، ممكن تكون مكررة:\n{l}\n\nبدك تعتمدها رغم هيك؟', en: 'Careful, possibly a duplicate:\n{l}\n\nApprove anyway?' },
     approve: { de: 'Freigeben', ar: 'اعتمد', en: 'Approve' }, open: { de: 'Öffnen', ar: 'افتح', en: 'Open' }, retype: { de: 'Art ändern', ar: 'غيّر النوع', en: 'Change type' }, apply: { de: 'Übernehmen', ar: 'طبّق', en: 'Apply' },
     review: { de: 'In «Rechnung prüfen» öffnen (Lesen fehlgeschlagen oder Positionen prüfen)', ar: 'افتحها بـ «مراجعة الفواتير» (القراءة ناقصة أو لازم تراجع البنود)', en: 'Open in invoice review (reading incomplete or lines to check)' },
     askInv: { de: 'Rechnung für die Buchhaltung freigeben?\n{s}\nKein Wareneingang, kein Lager.', ar: 'نعتمد الفاتورة للمحاسبة؟\n{s}\nبدون إدخال مخزون.', en: 'Approve invoice for accounting?\n{s}\nNo goods receipt, no stock.' },
@@ -74,7 +83,7 @@
   function what(x) {
     const c = x.classification || {}, ty = c.type || (x.status === 'NEEDS_TYPE' ? 'UNKNOWN' : null);
     if (!ty) return '';
-    return (ICON[ty] || '') + ' ' + t('t_' + ty) + (c.category ? ' · ' + t('c_' + c.category) : '') + (c.platform ? ' · ' + (PF[c.platform] || c.platform) : '') + (c.confidence != null && c.by !== 'OWNER' ? ' (' + Math.round(c.confidence * 100) + '%)' : '');
+    return (ICON[ty] || '') + ' ' + t('t_' + ty) + (c.documentKind && c.documentKind !== 'INVOICE' ? ' · ' + t('k_' + c.documentKind) : '') + (c.category ? ' · ' + t('c_' + c.category) : '') + (c.platform ? ' · ' + (PF[c.platform] || c.platform) : '') + (c.confidence != null && c.by !== 'OWNER' ? ' (' + Math.round(c.confidence * 100) + '%)' : '');
   }
   function summary(x) {
     const s = x.summary; if (!s) return '';
@@ -82,6 +91,14 @@
     if (s.platform) return [PF[s.platform] || s.platform, s.periodFrom && s.periodTo ? day(s.periodFrom) + ' – ' + day(s.periodTo) : '', s.payoutCents != null ? eur(s.payoutCents / 100) : ''].filter(Boolean).join(' · ');
     if (s.count != null) return t('bankHead', { n: s.count, k: s.newCount });
     return '';
+  }
+  const dupList = l => (l || []).map(d => (d.invoiceNumber || '?') + (d.totalAmount != null ? ' (' + eur(d.totalAmount) + ')' : '') + ' — ' + t('r_' + d.reason)).join('\n');
+  function notes(x) {
+    const s = x.summary || {}, out = [];
+    if (x.status === 'FILED') { out.push('📎 ' + t('filedHint')); if (s.linkedInvoiceNumber) out.push('🔗 ' + t('linkedTo', { n: s.linkedInvoiceNumber })); }
+    if (s.includedDeliveryNotes) out.push('🔗 ' + t('incl', { n: s.includedDeliveryNotes }));
+    if (s.duplicates && x.status !== 'APPROVED') out.push('⚠️ ' + t('dupWarn', { l: dupList(s.duplicates).replace(/\n/g, '; ') }));
+    return out.map(esc).join('<br>');
   }
   const badge = x => `<span class="dr-badge ${x.status === 'APPROVED' ? 'ok' : ['FAILED', 'NEEDS_TYPE'].includes(x.status) ? 'bad' : x.status === 'ROUTED' ? 'wait' : ''}">${esc(t('s_' + x.status))}</span>`;
   function draw() {
@@ -96,7 +113,7 @@
         <button type="button" data-ra="${esc(x.id)}">${esc(t('apply'))}</button></div>` : '';
       const bank = x.bank && open['b' + x.id] ? `<div class="dr-bank">${x.bank.transactions.map(b => `<div class="${b.duplicate ? 'dup' : ''}"><span>${esc(day(b.date))} · ${esc(b.description)}</span><b dir="ltr">${esc(eur(b.amountCents / 100))}</b></div>`).join('')}</div>` : '';
       return `<div class="dr-item"><div class="dr-top"><b>${esc(x.filename)}</b>${badge(x)}</div>
-        <div class="dr-mute">${esc(what(x))}${x.source === 'TELEGRAM' ? ' · Telegram' + (x.uploadedBy ? ' (' + esc(x.uploadedBy) + ')' : '') : ''}${summary(x) ? '<br>' + esc(summary(x)) : ''}${x.error ? '<br>⚠️ ' + esc(x.error) : ''}${tk === 'DOCUMENT' && x.status === 'ROUTED' ? '<br>' + esc(t('review')) : ''}</div>
+        <div class="dr-mute">${esc(what(x))}${x.source === 'TELEGRAM' ? ' · Telegram' + (x.uploadedBy ? ' (' + esc(x.uploadedBy) + ')' : '') : ''}${summary(x) ? '<br>' + esc(summary(x)) : ''}${x.error ? '<br>⚠️ ' + esc(x.error) : ''}${tk === 'DOCUMENT' && x.status === 'ROUTED' ? '<br>' + esc(t('review')) : ''}${notes(x) ? '<br>' + notes(x) : ''}</div>
         <div class="dr-act">${canApprove ? `<button type="button" class="pri" data-ok="${esc(x.id)}">✅ ${esc(t('approve'))}</button>` : ''}${x.bank ? `<button type="button" data-bk="${esc(x.id)}">🔍 ${esc(t('bankHead', { n: x.summary ? x.summary.count : 0, k: x.summary ? x.summary.newCount : 0 }))}</button>` : ''}${href ? `<a href="${href}">${esc(t('open'))} →</a>` : ''}${canRetype ? `<button type="button" data-re="${esc(x.id)}">✏️ ${esc(t('retype'))}</button>` : ''}</div>${re}${bank}</div>`;
     }).join('') || `<p class="dr-mute">${esc(t('none'))}</p>`;
     $('dr-more').hidden = all || (S.items || []).length <= 8; $('dr-more').textContent = t('more', { n: (S.items || []).length });
@@ -116,8 +133,12 @@
     const k = x.target.kind, q = k === 'INVOICE' ? t('askInv', { s: summary(x) }) : k === 'PLATFORM_INBOX' ? t('askPf') : t('askBank', { n: x.summary ? x.summary.newCount : 0 });
     if (!confirm(q)) return;
     try {
-      const r = await fetch('/api/doc-router/' + encodeURIComponent(id) + '/approve', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
-      const j = await r.json().catch(() => ({}));
+      const send = confirmDuplicate => fetch('/api/doc-router/' + encodeURIComponent(id) + '/approve', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(confirmDuplicate ? { confirmDuplicate: true } : {}) });
+      let r = await send(false), j = await r.json().catch(() => ({}));
+      if (r.status === 409 && j.code === 'POSSIBLE_DUPLICATE') { // zweite, ausdrückliche Bestätigung
+        if (!confirm(t('askDup', { l: dupList(j.duplicates) }))) { load(); return; }
+        r = await send(true); j = await r.json().catch(() => ({}));
+      }
       if (r.ok) say(k === 'BANK_PREVIEW' ? t('okBank', { n: j.imported || 0 }) : t('okInv'));
       else say(j.error === 'MISSING_FIELDS' ? t('e_MISSING_FIELDS', { f: (j.fields || []).join(', ') }) : j.error === 'NET_VAT_MISMATCH' ? t('e_NET_VAT_MISMATCH') : t('e_other', { c: j.code || j.error || r.status }));
     } catch (e) { say(t('fail')); }
