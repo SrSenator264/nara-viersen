@@ -5,7 +5,8 @@ const { stopServer } = require('./helpers/stop-server.js');
 const fs = require('node:fs'), os = require('node:os'), path = require('node:path'), { spawn } = require('node:child_process');
 const root = path.resolve(__dirname, '..');
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'nara-restore-owner-'));
-const port = 4400 + Math.floor(Math.random() * 400), base = `http://127.0.0.1:${port}`;
+const { freePort, waitReady } = require('./helpers/free-port.js');
+const port = freePort(), base = `http://127.0.0.1:${port}`;
 let proc;
 const SKIP = new Set(['.git', 'data', 'node_modules', 'logs', '.env', 'dist', 'tse-sdk', 'nara-worker-deploy-archive-backup-20261007']);
 test.before(async () => {
@@ -16,8 +17,7 @@ test.before(async () => {
   fs.writeFileSync(path.join(tmp, 'data', 'nara-auth.json'), JSON.stringify({ accounts: { mgr1: { role: 'MANAGER', active: true, pin: A.hashPin('739402') }, mgr2: { role: 'MANAGER', active: true, pin: A.hashPin('582913') }, cash1: { role: 'CASHIER', active: true, pin: A.hashPin('4821') } }, sessions: {}, invites: {} }));
   fs.writeFileSync(path.join(tmp, '.env'), 'SECRET_KEY=topsecret\n');
   proc = spawn(process.execPath, ['server.js'], { cwd: tmp, env: { ...process.env, PORT: String(port), HOST: '127.0.0.1', NARA_SERVICE_KEY: '', NARA_MANAGER_KEY: '' }, stdio: 'ignore' });
-  for (let i = 0; i < 50; i++) { try { await fetch(base + '/api/auth/me'); return; } catch { await new Promise(r => setTimeout(r, 150)); } }
-  throw new Error('server did not start');
+  await waitReady(proc, base + '/api/auth/me');
 });
 test.after(() => { return stopServer(proc, tmp); });
 
