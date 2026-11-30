@@ -1,6 +1,6 @@
 # PROJECT_MAP — Flamo (automatisch erzeugt)
 
-Stand: 2026-11-29. Neu erzeugen: `node scripts/project-map.mjs`. Nicht von Hand bearbeiten.
+Stand: 2026-11-30. Neu erzeugen: `node scripts/project-map.mjs`. Nicht von Hand bearbeiten.
 
 ## Seiten (HTML) (37)
 
@@ -42,7 +42,7 @@ Stand: 2026-11-29. Neu erzeugen: `node scripts/project-map.mjs`. Nicht von Hand 
 - `web-prototype/datenschutz.html` — Datenschutzerklärung – Flamo Viersen
 - `web-prototype/impressum.html` — Impressum – Flamo Viersen
 
-## Code (Server & Frontend) (179)
+## Code (Server & Frontend) (180)
 
 - `accounting-agent.js` — المحاسب الذكي: وكيل مخصص للحسابات بس. · benutzt von: manager-agent.js, server.js
 - `accounting-anomalies.js` — "شي مو طبيعي" بالحسابات. قراءة بس، كل نتيجة = تنبيه مع سبب، والقرار عند عمر. · benutzt von: accounting-agent.js, accounting-weekly.js, server.js
@@ -72,7 +72,7 @@ Stand: 2026-11-29. Neu erzeugen: `node scripts/project-map.mjs`. Nicht von Hand 
 - `business-day.js` — "يوم الشغل": المحل بيسكّر بعد نص الليل، فأي شي قبل ساعة البداية (افتراضياً 5 الصبح) · benutzt von: accounting-agent.js, accounting-anomalies.js, accounting-export.js, accounting-health.js, customer-db.js
 - `catalog-import-jobs.js` — Stapel alter Rechnungen: Dateien ablegen, im Hintergrund nacheinander lesen, Vorschau halten. · benutzt von: server.js
 - `catalog-import-ui.js` — Tab «Alte Rechnungen → Artikel & Preise» in inventory-foundation.html. · benutzt von: inventory-foundation.html
-- `catalog-import.js` — alte Einkaufsrechnungen → Artikelstamm + Preisverlauf (nur Stammdaten). · benutzt von: catalog-import-jobs.js, doc-router.js, price-watch.js, server.js
+- `catalog-import.js` — alte Einkaufsrechnungen → Artikelstamm + Preisverlauf (nur Stammdaten). · benutzt von: catalog-import-jobs.js, doc-router.js, price-unit.js, price-watch.js, server.js
 - `catalog.js` — Legacy preview records followed by sourced corrections. Owner approval still required before launch. · benutzt von: kasse.html
 - `clean-options.mjs` — clean-options.mjs (v2) — ترتيب قوائم الإضافات على الهيكل المتفق عليه:
 - `compact-benchmark-evidence.py`
@@ -188,6 +188,7 @@ Stand: 2026-11-29. Neu erzeugen: `node scripts/project-map.mjs`. Nicht von Hand 
 - `platform-trips.js` — NARA بيتعلّم الخريطة من سواقينّا وهني عم يشتغلوا بتطبيق Lieferando. · benutzt von: server.js
 - `playwright.config.mjs` — اختبارات E2E لـ Flamo.  التشغيل: npm run test:e2e
 - `prep-learning.js` — البرنامج بيتعلّم قديش كل صنف بياخد بالمطبخ، وبيتوقع إيمتى الطلب بيخلص. · benutzt von: delivery-quote.js, dispatch-service.js, server.js
+- `price-unit.js` — purchasePriceHistory.unitPrice beim LESEN auf «Preis pro Lagereinheit des Artikels» bringen. · benutzt von: accounting-agent.js, accounting-anomalies.js, dish-cost.js, server.js
 - `price-watch-ui.js` — Hinweis «Preis gestiegen ≥ 10 %» in der Rechnungs-Prüfmaske (inventory-foundation). Liest nur die Felder, ändert nichts. · benutzt von: inventory-foundation.html
 - `price-watch.js` — Preisanstieg erkennen: neuer Einkaufspreis vs. letzter Preis desselben Artikels (purchasePriceHistory, · benutzt von: accounting-agent.js, server.js
 - `print-service.js` — الطباعة من السيرفر مباشرة، بلا نافذة طباعة. · benutzt von: server.js, tests/day-closing-routes.test.js
@@ -291,7 +292,7 @@ Stand: 2026-11-29. Neu erzeugen: `node scripts/project-map.mjs`. Nicht von Hand 
 - `start-nara.cmd`
 - `Tunnel-Config-Aktualisieren.ps1` — Tunnel-Config-Aktualisieren.ps1
 
-## Dokumente & Pläne (44)
+## Dokumente & Pläne (45)
 
 - `ACCOUNTING_AGENT_SYSTEM.md` — NARA Accounting Agent System
 - `AI_AGENT_SYSTEM.md` — NARA · AI Orchestrator Behavior
@@ -307,6 +308,7 @@ Stand: 2026-11-29. Neu erzeugen: `node scripts/project-map.mjs`. Nicht von Hand 
 - `NARA_PROJECT_HANDOFF.md` — NARA — Project Memory
 - `NARA-FUTURE-PLAN.md` — NARA — خطة مؤجلة
 - `NARA-TUNNEL-HANDOFF.md` — Übergabe: Zugriff ohne VPN (Cloudflare Tunnel) – Stand 14.10.2026
+- `NIGHT_LOG.md` — NIGHT_LOG — 2026-11-30 (Claude Code, تشغيل ليلي بدون رقابة)
 - `plans/ACCOUNTING_AUDIT.md` — جرد قسم المحاسبة (المرحلة 0)
 - `plans/ACCOUNTING_STRATEGY.md` — استراتيجية المحاسبة الكاملة — Flamo
 - `plans/BURGER_BUILDER_SPEC.md` — Burger-Builder ("✏️ عدّل / اصنع برغرك") — Spezifikation
@@ -338,7 +340,7 @@ Stand: 2026-11-29. Neu erzeugen: `node scripts/project-map.mjs`. Nicht von Hand 
 - `README.md` — NARA – Restaurant Operations Platform
 - `web-prototype/README.md` — Website-Prototyp (Kunden-Seite)
 
-## Tests (137)
+## Tests (139)
 
 - `tests/accounting-agent.test.js`
 - `tests/accounting-books.test.js`
@@ -405,6 +407,7 @@ Stand: 2026-11-29. Neu erzeugen: `node scripts/project-map.mjs`. Nicht von Hand 
 - `tests/fixtures/admin-menu-sample.json`
 - `tests/flamo-ai.test.js`
 - `tests/guv-period.test.js`
+- `tests/helpers/free-port.js`
 - `tests/helpers/stop-server.js`
 - `tests/i18n-pages.test.js`
 - `tests/invoice-approve.test.js`
@@ -438,6 +441,7 @@ Stand: 2026-11-29. Neu erzeugen: `node scripts/project-map.mjs`. Nicht von Hand 
 - `tests/platform-statement.test.js`
 - `tests/platform-status.test.js`
 - `tests/platform-trips.test.js`
+- `tests/price-unit.test.js`
 - `tests/price-watch.test.js`
 - `tests/print-service.test.js`
 - `tests/printer-panel-accept-switch.test.js`
