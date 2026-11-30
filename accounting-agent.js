@@ -129,7 +129,7 @@ function makeTools(data, { today } = {}) {
     },
     stock: a => {
       const q = low(a.query);
-      const rows = items.filter(x => x.active !== false && (!q || low(x.name).includes(q))).map(x => { const p = lastPrice(x.id); return { id: x.id, name: x.name, unit: x.baseUnit || x.unit || null, currentStock: num(x.currentStock), minimumStock: num(x.minimumStock), low: num(x.minimumStock) > 0 && num(x.currentStock) < num(x.minimumStock), lastUnitPrice: p ? p.unitPrice : null, lastPriceDate: p ? dayOf(p.createdAt) : null }; });
+      const rows = items.filter(x => x.active !== false && (!q || low(x.name).includes(q))).map(x => { const p = lastPrice(x.id); return { id: x.id, name: x.name, unit: x.baseUnit || x.unit || null, currentStock: num(x.currentStock), minimumStock: num(x.minimumStock), low: num(x.minimumStock) > 0 && num(x.currentStock) < num(x.minimumStock), lastUnitPrice: p ? require('./price-unit.js').itemUnitPrice(data, p).price : null, lastPriceDate: p ? dayOf(p.createdAt) : null }; });
       const out = a.lowOnly ? rows.filter(r => r.low) : rows;
       return { count: out.length, items: out.slice(0, 80), note: items.length ? undefined : 'Noch keine Lagerartikel angelegt.' };
     },
@@ -137,7 +137,7 @@ function makeTools(data, { today } = {}) {
       const q = low(a.item), it = items.find(x => low(x.name) === q) || items.find(x => low(x.name).includes(q));
       if (!it) return { found: false };
       const rows = (data.purchasePriceHistory || []).filter(p => String(p.inventoryItemId) === String(it.id)).sort((x, y) => str(x.createdAt).localeCompare(str(y.createdAt)))
-        .map(p => ({ date: dayOf(p.createdAt), unitPrice: p.unitPrice, supplier: (supById.get(String(p.supplierId)) || {}).name || null, invoiceId: p.invoiceId || null }));
+        .map(p => ({ date: dayOf(p.createdAt), unitPrice: require('./price-unit.js').itemUnitPrice(data, p).price, storedPrice: p.unitPrice, supplier: (supById.get(String(p.supplierId)) || {}).name || null, invoiceId: p.invoiceId || null }));
       return { found: true, item: it.name, unit: it.baseUnit || it.unit || null, history: rows.slice(-40) };
     },
     bank: a => {

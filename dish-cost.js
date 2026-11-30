@@ -6,7 +6,9 @@ function build(data, { query = '' } = {}) {
   const q = str(query).toLowerCase();
   const items = new Map((data.inventoryItems || []).map(x => [str(x.id), x]));
   const last = new Map();
-  for (const p of [...(data.purchasePriceHistory || [])].sort((a, b) => str(a.createdAt).localeCompare(str(b.createdAt)))) if (Number.isFinite(Number(p.unitPrice))) last.set(str(p.inventoryItemId), { price: Number(p.unitPrice), date: str(p.createdAt).slice(0, 10) });
+  // Preis pro Lagereinheit (gebuchte Rechnungen speichern den Gebindepreis → price-unit.js rechnet beim Lesen um)
+  const PU = require('./price-unit.js');
+  for (const p of [...(data.purchasePriceHistory || [])].sort((a, b) => str(a.createdAt).localeCompare(str(b.createdAt)))) { const u = PU.itemUnitPrice(data, p); if (u.price != null) last.set(str(p.inventoryItemId), { price: u.price, date: str(p.createdAt).slice(0, 10), normalized: u.normalized }); }
   const products = new Map((data.products || []).map(p => [str(p.id), p]));
   const out = [];
   for (const r of data.recipes || []) {

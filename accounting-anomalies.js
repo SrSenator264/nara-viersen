@@ -39,8 +39,9 @@ function detect(data, { today = bizDay.today(), lookbackDays = 60, priceJump = 0
   // 2) قفزة سعر
   const hist = [...(data.purchasePriceHistory || [])].sort((a, b) => str(a.createdAt).localeCompare(str(b.createdAt)));
   const lastBy = new Map(), items = new Map((data.inventoryItems || []).map(x => [str(x.id), x.name]));
+  const PU = require('./price-unit.js'); // Gebindepreis vs. Preis pro g/ml nicht gegeneinander vergleichen
   for (const p of hist) {
-    const k = str(p.inventoryItemId), price = Number(p.unitPrice), prev = lastBy.get(k);
+    const k = str(p.inventoryItemId), u = PU.itemUnitPrice(data, p), price = u.price == null ? NaN : u.price, prev = lastBy.get(k);
     if (prev && Number.isFinite(price) && prev.price > 0 && price >= prev.price * (1 + priceJump) && bizDay.dayOf(p.createdAt) >= from)
       out.push({ type: 'PRICE_JUMP', level: 'info', date: bizDay.dayOf(p.createdAt), ref: p.invoiceId || null, item: items.get(k) || k, oldPrice: prev.price, newPrice: price, changePct: Math.round((price / prev.price - 1) * 100), supplier: sup.get(str(p.supplierId)) || null });
     if (Number.isFinite(price)) lastBy.set(k, { price });

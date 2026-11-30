@@ -32,7 +32,9 @@ test('Route: freigeben, Fehlerfälle, Audit, Wareneingang danach', async t => {
   fs.mkdirSync(path.join(tmp, 'data'));
   fs.writeFileSync(path.join(tmp, '.env'), 'SECRET_KEY=topsecret\n');
   fs.writeFileSync(path.join(tmp, 'data', 'nara-admin.json'), JSON.stringify({
-    suppliers: [{ id: 'sup_m', name: 'MELEDI' }], inventoryItems: [{ id: 'i1', name: 'Mehl', unit: 'kg', baseUnit: 'kg', currentStock: 0 }], stockMovements: [], purchasePriceHistory: [], auditEvents: [],
+    suppliers: [{ id: 'sup_m', name: 'MELEDI' }], inventoryItems: [{ id: 'i1', name: 'Mehl', unit: 'kg', baseUnit: 'kg', currentStock: 0 }], purchasePriceHistory: [], auditEvents: [],
+    // Verkauf von 3 kg nach dem Wareneingang (Datum in der Zukunft, damit der gebuchte Preis davor liegt)
+    stockMovements: [{ id: 'sale1', type: 'SALE_CONSUMPTION', inventoryItemId: 'i1', quantity: -3, unit: 'kg', createdAt: '2099-01-15T12:00:00.000Z' }],
     invoices: [
       inv('ok', { lineItems: [{ inventoryItemId: 'i1', quantity: 2, inventoryQuantityPerPackage: 5, inventoryBaseUnit: 'kg', unitPrice: 10 }] }),
       inv('nodate', { invoiceDate: '' }), inv('zero', { totalAmount: 0 }), inv('mismatch', { netAmount: 100, vatAmount: 7 }),
@@ -64,4 +66,8 @@ test('Route: freigeben, Fehlerfälle, Audit, Wareneingang danach', async t => {
   const gr = await call('POST', '/api/goods-receipt', { invoiceId: 'ok' }, owner);
   assert.equal(gr.status, 200);
   const d2 = readData(); assert.equal(d2.invoices.find(x => x.id === 'ok').status, 'POSTED'); assert.equal(d2.inventoryItems[0].currentStock, 10);
+  // Preisverlauf speichert den Gebindepreis (10 € für 5 kg); GuV-Wareneinsatz rechnet pro kg: 3 kg × 2 € = 6 € (nicht 30 €)
+  assert.equal(d2.purchasePriceHistory[0].unitPrice, 10);
+  const pl = await call('GET', '/api/reports/profit-loss?from=2099-01-01&to=2099-01-31', null, owner);
+  assert.equal(pl.status, 200); assert.equal(pl.json.report.cogsCents, 600);
 });
