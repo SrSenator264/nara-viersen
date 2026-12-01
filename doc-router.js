@@ -412,13 +412,15 @@ async function approve(id, by, deps, opts = {}) {
     updateData(d => (d.auditEvents ??= []).push({ id: newId('audit'), type: 'DOCUMENT_ROUTE_APPROVED', entityId: id, createdAt: at, details: { kind: t.kind, by } }));
     return { status: 200, body: { ok: true, kind: t.kind, saved: r.saved || 0 } };
   }
-  let out = null;
+  let out = null, stock = null;
   updateData(d => {
     const x = d.documentInbox.find(q => q.id === id);
     if (t.kind === 'INVOICE') {
       const inv = (d.invoices || []).find(q => q.id === t.id);
       if (dupInvoice && inv && inv.status === 'CANCELLED' && inv.cancelReason === 'DUPLICATE') Object.assign(inv, { status: 'DRAFT', cancelReason: undefined, cancelledAt: undefined });
-      out = approveInvoiceDraft(d, t.id, by, at, newId); if (out.status !== 200) return; }
+      out = approveInvoiceDraft(d, t.id, by, at, newId); if (out.status !== 200) return;
+      // Einkaufsrechnung (keine Ausgabe): Wareneingang automatisch, wenn alle Positionen schon einem Lagerartikel zugeordnet sind — sonst nur freigegeben
+      if (inv && !inv.category) { try { stock = require('./goods-receipt-auto.js').tryAutoReceipt(d, inv, { newId, at }); } catch (e) { stock = { booked: false, reason: 'ERROR', total: 0, open: 0, sample: [] }; } out.body.stock = stock; x.summary = { ...(x.summary || {}), stock }; } }
     else if (t.kind === 'BANK_PREVIEW') {
       const fresh = require('./bank-match.js').markDuplicates(d.bankTransactions || [], (x.bank && x.bank.transactions || []).filter(q => !q.duplicate));
       const added = fresh.filter(q => !q.duplicate).map(q => ({ id: newId('bank'), date: q.date, amountCents: q.amountCents, description: q.description, reference: q.reference, balanceCents: q.balanceCents ?? null, sourceDocumentId: t.id, status: 'UNMATCHED', createdAt: at }));
