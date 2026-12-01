@@ -136,6 +136,51 @@ function findDuplicates(invoices, inv) {
 const linesOf = ex => (ex.lines || []).map(l => ({ code: str(l.supplierArticleCode), description: str(l.originalDescription), suggestedName: str(l.suggestedInventoryName), quantity: l.quantity ?? '', packageUnit: str(l.packageUnit), packageContent: l.packageContent ?? '', packageContentUnit: str(l.packageContentUnit), unitPrice: l.unitPrice ?? '', lineTotal: l.lineTotal ?? '', vatRate: l.vatRate ?? '', inventoryItemId: '' }));
 const isoDay = v => (/^\d{4}-\d{2}-\d{2}/.test(str(v)) ? str(v).slice(0, 10) : '');
 
+// ---------- Mehrseitige Rechnungen: Seite 1 von 2 + Seite 2 von 2 sind EINE Rechnung ----------
+// Die zweite Datei wird nicht als Doppelte behandelt, sondern als weitere Seite an den bestehenden Entwurf gehängt.
+// Dateien bleiben unverändert (pageFiles der Beleg-Mappe); nichts wird gelöscht.
+const pageNo = v => { const n = Math.round(Number(v)); return Number.isFinite(n) && n > 0 ? n : null; };
+const sameNo = (a, b) => !!a && !!b && (a === b || (!!coreNo(a) && coreNo(a) === coreNo(b)));
+const docOf = (d, inv) => (d.documents || []).find(x => (inv.documentId && x.id === inv.documentId) || x.invoiceId === inv.id);
+// wie viele Seiten liegen schon da, wie viele sollten es sein
+function pageInfoFor(d, inv) {
+  const doc = docOf(d, inv), files = doc ? (doc.pageMeta || doc.pageFiles || []).length || 1 : 1, count = pageNo(inv.pageCount);
+  return { files, count: count > 1 ? count : null, missing: !!(count > 1 && files < count), numbers: doc && doc.pageMeta ? doc.pageMeta.map(m => m.n).filter(Boolean) : [] };
+}
+// bestehender, noch nicht freigegebener Entwurf derselben Rechnung (gleicher Lieferant + Nummer), zu dem diese Seite passt
+function findPageMate(d, ex, selfId) {
+  const no = normNo(ex && ex.invoiceNumber); if (!no) return null;
+  const sup = matchSupplier(d, ex.supplierName), me = { supplierId: sup ? sup.id : null, supplierName: str(ex.supplierName) }, myPage = pageNo(ex.pageNumber);
+  for (const rec of d.documentInbox || []) {
+    if (rec.id === selfId || rec.status !== 'ROUTED' || !rec.target || rec.target.kind !== 'INVOICE') continue;
+    const inv = (d.invoices || []).find(q => q.id === rec.target.id);
+    if (!inv || str(inv.status).toUpperCase() !== 'DRAFT' || !sameNo(no, normNo(inv.invoiceNumber)) || !sameSupplier(inv, me)) continue;
+    const info = pageInfoFor(d, inv);
+    if (!(pageNo(ex.pageCount) > 1 || (myPage && myPage > 1) || info.count)) continue; // nichts deutet auf «mehrere Seiten» hin → echte Doppelte, nicht mergen
+    if (myPage && info.numbers.includes(myPage)) continue; // dieselbe Seite nochmal = doppelt
+    const doc = docOf(d, inv); if (!doc) continue;
+    return { rec, inv, doc };
+  }
+  return null;
+}
+// Seite in den Entwurf einarbeiten: Positionen anhängen, fehlende Beträge/Datum ergänzen, Seitenreihenfolge nach «Seite X»
+function mergePage(d, mate, ex, rec, pageFile, at) {
+  const { inv, doc } = mate, lines = linesOf(ex);
+  if (lines.length) { const key = inv.category ? 'expenseLines' : 'lineItems'; inv[key] = [...(inv[key] || []), ...lines]; }
+  if (!(Number(inv.totalAmount) > 0) && toEuro(ex.grossAmount)) { inv.totalAmount = toEuro(ex.grossAmount); if (toEuro(ex.netAmount) != null) inv.netAmount = toEuro(ex.netAmount); if (toEuro(ex.vatAmount) != null) inv.vatAmount = toEuro(ex.vatAmount); }
+  if (!inv.invoiceDate && isoDay(ex.invoiceDate)) inv.invoiceDate = isoDay(ex.invoiceDate);
+  if (!inv.deliveryDate && isoDay(ex.deliveryDate)) inv.deliveryDate = isoDay(ex.deliveryDate);
+  if (pageNo(ex.pageCount) > (pageNo(inv.pageCount) || 0)) inv.pageCount = pageNo(ex.pageCount);
+  const meta = doc.pageMeta || (doc.pageFiles || []).map((f, i) => ({ file: f, n: i === 0 ? pageNo(mate.rec.summary && mate.rec.summary.pageNumber) : null, name: (doc.originalFilenames || [])[i] || '' }));
+  meta.push({ file: pageFile, n: pageNo(ex.pageNumber), name: rec.filename });
+  meta.sort((a, b) => (a.n || 99) - (b.n || 99));
+  doc.pageMeta = meta; doc.pageFiles = meta.map(m => m.file); doc.originalFilenames = meta.map(m => m.name);
+  inv.updatedAt = at;
+  const info = pageInfoFor(d, inv);
+  mate.rec.summary = { ...(mate.rec.summary || {}), totalAmount: inv.totalAmount || null, pages: { files: info.files, count: info.count }, mergedFiles: [...((mate.rec.summary && mate.rec.summary.mergedFiles) || []), rec.filename] };
+  return info;
+}
+
 // Entwurf aus Rechnungsleser-Ergebnis (DRAFT; Einkauf mit Positionen für «Rechnung prüfen», Ausgabe mit Kategorie)
 function draftInvoice(ex, cls, { id, documentId, data, now }) {
   const sup = matchSupplier(data, ex.supplierName);
@@ -272,11 +317,20 @@ async function routeTo(id, rec, buf, cls0, deps) {
     }
     let invoiceId = null;
     updateData(d => {
-      const doc = { ...base, type: cls.type === 'EXPENSE' ? 'EXPENSE_INVOICE' : 'SUPPLIER_INVOICE', accountingType: cls.type === 'EXPENSE' ? 'EXPENSE' : 'PURCHASE', supplierId: null, invoiceId: null, extractionStatus: ex ? 'EXTRACTED' : 'NOT_RUN' };
+      // weitere Seite einer schon eingegangenen Rechnung → dazulegen statt neue Rechnung/Doppelte
+      const mate = ex && kind !== null && !REFERENCE_KINDS.includes(kind) ? findPageMate(d, ex, id) : null;
+      if (mate) {
+        const info = mergePage(d, mate, ex, rec, pageFile, at), r = d.documentInbox.find(x => x.id === id);
+        Object.assign(r, { status: 'MERGED', classification: kind ? { ...cls, documentKind: kind } : cls, routedAt: at, error: null, mergedInto: mate.rec.id, target: { kind: 'INVOICE', id: mate.inv.id, documentId: mate.doc.id },
+          summary: { supplierName: str(ex.supplierName) || null, invoiceNumber: str(ex.invoiceNumber) || null, pageNumber: pageNo(ex.pageNumber), mergedInto: mate.rec.filename, pages: { files: info.files, count: info.count } } });
+        (d.auditEvents ??= []).push({ id: newId('audit'), type: 'DOCUMENT_PAGE_MERGED', entityId: id, createdAt: at, details: { into: mate.rec.id, invoiceId: mate.inv.id, documentId: mate.doc.id, pageNumber: pageNo(ex.pageNumber), pages: info.files, of: info.count } });
+        return;
+      }
+      const doc = { ...base, type: cls.type === 'EXPENSE' ? 'EXPENSE_INVOICE' : 'SUPPLIER_INVOICE', accountingType: cls.type === 'EXPENSE' ? 'EXPENSE' : 'PURCHASE', supplierId: null, invoiceId: null, extractionStatus: ex ? 'EXTRACTED' : 'NOT_RUN', pageMeta: [{ file: pageFile, n: ex ? pageNo(ex.pageNumber) : null, name: rec.filename }] };
       (d.documents ??= []).push(doc);
       let dups = [], linked = 0, dupOf = null;
       if (ex) {
-        const inv = draftInvoice(ex, cls, { id: newId('invoice'), documentId: docId, data: d, now: at }); (d.invoices ??= []).push(inv); doc.invoiceId = inv.id; doc.supplierId = inv.supplierId; invoiceId = inv.id;
+        const inv = draftInvoice(ex, cls, { id: newId('invoice'), documentId: docId, data: d, now: at }); (d.invoices ??= []).push(inv); doc.invoiceId = inv.id; doc.supplierId = inv.supplierId; invoiceId = inv.id; if (pageNo(ex.pageCount) > 1) inv.pageCount = pageNo(ex.pageCount);
         dups = findDuplicates(d.invoices, inv); if (dups.length) inv.possibleDuplicates = dups;
         // gleiche Nummer + gleicher Lieferant = dieselbe Rechnung nochmal → Entwurf ruht (storniert, nie gelöscht), Eingang «doppelt»; Freigabe nur mit Bestätigung
         const same = dups.find(q => q.reason === 'SAME_NUMBER');
@@ -291,7 +345,8 @@ async function routeTo(id, rec, buf, cls0, deps) {
       const r = d.documentInbox.find(x => x.id === id);
       Object.assign(r, { status: dupOf ? 'DUPLICATE' : 'ROUTED', classification: kind ? { ...cls, documentKind: kind } : cls, routedAt: at, error: ex ? null : (err || 'READ_FAILED'), target: invoiceId ? { kind: 'INVOICE', id: invoiceId, documentId: docId } : { kind: 'DOCUMENT', id: docId },
         summary: ex ? { supplierName: str(ex.supplierName) || null, invoiceNumber: str(ex.invoiceNumber) || null, invoiceDate: str(ex.invoiceDate).slice(0, 10) || null, totalAmount: toEuro(ex.grossAmount), documentKind: kind,
-          includedDeliveryNotes: relatedOf(ex).length || null, linkedDeliveryNotes: linked || null, duplicates: dups.length ? dups : null, duplicateOf: dupOf } : null });
+          includedDeliveryNotes: relatedOf(ex).length || null, linkedDeliveryNotes: linked || null, duplicates: dups.length ? dups : null, duplicateOf: dupOf,
+          pageNumber: pageNo(ex.pageNumber), pages: pageNo(ex.pageCount) > 1 ? { files: 1, count: pageNo(ex.pageCount) } : null } : null });
       (d.auditEvents ??= []).push({ id: newId('audit'), type: 'DOCUMENT_ROUTED', entityId: id, createdAt: at, details: { type: cls.type, category: cls.category || null, by: cls.by, confidence: cls.confidence, invoiceId, documentId: docId, documentKind: kind, possibleDuplicates: dups.length, duplicateOf: dupOf ? dupOf.invoiceId : undefined } });
     });
     return;
@@ -340,6 +395,11 @@ async function approve(id, by, deps, opts = {}) {
   if ((rec.status !== 'ROUTED' && !dupInvoice) || !rec.target) return { status: 409, body: { error: 'NOT_READY', code: 'NOT_READY', status: rec.status } };
   const at = now(), t = rec.target;
   if (t.kind === 'DOCUMENT') return { status: 409, body: { error: 'NEEDS_REVIEW', code: 'NEEDS_REVIEW' } };
+  // mehrseitige Rechnung, aber nicht alle Seiten da (z. B. «Seite 1 von 2» ohne die Summenseite) → nur mit ausdrücklicher Bestätigung
+  if (t.kind === 'INVOICE' && !opts.confirmIncomplete) {
+    const d0 = readData(), inv0 = (d0.invoices || []).find(q => q.id === t.id), pi = inv0 ? pageInfoFor(d0, inv0) : null;
+    if (pi && pi.missing) return { status: 409, body: { error: 'PAGES_MISSING', code: 'PAGES_MISSING', have: pi.files, count: pi.count } };
+  }
   // mögliche Doppelbuchung (jetzt geprüft, nicht nur beim Einlesen) → nur mit ausdrücklicher Bestätigung des Inhabers
   if (t.kind === 'INVOICE' && !opts.confirmDuplicate) {
     const d0 = readData(), inv = (d0.invoices || []).find(q => q.id === t.id), dups = inv ? findDuplicates(d0.invoices, inv) : [];
@@ -446,6 +506,7 @@ function ownerRoutedText(rec) {
   if (rec.status === 'NEEDS_TYPE') return `${head}\n❓ ما عرفت نوعو — افتح «المستندات الواردة» بالمحاسبة واختار النوع.`;
   if (rec.status === 'FAILED') return `${head}\n⚠️ ما زبطت القراءة (${rec.error || '?'}) — الملف محفوظ بـ «المستندات الواردة».`;
   if (rec.status === 'DUPLICATE') return `${head}\n↩️ هالكشف محفوظ من قبل.`;
+  if (rec.status === 'MERGED') { const p = (rec.summary && rec.summary.pages) || {}; return `${head}\n🔗 صفحة تابعة لفاتورة موجودة — انضمّت إلها${p.count ? ` (${p.files} من ${p.count} صفحات)` : ''}.`; }
   if (rec.status === 'FILED') { const s = rec.summary || {}; return `${head}\n📎 ${s.documentKind === 'ORDER_CONFIRMATION' ? 'إشعار طلب' : 'ورقة توصيل (Lieferschein)'} — انحفظت كمرجع بس، مش فاتورة، فما بتدخل بالمصاريف${s.linkedInvoiceNumber ? `\n🔗 تابعة للفاتورة المجمّعة ${s.linkedInvoiceNumber}` : ''}.`; }
   const dupWarn = rec.summary && rec.summary.duplicates ? `\n⚠️ ممكن تكون مكررة مع: ${rec.summary.duplicates.map(x => x.invoiceNumber || '?').join(', ')}` : '';
   const what = TYPE_AR[c.type] + (c.type === 'EXPENSE' && c.category ? ' · ' + (CAT_AR[c.category] || c.category) : '') + (c.platform ? ' · ' + c.platform : '');
@@ -479,4 +540,4 @@ async function classifyWithClaude(b64, mime, filename, { env = process.env, fetc
   } finally { clearTimeout(timer); }
 }
 
-module.exports = { classifyWithClaude, TYPES, EXPENSE_CATS, PLATFORMS, MAX_FILES, MIN_CONFIDENCE, classifyByRules, normalizeAi, decide, refineInvoiceType, parseBankCsv, draftInvoice, approveInvoiceDraft, accept, kick, processOne, approve, retype, dismiss, view, receivedText, ownerRoutedText, platformOf, expenseOf, DOC_KINDS, docKindOf, findDuplicates, sameSupplier };
+module.exports = { pageInfoFor, findPageMate, classifyWithClaude, TYPES, EXPENSE_CATS, PLATFORMS, MAX_FILES, MIN_CONFIDENCE, classifyByRules, normalizeAi, decide, refineInvoiceType, parseBankCsv, draftInvoice, approveInvoiceDraft, accept, kick, processOne, approve, retype, dismiss, view, receivedText, ownerRoutedText, platformOf, expenseOf, DOC_KINDS, docKindOf, findDuplicates, sameSupplier };

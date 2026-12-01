@@ -42,7 +42,7 @@ function build(data) {
     const doc = docs.get(inv.documentId) || (data.documents || []).find(d => d.invoiceId === inv.id);
     const day = /^\d{4}-\d{2}-\d{2}$/.test(str(inv.invoiceDate)) ? str(inv.invoiceDate) : '';
     g.invoices.push({ id: inv.id, date: day, number: str(inv.invoiceNumber), totalAmount: Number(inv.totalAmount) || 0, netAmount: inv.netAmount == null ? null : Number(inv.netAmount),
-      kind: str(inv.documentKind) || 'INVOICE', expense: !!inv.category, category: inv.category || null, hasFile: !!(doc && (doc.archiveFile || (doc.pageFiles || []).length)), approvedAt: inv.approvedAt || null });
+      kind: str(inv.documentKind) || 'INVOICE', expense: !!inv.category, category: inv.category || null, hasFile: !!(doc && (doc.archiveFile || (doc.pageFiles || []).length)), pages: doc ? Math.max(1, (doc.pageFiles || []).length) : 1, approvedAt: inv.approvedAt || null });
   }
   const suppliers = [...groups.values()].map(g => {
     g.invoices.sort((a, b) => str(b.date).localeCompare(str(a.date)) || str(b.number).localeCompare(str(a.number)));
@@ -55,11 +55,13 @@ function build(data) {
 
 // Datei einer Rechnung (nur innerhalb von docsDir). Bevorzugt die Kopie in archiv/, sonst die Originaldatei.
 const TYPES = { '.pdf': 'application/pdf', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png' };
-function fileFor(data, invoiceId, docsDir) {
+function fileFor(data, invoiceId, docsDir, page = 0) {
   const inv = (data.invoices || []).find(i => i.id === invoiceId); if (!inv) return null;
   const doc = (data.documents || []).find(d => (inv.documentId && d.id === inv.documentId) || d.invoiceId === inv.id); if (!doc) return null;
-  const base = path.resolve(docsDir);
-  for (const rel of [doc.archiveFile, ...(doc.pageFiles || [])].filter(Boolean)) {
+  const base = path.resolve(docsDir), n = Math.floor(Number(page)) || 0;
+  // Mehrseitige Rechnung: ?page=2 → zweite Seite (Archiv-Kopie bevorzugt)
+  const wanted = n > 0 ? [(doc.archiveFiles || [])[n - 1], (doc.pageFiles || [])[n - 1]] : [doc.archiveFile, ...(doc.pageFiles || [])];
+  for (const rel of wanted.filter(Boolean)) {
     const abs = path.resolve(base, rel);
     if (!abs.startsWith(base + path.sep) || !fs.existsSync(abs) || !fs.statSync(abs).isFile()) continue;
     const type = TYPES[path.extname(abs).toLowerCase()]; if (type) return { abs, type, name: path.basename(abs) };
