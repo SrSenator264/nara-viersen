@@ -69,4 +69,13 @@ function fileFor(data, invoiceId, docsDir, page = 0) {
   return null;
 }
 
-module.exports = { BRANDS, brandOf, plainName, build, fileFor, APPROVED };
+// Seite n (1-basiert) einer Beleg-Mappe für die Prüf-Seite (PDF/Bild ansehen) — nur innerhalb von documents/
+function docFileFor(data, docId, docsDir, page = 1) {
+  const doc = (data.documents || []).find(d => d.id === docId); if (!doc) return null;
+  const rel = (doc.pageFiles || [])[Math.max(1, Math.floor(Number(page)) || 1) - 1]; if (!rel) return null;
+  const base = path.resolve(docsDir), abs = path.resolve(base, rel);
+  if (!abs.startsWith(base + path.sep) || !fs.existsSync(abs) || !fs.statSync(abs).isFile()) return null;
+  const type = TYPES[path.extname(abs).toLowerCase()]; return type ? { abs, type, name: path.basename(abs) } : null;
+}
+
+module.exports = { docFileFor, BRANDS, brandOf, plainName, build, fileFor, APPROVED };

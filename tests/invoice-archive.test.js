@@ -43,6 +43,23 @@ test('fileFor: bevorzugt Kopie in archiv/, nie außerhalb von documents/', () =>
   assert.equal(IA.fileFor(d, 'nope', docs), null);
 });
 
+test('docFileFor: Seite n einer Mappe, nur innerhalb documents/ (Prüf-Seite, PDF ansehen)', () => {
+  const docs = fs.mkdtempSync(path.join(os.tmpdir(), 'nara-ia-'));
+  fs.writeFileSync(path.join(docs, 'd_001.pdf'), 'P1'); fs.writeFileSync(path.join(docs, 'd_002.jpg'), 'P2');
+  const d = { documents: [{ id: 'd', pageFiles: ['d_001.pdf', 'd_002.jpg'] }, { id: 'evil', pageFiles: ['../x.pdf'] }] };
+  assert.equal(fs.readFileSync(IA.docFileFor(d, 'd', docs, 1).abs, 'utf8'), 'P1');
+  assert.deepEqual([IA.docFileFor(d, 'd', docs, 2).type, IA.docFileFor(d, 'd', docs).type], ['image/jpeg', 'application/pdf']);
+  assert.equal(IA.docFileFor(d, 'd', docs, 3), null); assert.equal(IA.docFileFor(d, 'evil', docs, 1), null); assert.equal(IA.docFileFor(d, 'nope', docs, 1), null);
+  assert.deepEqual(A.policyFor('GET', '/api/accounting/documents/file'), A.ACCT);
+});
+
+test('Prüf-Seite: «Öffnen» im Beleg-Eingang zeigt auf die Rechnung (?review=) und funktioniert auch auf derselben Seite', () => {
+  const ui = fs.readFileSync(path.join(__dirname, '..', 'doc-router-ui.js'), 'utf8'), inv = fs.readFileSync(path.join(__dirname, '..', 'inventory-foundation.js'), 'utf8');
+  assert.match(ui, /inventory-foundation\.html' \+ \(docId \? '\?review=' \+ encodeURIComponent\(docId\)/);
+  assert.match(ui, /__naraOpenReviewDoc/); assert.match(inv, /__naraOpenFromQuery/); assert.match(inv, /URLSearchParams\(location\.search\)\.get\('review'\)/);
+  assert.ok(!inv.includes('/data/documents/'), 'kein gesperrter /data/-Link mehr');
+});
+
 test('Zugriff: Seite + API nur für Buchhaltung (Inhaber/Manager/Buchhalter), Logos statisch', () => {
   assert.deepEqual(A.PAGE_ROLES['invoice-archive.html'], A.ACCT);
   assert.deepEqual(A.policyFor('GET', '/api/accounting/archive'), A.ACCT);

@@ -131,7 +131,8 @@
   }
   function item(x) {
       const tk = x.target && x.target.kind, canApprove = (x.status === 'ROUTED' && tk && tk !== 'DOCUMENT') || (x.status === 'DUPLICATE' && tk === 'INVOICE'), canRetype = !['APPROVED', 'QUEUED', 'ROUTING'].includes(x.status);
-      const href = tk === 'INVOICE' || tk === 'DOCUMENT' ? 'inventory-foundation.html#invoices' : tk === 'PLATFORM_INBOX' ? 'accounting-home.html#pst-inbox' : tk === 'BANK_PREVIEW' && x.status === 'APPROVED' ? 'banking.html' : null;
+      const docId = x.target && (x.target.documentId || (tk === 'DOCUMENT' ? x.target.id : null));
+      const href = tk === 'INVOICE' || tk === 'DOCUMENT' ? 'inventory-foundation.html' + (docId ? '?review=' + encodeURIComponent(docId) : '') + '#invoices' : tk === 'PLATFORM_INBOX' ? 'accounting-home.html#pst-inbox' : tk === 'BANK_PREVIEW' && x.status === 'APPROVED' ? 'banking.html' : null;
       const cur = (open[x.id] && open[x.id].type) || (x.classification && x.classification.type) || ''; // gewählte Art bleibt nach dem Neuzeichnen stehen
       const re = open[x.id] ? `<div class="dr-act"><select data-rt="${esc(x.id)}">${TYPES.map(ty => `<option value="${ty}"${ty === cur ? ' selected' : ''}>${esc(t('t_' + ty))}</option>`).join('')}</select>
         <select data-rc="${esc(x.id)}" ${cur === 'EXPENSE' ? '' : 'hidden'}>${CATS.map(c => `<option value="${c}"${c === (x.classification && x.classification.category) ? ' selected' : ''}>${esc(t('c_' + c))}</option>`).join('')}</select>
@@ -140,11 +141,13 @@
       const bank = x.bank && open['b' + x.id] ? `<div class="dr-bank">${x.bank.transactions.map(b => `<div class="${b.duplicate ? 'dup' : ''}"><span>${esc(day(b.date))} · ${esc(b.description)}</span><b dir="ltr">${esc(eur(b.amountCents / 100))}</b></div>`).join('')}</div>` : '';
       return `<div class="dr-item"><div class="dr-top"><b>${esc(x.filename)}</b>${badge(x)}</div>
         <div class="dr-mute">${esc(what(x))}${x.source === 'TELEGRAM' ? ' · Telegram' + (x.uploadedBy ? ' (' + esc(x.uploadedBy) + ')' : '') : ''}${summary(x) ? '<br>' + esc(summary(x)) : ''}${x.error ? '<br>⚠️ ' + esc(x.error) : ''}${tk === 'DOCUMENT' && x.status === 'ROUTED' ? '<br>' + esc(t('review')) : ''}${notes(x) ? '<br>' + notes(x) : ''}</div>
-        <div class="dr-act">${canApprove ? `<button type="button" class="pri" data-ok="${esc(x.id)}">✅ ${esc(t('approve'))}</button>` : ''}${x.bank ? `<button type="button" data-bk="${esc(x.id)}">🔍 ${esc(t('bankHead', { n: x.summary ? x.summary.count : 0, k: x.summary ? x.summary.newCount : 0 }))}</button>` : ''}${href ? `<a href="${href}">${esc(t('open'))} →</a>` : ''}${canRetype ? `<button type="button" data-re="${esc(x.id)}">✏️ ${esc(t('retype'))}</button><button type="button" data-ds="${esc(x.id)}">🚫 ${esc(t('dismiss'))}</button>` : ''}</div>${re}${bank}</div>`;
+        <div class="dr-act">${canApprove ? `<button type="button" class="pri" data-ok="${esc(x.id)}">✅ ${esc(t('approve'))}</button>` : ''}${x.bank ? `<button type="button" data-bk="${esc(x.id)}">🔍 ${esc(t('bankHead', { n: x.summary ? x.summary.count : 0, k: x.summary ? x.summary.newCount : 0 }))}</button>` : ''}${href ? `<a href="${href}"${docId ? ` data-doc="${esc(docId)}"` : ''}>${esc(t('open'))} →</a>` : ''}${canRetype ? `<button type="button" data-re="${esc(x.id)}">✏️ ${esc(t('retype'))}</button><button type="button" data-ds="${esc(x.id)}">🚫 ${esc(t('dismiss'))}</button>` : ''}</div>${re}${bank}</div>`;
   }
   function bind() {
     $('dr-more').hidden = all || (S.items || []).length <= 8; $('dr-more').textContent = t('more', { n: (S.items || []).length });
     host.querySelectorAll('[data-ok]').forEach(b => b.onclick = () => approve(b.dataset.ok));
+    // schon auf der Prüf-Seite: Rechnung direkt öffnen (der Link zeigt sonst auf dieselbe Seite und tut nichts)
+    host.querySelectorAll('a[data-doc]').forEach(a => a.onclick = e => { if (typeof window.__naraOpenReviewDoc === 'function' && window.__naraOpenReviewDoc(a.dataset.doc)) e.preventDefault(); });
     host.querySelectorAll('[data-re]').forEach(b => b.onclick = () => { open[b.dataset.re] = open[b.dataset.re] ? null : {}; draw(); });
     host.querySelectorAll('[data-ds]').forEach(b => b.onclick = async () => {
       const x = (S.items || []).find(q => q.id === b.dataset.ds); if (!x || !confirm(t('askDismiss', { f: x.filename }))) return;
