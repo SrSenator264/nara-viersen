@@ -63,7 +63,7 @@
       + '#doc-router .dr-item{border-top:1px solid #eee;padding:10px 0;display:flex;flex-direction:column;gap:6px}#doc-router .dr-top{display:flex;gap:10px;align-items:center;flex-wrap:wrap}#doc-router .dr-top b{flex:1;min-width:160px;word-break:break-word}'
       + '#doc-router .dr-badge{font-size:.78rem;border-radius:8px;padding:2px 8px;background:#eee}#doc-router .dr-badge.wait{background:#ffe8cc;color:#9a5200}#doc-router .dr-badge.ok{background:#d9f2e3;color:#14743c}#doc-router .dr-badge.bad{background:#fde2e1;color:#a0221b}'
       + '#doc-router .dr-act{display:flex;gap:8px;flex-wrap:wrap;align-items:center}#doc-router .dr-act button,#doc-router .dr-act a,#doc-router .dr-act select{min-height:36px;border-radius:10px;padding:4px 12px;font:inherit}#doc-router .dr-act button.pri{background:#ef491d;color:#fff;border:0}'
-      + '#doc-router .dr-mute{color:#666;font-size:.88rem}#doc-router .dr-bank{max-height:220px;overflow:auto;font-size:.86rem}#doc-router .dr-bank div{display:flex;gap:8px;justify-content:space-between;padding:3px 0}#doc-router .dr-bank .dup{opacity:.45}';
+      + '#doc-router .dr-mute{color:#666;font-size:.88rem}#doc-router .dr-month{font-weight:700;font-size:.92rem;color:#444;padding:12px 0 2px;border-top:2px solid #eee}#doc-router .dr-bank{max-height:220px;overflow:auto;font-size:.86rem}#doc-router .dr-bank div{display:flex;gap:8px;justify-content:space-between;padding:3px 0}#doc-router .dr-bank .dup{opacity:.45}';
     document.head.appendChild(st);
   }
   host.innerHTML = '<h2>📥 <span id="dr-title"></span></h2><p class="dr-mute" id="dr-help"></p><p class="dr-mute" id="dr-nokey" hidden></p>'
@@ -106,9 +106,21 @@
     return out.map(esc).join('<br>');
   }
   const badge = x => `<span class="dr-badge ${x.status === 'APPROVED' ? 'ok' : ['FAILED', 'NEEDS_TYPE'].includes(x.status) ? 'bad' : x.status === 'ROUTED' ? 'wait' : ''}">${esc(t('s_' + x.status))}</span>`;
+  // Monat des Belegs (Rechnungsdatum, sonst Eingang) — die Liste kommt schon danach sortiert vom Server
+  const docDay = x => String((x.summary && (x.summary.invoiceDate || x.summary.periodTo)) || (x.bank && x.bank.periodTo) || x.createdAt || '').slice(0, 10);
+  const monthHead = d => { try { return new Intl.DateTimeFormat(loc(), { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(d.slice(0, 7) + '-01T00:00:00Z')); } catch (e) { return d.slice(0, 7); } };
   function draw() {
     const list = (S.items || []).slice(0, all ? 200 : 8);
+    let lastMonth = null;
     $('dr-list').innerHTML = list.map(x => {
+      const busy = ['QUEUED', 'ROUTING'].includes(x.status), m = busy ? null : docDay(x).slice(0, 7);
+      const head = m && /^\d{4}-\d{2}$/.test(m) && m !== lastMonth ? `<div class="dr-month">📅 ${esc(monthHead(m))}</div>` : '';
+      if (head) lastMonth = m;
+      return head + item(x);
+    }).join('') || `<p class="dr-mute">${esc(t('none'))}</p>`;
+    bind();
+  }
+  function item(x) {
       const tk = x.target && x.target.kind, canApprove = (x.status === 'ROUTED' && tk && tk !== 'DOCUMENT') || (x.status === 'DUPLICATE' && tk === 'INVOICE'), canRetype = !['APPROVED', 'QUEUED', 'ROUTING'].includes(x.status);
       const href = tk === 'INVOICE' || tk === 'DOCUMENT' ? 'inventory-foundation.html#invoices' : tk === 'PLATFORM_INBOX' ? 'accounting-home.html#pst-inbox' : tk === 'BANK_PREVIEW' && x.status === 'APPROVED' ? 'banking.html' : null;
       const cur = (open[x.id] && open[x.id].type) || (x.classification && x.classification.type) || ''; // gewählte Art bleibt nach dem Neuzeichnen stehen
@@ -120,7 +132,8 @@
       return `<div class="dr-item"><div class="dr-top"><b>${esc(x.filename)}</b>${badge(x)}</div>
         <div class="dr-mute">${esc(what(x))}${x.source === 'TELEGRAM' ? ' · Telegram' + (x.uploadedBy ? ' (' + esc(x.uploadedBy) + ')' : '') : ''}${summary(x) ? '<br>' + esc(summary(x)) : ''}${x.error ? '<br>⚠️ ' + esc(x.error) : ''}${tk === 'DOCUMENT' && x.status === 'ROUTED' ? '<br>' + esc(t('review')) : ''}${notes(x) ? '<br>' + notes(x) : ''}</div>
         <div class="dr-act">${canApprove ? `<button type="button" class="pri" data-ok="${esc(x.id)}">✅ ${esc(t('approve'))}</button>` : ''}${x.bank ? `<button type="button" data-bk="${esc(x.id)}">🔍 ${esc(t('bankHead', { n: x.summary ? x.summary.count : 0, k: x.summary ? x.summary.newCount : 0 }))}</button>` : ''}${href ? `<a href="${href}">${esc(t('open'))} →</a>` : ''}${canRetype ? `<button type="button" data-re="${esc(x.id)}">✏️ ${esc(t('retype'))}</button><button type="button" data-ds="${esc(x.id)}">🚫 ${esc(t('dismiss'))}</button>` : ''}</div>${re}${bank}</div>`;
-    }).join('') || `<p class="dr-mute">${esc(t('none'))}</p>`;
+  }
+  function bind() {
     $('dr-more').hidden = all || (S.items || []).length <= 8; $('dr-more').textContent = t('more', { n: (S.items || []).length });
     host.querySelectorAll('[data-ok]').forEach(b => b.onclick = () => approve(b.dataset.ok));
     host.querySelectorAll('[data-re]').forEach(b => b.onclick = () => { open[b.dataset.re] = open[b.dataset.re] ? null : {}; draw(); });

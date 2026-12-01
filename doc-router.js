@@ -332,7 +332,7 @@ async function routeTo(id, rec, buf, cls0, deps) {
 
 // ---------- Freigabe (ein Klick) ----------
 async function approve(id, by, deps, opts = {}) {
-  const { updateData, readData, newId, now = () => new Date().toISOString() } = deps;
+  const { updateData, readData, newId, docsDir, now = () => new Date().toISOString() } = deps;
   const rec = (readData().documentInbox || []).find(r => r.id === id);
   if (!rec) return { status: 404, body: { error: 'NOT_FOUND', code: 'NOT_FOUND' } };
   if (rec.status === 'APPROVED') return { status: 409, body: { error: 'ALREADY_APPROVED', code: 'ALREADY_APPROVED' } };
@@ -369,6 +369,8 @@ async function approve(id, by, deps, opts = {}) {
     Object.assign(x, { status: 'APPROVED', approvedAt: at, approvedBy: by });
     (d.auditEvents ??= []).push({ id: newId('audit'), type: 'DOCUMENT_ROUTE_APPROVED', entityId: id, createdAt: at, details: { kind: t.kind, by, duplicateConfirmed: !!opts.confirmDuplicate || undefined } });
     out.body = { ...out.body, kind: t.kind };
+    // Kopie nach Rechnungsdatum ablegen (archiv/JJJJ/MM/…); Fehler dabei stoppen die Freigabe nicht
+    if (t.kind === 'INVOICE' && docsDir) { try { require('./doc-archive.js').archiveApproved(d, docsDir); } catch (e) { /* nur Zusatz */ } }
   });
   return out;
 }

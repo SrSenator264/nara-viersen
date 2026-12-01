@@ -168,7 +168,7 @@ const SERVER_FILES = new Set(['server.js', 'server-auth.js', 'auth.js', 'kitchen
 // Neue Frontend-Datei? → hier eintragen (tests/auth.test.js meldet es, wenn eine Seite sie lädt und sie fehlt). Server-Module gehören NICHT hierher.
 const FRONTEND_JS = new Set([
   'accounting.js', 'admin-foundation.js', 'admin-menu-translations.js', 'ai-manager-cashier-agents.js', 'ai-manager-command-center.js',
-  'ai-manager-i18n-fix.js', 'ai-manager.js', 'allergen-data.js', 'app.js', 'business-day.js', 'catalog.js', 'catalog-import-ui.js', 'customer-chef.js', 'doc-router-ui.js', 'price-watch-ui.js',
+  'ai-manager-i18n-fix.js', 'ai-manager.js', 'allergen-data.js', 'app.js', 'business-day.js', 'catalog.js', 'catalog-import-ui.js', 'customer-chef.js', 'doc-router-ui.js', 'price-watch-ui.js', 'invoice-archive-ui.js',
   'customer-sidebar.js', 'day-closing-print.js', 'flamo-icons.js', 'flamo-home.js', 'flamo-night.js', 'flamo-nav.js', 'flamo-t.js', 'inventory-foundation.js', 'invoice-review-model.js', 'kasse-agent-suite.js',
   'kasse-customer-directory.js', 'kasse-reminders.js', 'kasse-delivery-fee.js', 'kasse-domain.js', 'kasse-external-payment-guard.js', 'kasse-header-tidy.js',
   'kasse-helpers.js', 'kasse-invoice-a4.js', 'kasse-lanch-file-preview.js', 'kasse-lanch-import.js', 'kasse-lieferando-bridge.js', 'kasse-live-orders-link.js',
@@ -204,7 +204,7 @@ const PAGE_ROLES = {
   'kasse.html': CASH, 'anleitung.html': STAFF, 'live-orders.html': KITCH, 'kitchen.html': KITCH, 'reception.html': KITCH, 'nara-app.html': STAFF,
   'driver.html': STAFF, 'dispatch.html': CASH, 'connect.html': CASH, 'delivery.html': STAFF,
   'staff.html': MANAGERS, 'customers.html': KITCH, 'customer-book.html': KITCH, 'reminders.html': KITCH, 'team.html': MANAGERS, 'admin-foundation.html': MANAGERS, 'menu-anleitung.html': MANAGERS, 'ai-control.html': MANAGERS, 'status.html': MANAGERS, 'inventory-foundation.html': MANAGERS,
-  'accounting.html': ACCT, 'accounting-home.html': ACCT, 'accounting-agent.html': ACCT, 'banking.html': ACCT, 'reports.html': ACCT, 'sales.html': ACCT, 'kasse-settlement.html': ACCT,
+  'accounting.html': ACCT, 'accounting-home.html': ACCT, 'invoice-archive.html': ACCT, 'accounting-agent.html': ACCT, 'banking.html': ACCT, 'reports.html': ACCT, 'sales.html': ACCT, 'kasse-settlement.html': ACCT,
   'update.html': MANAGERS, 'manager.html': MANAGERS,
 };
 
