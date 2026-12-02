@@ -10,7 +10,8 @@
   const t = () => L[lang()], loc = () => ({ de: 'de-DE', ar: 'ar', en: 'en-GB' })[lang()];
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const eur = n => new Intl.NumberFormat(loc(), { style: 'currency', currency: 'EUR' }).format(Number(n) || 0);
-  const day = d => { try { return d ? new Intl.DateTimeFormat(loc(), { day: '2-digit', month: '2-digit', year: 'numeric', timeZone: 'UTC' }).format(new Date(d + 'T00:00:00Z')) : t().nodate; } catch (e) { return d; } };
+  // Feste Form TT.MM.JJJJ — die arabische Intl-Ausgabe enthält Richtungszeichen und wird in dir=ltr verdreht («232026/09/»)
+  const day = d => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(d || '')); return m ? m[3] + '.' + m[2] + '.' + m[1] : t().nodate; };
   const month = m => { try { return /^\d{4}-\d{2}$/.test(m) ? new Intl.DateTimeFormat(loc(), { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(m + '-01T00:00:00Z')) : t().nodate; } catch (e) { return m; } };
   const COLORS = ['#ef491d', '#16884a', '#2b6cb0', '#8a4fff', '#c2410c', '#0f766e', '#b45309', '#be185d'];
   const color = s => COLORS[[...String(s)].reduce((a, c) => a + c.charCodeAt(0), 0) % COLORS.length];
