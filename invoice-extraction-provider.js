@@ -70,9 +70,20 @@ async function requestWithKeys(model,body,keys,now=Date.now){
 const isContinuation=p=>!!p&&(!Array.isArray(p.lines)||!p.lines.length)&&Number(p.pageNumber)>1&&!!String(p.invoiceNumber||'').trim()&&p.grossAmount!=null&&p.grossAmount!==''&&Number.isFinite(Number(p.grossAmount))&&Number(p.grossAmount)>0;
 async function extract({files=[],mimeTypes=[]}){
   const totalStarted=Date.now(),prepStarted=Date.now();
+  let claudeError=null,claudeEmpty=null;
   if(process.env.ANTHROPIC_API_KEY&&String(process.env.NARA_INVOICE_PROVIDER||'').toLowerCase()!=='gemini'){
-    try{const parsed=await extractClaude({files,mimeTypes});if((Array.isArray(parsed.lines)&&parsed.lines.length)||isContinuation(parsed))return parsed;console.warn('[NARA][CLAUDE_INVOICE] keine Positionen, Fallback Gemini')}catch(error){console.warn('[NARA][CLAUDE_INVOICE] Fehler, Fallback Gemini:',error.code||error.message);if(!process.env.GEMINI_API_KEY)throw Object.assign(new Error('AI invoice reading is temporarily unavailable. Your invoice data has not been changed. Please try again shortly.'),{code:'CLAUDE_UNAVAILABLE',cause:error})}
+    try{const parsed=await withRetry(()=>extractClaude({files,mimeTypes}));if((Array.isArray(parsed.lines)&&parsed.lines.length)||isContinuation(parsed))return parsed;claudeEmpty=parsed;console.warn('[NARA][CLAUDE_INVOICE] keine Positionen, Fallback Gemini')}catch(error){claudeError=error;console.warn('[NARA][CLAUDE_INVOICE] Fehler, Fallback Gemini:',error.code||error.message);if(!process.env.GEMINI_API_KEY)throw claudeFail(error)}
   }
+  // Gemini nur als Reserve: scheitert sie auch, zählt der Claude-Fehler (sonst stünde irreführend «GEMINI_UNAVAILABLE» da)
+  if(claudeError||claudeEmpty){try{return await extractGemini({files,mimeTypes,totalStarted,prepStarted})}catch(gemErr){if(claudeError)throw claudeFail(claudeError);const e=Object.assign(new Error('Keine Positionen erkannt.'),{code:'CLAUDE_NO_LINES',cause:gemErr});throw e}}
+  return extractGemini({files,mimeTypes,totalStarted,prepStarted});
+}
+// Claude kurz überlastet (429/5xx/529) oder Zeitlimit → warten und erneut versuchen (Retry-After wird beachtet, max. 60 s)
+const RETRY={delays:[5000,20000]};
+const transient=e=>!!e&&([408,409,429,500,502,503,504,529].includes(Number(e.status))||e.code==='CLAUDE_TIMEOUT'||e.code==='CLAUDE_EMPTY'||/fetch failed|ECONNRESET|ETIMEDOUT|ENOTFOUND/i.test(String(e.message||'')));
+async function withRetry(fn){for(let k=0;;k++){try{return await fn()}catch(e){if(!transient(e)||k>=RETRY.delays.length)throw e;const wait=Math.min(60000,Math.max(RETRY.delays[k],(Number(e.retryAfter)||0)*1000));console.warn('[NARA][CLAUDE_INVOICE] '+(e.code||e.status)+' → Wiederholung in '+Math.round(wait/1000)+' s');await new Promise(r=>setTimeout(r,wait))}}}
+const claudeFail=error=>Object.assign(new Error('AI invoice reading is temporarily unavailable. Your invoice data has not been changed. Please try again shortly.'),{code:error&&error.status?'CLAUDE_HTTP_'+error.status:(error&&error.code)||'CLAUDE_UNAVAILABLE',cause:error});
+async function extractGemini({files=[],mimeTypes=[],totalStarted=Date.now(),prepStarted=Date.now()}){
   const keys=geminiKeys();
   if(!keys.length)throw Object.assign(new Error('Gemini API ist noch nicht konfiguriert.'),{code:'MISSING_KEY'});
   const parts=[{text:'Extrahiere ausschließlich sichtbare Rechnungsdaten. Erfinde niemals Werte. Fehlende Werte null. Bewahre Artikelcodes und Originalbeschreibungen. Erzeuge zusätzlich pro Zeile suggestedInventoryName: einen kurzen, eindeutigen und aussagekräftigen Inventarnamen aus 2 bis 5 Wörtern ohne Marke, Werbewörter, Halal- oder Tiefkühlhinweise und ohne Packungsgröße. Deutsche Dezimalzahlen als JSON-Zahlen. Konvertiere 2.5 kg explizit zu 2500 g und 10 L explizit zu 10000 ml, niemals kg zu ml. '+DOC_KIND_HINT+' Antworte nur JSON gemäß Schema.'}];
@@ -118,7 +129,7 @@ async function extractClaude({files=[],mimeTypes=[]},fetchImpl=fetch){
     let payload=null;try{payload=await r.json()}catch{}
     if(r.status===400&&/tool_choice/.test(String(payload?.error?.message||''))){r=await call({...body,tool_choice:{type:'auto'}});payload=null;try{payload=await r.json()}catch{}}
     console.log('[NARA][CLAUDE_INVOICE] status='+r.status+' model='+model+' pages='+files.length+' ms='+(Date.now()-started));
-    if(!r.ok)throw Object.assign(new Error('Claude HTTP '+r.status+(payload?.error?.message?': '+String(payload.error.message).slice(0,200):'')),{status:r.status,code:'CLAUDE_PROVIDER_ERROR'});
+    if(!r.ok)throw Object.assign(new Error('Claude HTTP '+r.status+(payload?.error?.message?': '+String(payload.error.message).slice(0,200):'')),{status:r.status,code:'CLAUDE_PROVIDER_ERROR',retryAfter:Number(r.headers&&r.headers.get&&r.headers.get('retry-after'))||0});
     const block=(payload?.content||[]).find(b=>b.type==='tool_use'&&b.name==='save_invoice');
     if(!block||!block.input||typeof block.input!=='object')throw Object.assign(new Error('Claude lieferte keine Rechnungsdaten.'),{code:'CLAUDE_EMPTY'});
     const parsed=block.input;if(!Array.isArray(parsed.lines))parsed.lines=[];
@@ -148,4 +159,4 @@ async function extractDeepSeek({files=[],mimeTypes=[]}){
   }catch(error){if(error.name==='AbortError')error=Object.assign(new Error('DeepSeek Timeout'),{code:'DEEPSEEK_TIMEOUT'});console.error('[NARA][DEEPSEEK_ERROR]',{code:error.code||null,status:error.status||null,message:error.message||null});throw error}
   finally{clearTimeout(timer)}
 }
-module.exports={extract,isContinuation,extractClaude,extractDeepSeek,validateExtraction,toClaudeSchema,geminiKeys,_keyCooldown:keyCooldown};
+module.exports={extract,isContinuation,extractClaude,extractDeepSeek,validateExtraction,toClaudeSchema,geminiKeys,_keyCooldown:keyCooldown,_retry:RETRY};
