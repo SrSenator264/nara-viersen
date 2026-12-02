@@ -122,7 +122,7 @@ main{max-width:760px;margin:0 auto;padding:14px;display:flex;flex-direction:colu
       <a class="tile" href="sales.html"><span>💶</span><b data-t="tSales"></b><small data-t="tSalesHint"></small></a>
       <a class="tile" href="invoice-archive.html"><span>🗂️</span><b data-t="tArchive"></b><small data-t="tArchiveHint"></small></a>
       <a class="tile" href="banking.html"><span>🏦</span><b data-t="tBank"></b><small data-t="tBankHint"></small></a>
-      <a class="tile" href="inventory-foundation.html"><span>🧾</span><b data-t="tBelege"></b><small data-t="tBelegeHint"></small></a>
+      <a class="tile" href="#doc-router"><span>🧾</span><b data-t="tBelege"></b><small data-t="tBelegeHint"></small></a>
       <a class="tile" href="reports.html"><span>📈</span><b data-t="tPl"></b><small data-t="tPlHint"></small></a>
     </div>
   </section>
@@ -526,7 +526,7 @@ load();
   const get=u=>fetch(u,{cache:'no-store'}).then(r=>r.ok?r.json():null).catch(()=>null);
   // was fehlt → Link (gleiche Seiten wie der Rest der Buchhaltung)
   const LINK={docs:'#doc-router',prices:'inventory-foundation.html#invoices',inbox:'#pst-inbox',closings:'kasse-settlement.html',bank:'banking.html',belege:'inventory-foundation.html',journal:'accounting.html',
-    NO_PURCHASE_INVOICES:'inventory-foundation.html',NO_RENT:'#fxList',NO_PAYROLL:'staff.html',NO_PLATFORM_FEES:'#c-plat',PLATFORM_STATEMENT_GAPS:'#c-plat',VAT_SALES_RATE_ASSUMED:'accounting.html',CATEGORIES_GUESSED:'banking.html'};
+    NO_PURCHASE_INVOICES:'#doc-router',NO_RENT:'#fxList',NO_PAYROLL:'staff.html',NO_PLATFORM_FEES:'#c-plat',PLATFORM_STATEMENT_GAPS:'#c-plat',VAT_SALES_RATE_ASSUMED:'accounting.html',CATEGORIES_GUESSED:'banking.html'};
   const ICON={docs:'📂',prices:'📈',inbox:'📥',closings:'📊',bank:'🏦',belege:'🧾',journal:'📒',NO_PURCHASE_INVOICES:'🧾',NO_RENT:'🏠',NO_PAYROLL:'👥',NO_PLATFORM_FEES:'🛵',PLATFORM_STATEMENT_GAPS:'🛵',VAT_SALES_RATE_ASSUMED:'％',CATEGORIES_GUESSED:'🏷️'};
   let data={};
   function render(){
@@ -556,7 +556,7 @@ load();
       +(todo.length>shown.length?'<p class="mute">+'+(todo.length-shown.length)+' '+esc(s('more'))+'</p>':'')+dlHtml;
   }
   function quick(){
-    const Q=[['inventory-foundation.html','🧾','qBeleg'],['banking.html','🏦','qBank'],['kasse-settlement.html','📊','qClose'],['reports.html','📈','qPl'],['#c-plat','🛵','qPlat'],['accounting-agent.html','🤖','qAsk']];
+    const Q=[['#doc-router','🧾','qBeleg'],['banking.html','🏦','qBank'],['kasse-settlement.html','📊','qClose'],['reports.html','📈','qPl'],['#c-plat','🛵','qPlat'],['accounting-agent.html','🤖','qAsk']];
     document.getElementById('st-quick').innerHTML=Q.map(([h,e,k])=>'<a href="'+h+'"><span>'+e+'</span>'+esc(s(k))+'</a>').join('');
   }
   async function load(){
