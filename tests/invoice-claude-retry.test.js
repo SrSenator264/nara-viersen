@@ -32,6 +32,14 @@ test('400 (kein vorübergehender Fehler) → keine Wiederholung', withEnv(async 
   assert.equal(calls, 1);
 }));
 
+test('Folgeseite: Claude liest Nummer ohne Positionen, Gemini fällt aus → Teil-Ergebnis statt Fehler', withEnv(async () => {
+  process.env.GEMINI_API_KEY = 'g';
+  const page2 = { status: 200, ok: true, headers: { get: () => null }, json: async () => ({ content: [{ type: 'tool_use', name: 'save_invoice', input: { supplierName: 'Meledi', invoiceNumber: '500314614', grossAmount: null, pageNumber: null, lines: [] } }] }) };
+  global.fetch = async url => String(url).includes('/v1/messages') ? page2 : bad(503);
+  const r = await P.extract({ files: ['AA=='], mimeTypes: ['application/pdf'] });
+  assert.equal(r.invoiceNumber, '500314614'); assert.deepEqual(r.lines, []);
+}));
+
 test('Claude kaputt, Gemini auch → Claude-Fehler wird gemeldet, nicht GEMINI_UNAVAILABLE', withEnv(async () => {
   process.env.GEMINI_API_KEY = 'g';
   global.fetch = async url => String(url).includes('anthropic') || String(url).includes('/v1/messages') ? bad(529) : bad(503);

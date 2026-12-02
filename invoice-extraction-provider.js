@@ -75,7 +75,10 @@ async function extract({files=[],mimeTypes=[]}){
     try{const parsed=await withRetry(()=>extractClaude({files,mimeTypes}));if((Array.isArray(parsed.lines)&&parsed.lines.length)||isContinuation(parsed))return parsed;claudeEmpty=parsed;console.warn('[NARA][CLAUDE_INVOICE] keine Positionen, Fallback Gemini')}catch(error){claudeError=error;console.warn('[NARA][CLAUDE_INVOICE] Fehler, Fallback Gemini:',error.code||error.message);if(!process.env.GEMINI_API_KEY)throw claudeFail(error)}
   }
   // Gemini nur als Reserve: scheitert sie auch, zählt der Claude-Fehler (sonst stünde irreführend «GEMINI_UNAVAILABLE» da)
-  if(claudeError||claudeEmpty){try{return await extractGemini({files,mimeTypes,totalStarted,prepStarted})}catch(gemErr){if(claudeError)throw claudeFail(claudeError);const e=Object.assign(new Error('Keine Positionen erkannt.'),{code:'CLAUDE_NO_LINES',cause:gemErr});throw e}}
+  if(claudeError||claudeEmpty){try{return await extractGemini({files,mimeTypes,totalStarted,prepStarted})}catch(gemErr){if(claudeError)throw claudeFail(claudeError);
+    // Folgeseite ohne Positionen (nur Kopf/Summen, «Seite 2» nicht erkannt): Claudes Teil-Ergebnis behalten → Doc-Router hängt sie über die Rechnungsnummer an Seite 1
+    if(String(claudeEmpty.invoiceNumber||'').trim()){console.warn('[NARA][CLAUDE_INVOICE] ohne Positionen übernommen (Folgeseite?)');return claudeEmpty}
+    const e=Object.assign(new Error('Keine Positionen erkannt.'),{code:'CLAUDE_NO_LINES',cause:gemErr});throw e}}
   return extractGemini({files,mimeTypes,totalStarted,prepStarted});
 }
 // Claude kurz überlastet (429/5xx/529) oder Zeitlimit → warten und erneut versuchen (Retry-After wird beachtet, max. 60 s)
