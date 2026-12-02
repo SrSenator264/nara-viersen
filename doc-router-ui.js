@@ -30,6 +30,8 @@
     dupWarn: { de: 'Mögliche Doppelbuchung mit: {l}', ar: 'ممكن تكون مكررة مع: {l}', en: 'Possible duplicate of: {l}' },
     r_SAME_NUMBER: { de: 'gleiche Nummer', ar: 'نفس الرقم', en: 'same number' }, r_CONTAINS_DELIVERY_NOTE: { de: 'Lieferschein steckt in dieser Sammelrechnung', ar: 'ورقة توصيل جوّا هالفاتورة المجمّعة', en: 'delivery note inside this collective invoice' }, r_IN_COLLECTIVE_INVOICE: { de: 'steckt schon in Sammelrechnung', ar: 'موجودة بفاتورة مجمّعة', en: 'already in a collective invoice' },
     dupOf: { de: 'Dieselbe Rechnung {n} ist schon da ({f}) — zählt nicht doppelt. Ignorieren oder trotzdem freigeben.', ar: 'نفس الفاتورة {n} موجودة من قبل ({f}) — ما بتنحسب مرتين. تجاهلها أو اعتمدها إذا متأكد.', en: 'Same invoice {n} already exists ({f}) — not counted twice. Ignore it or approve anyway.' },
+    purchOk: { de: 'Einkauf gespeichert: {n} Positionen (Name + Menge), Lager unverändert', ar: 'انحفظ المشتريات: {n} بند (الاسم + الكمية)، المخزون ما تغيّر', en: 'Purchase saved: {n} lines (name + quantity), stock unchanged' },
+    purchNone: { de: 'Keine Positionen gelesen — in «Rechnung prüfen» ergänzen', ar: 'ما انقرت بنود — كمّلها بـ «مراجعة الفواتير»', en: 'No lines read — complete them in invoice review' },
     stockOk: { de: 'Lager gebucht: {n} Positionen', ar: 'انحجز بالمخزون: {n} بند', en: 'Stock booked: {n} lines' },
     stockOpen: { de: 'Lager NICHT gebucht: {k} von {n} Positionen noch keinem Artikel zugeordnet — in «Rechnung prüfen» zuordnen', ar: 'المخزون ما انحجز: {k} من {n} بند لسا مو مربوطة بصنف — اربطها بـ «مراجعة الفواتير»', en: 'Stock NOT booked: {k} of {n} lines not assigned to an item yet — assign them in invoice review' },
     stockNone: { de: 'Lager nicht gebucht: keine Positionen gelesen — in «Rechnung prüfen» ergänzen', ar: 'المخزون ما انحجز: ما انقرت بنود — كمّلها بـ «مراجعة الفواتير»', en: 'Stock not booked: no lines read — complete them in invoice review' },
@@ -104,8 +106,10 @@
   }
   const dupList = l => (l || []).map(d => (d.invoiceNumber || '?') + (d.totalAmount != null ? ' (' + eur(d.totalAmount) + ')' : '') + ' — ' + t('r_' + d.reason)).join('\n');
   const stockText = s => s.booked ? t('stockOk', { n: s.positions }) : s.reason === 'NO_LINES' || !s.total ? t('stockNone') : t('stockOpen', { k: s.open, n: s.total });
+  const purchaseText = p => p.recorded ? t('purchOk', { n: p.positions }) : t('purchNone');
   function notes(x) {
     const s = x.summary || {}, out = [];
+    if (s.purchase && x.status === 'APPROVED') out.push((s.purchase.recorded ? '📋 ' : '⚠️ ') + purchaseText(s.purchase));
     if (x.status === 'FILED') { out.push('📎 ' + t('filedHint')); if (s.linkedInvoiceNumber) out.push('🔗 ' + t('linkedTo', { n: s.linkedInvoiceNumber })); }
     if (s.stock && x.status === 'APPROVED') out.push((s.stock.booked ? '📦 ' : '⚠️ ') + stockText(s.stock));
     if (s.pages && s.pages.count > 1) out.push(s.pages.files < s.pages.count ? '⚠️ ' + t('pagesMissing', { h: s.pages.files, n: s.pages.count }) : '🔗 ' + t('pagesMerged', { n: s.pages.count }));
@@ -176,7 +180,7 @@
         else break;
         r = await send(); j = await r.json().catch(() => ({}));
       }
-      if (r.ok) say(k === 'BANK_PREVIEW' ? t('okBank', { n: j.imported || 0 }) : j.stock ? t('okInv') + ' · ' + stockText(j.stock) : t('okInv'));
+      if (r.ok) say(k === 'BANK_PREVIEW' ? t('okBank', { n: j.imported || 0 }) : j.stock ? t('okInv') + ' · ' + stockText(j.stock) : j.purchase ? t('okInv') + ' · ' + purchaseText(j.purchase) : t('okInv'));
       else say(j.error === 'MISSING_FIELDS' ? t('e_MISSING_FIELDS', { f: (j.fields || []).join(', ') }) : j.error === 'NET_VAT_MISMATCH' ? t('e_NET_VAT_MISMATCH') : t('e_other', { c: j.code || j.error || r.status }));
     } catch (e) { say(t('fail')); }
     load();

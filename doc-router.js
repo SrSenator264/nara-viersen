@@ -419,8 +419,11 @@ async function approve(id, by, deps, opts = {}) {
       const inv = (d.invoices || []).find(q => q.id === t.id);
       if (dupInvoice && inv && inv.status === 'CANCELLED' && inv.cancelReason === 'DUPLICATE') Object.assign(inv, { status: 'DRAFT', cancelReason: undefined, cancelledAt: undefined });
       out = approveInvoiceDraft(d, t.id, by, at, newId); if (out.status !== 200) return;
-      // Einkaufsrechnung (keine Ausgabe): Wareneingang automatisch, wenn alle Positionen schon einem Lagerartikel zugeordnet sind — sonst nur freigegeben
-      if (inv && !inv.category) { try { stock = require('./goods-receipt-auto.js').tryAutoReceipt(d, inv, { newId, at }); } catch (e) { stock = { booked: false, reason: 'ERROR', total: 0, open: 0, sample: [] }; } out.body.stock = stock; x.summary = { ...(x.summary || {}), stock }; } }
+      // Einkaufsrechnung (keine Ausgabe): Standard = Positionen (Name + Menge) festhalten, Lager bleibt unberührt (noch keine Inventur).
+      // Wareneingang automatisch nur, wenn der Inhaber es einschaltet (settings.autoGoodsReceipt) und alle Positionen zugeordnet sind.
+      if (inv && !inv.category) {
+        if (d.settings && d.settings.autoGoodsReceipt === true) { try { stock = require('./goods-receipt-auto.js').tryAutoReceipt(d, inv, { newId, at }); } catch (e) { stock = { booked: false, reason: 'ERROR', total: 0, open: 0, sample: [] }; } out.body.stock = stock; x.summary = { ...(x.summary || {}), stock }; }
+        else { let purchase; try { purchase = require('./purchase-lines.js').recordLines(d, inv, { newId, at }); } catch (e) { purchase = { recorded: false, reason: 'ERROR', positions: 0 }; } out.body.purchase = purchase; x.summary = { ...(x.summary || {}), purchase }; } } }
     else if (t.kind === 'BANK_PREVIEW') {
       const fresh = require('./bank-match.js').markDuplicates(d.bankTransactions || [], (x.bank && x.bank.transactions || []).filter(q => !q.duplicate));
       const added = fresh.filter(q => !q.duplicate).map(q => ({ id: newId('bank'), date: q.date, amountCents: q.amountCents, description: q.description, reference: q.reference, balanceCents: q.balanceCents ?? null, sourceDocumentId: t.id, status: 'UNMATCHED', createdAt: at }));

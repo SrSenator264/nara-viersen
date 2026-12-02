@@ -2,9 +2,9 @@
 // Rechnungs-Archiv (invoice-archive.html): Firmen mit Logo → Rechnungen je Monat → PDF öffnen. Nur Lesen.
 (function () {
   const L = {
-    de: { title: '🗂️ Rechnungs-Archiv', home: '← Buchhaltung', all: 'Alle Jahre', inv: n => n + (n === 1 ? ' Rechnung' : ' Rechnungen'), back: '← Alle Firmen', pdf: 'PDF ansehen', none: 'Noch keine freigegebenen Rechnungen.', nodate: 'Ohne Datum', nofile: 'keine Datei', sum: 'Summe', err: 'Archiv konnte nicht geladen werden.' },
-    ar: { title: '🗂️ أرشيف الفواتير', home: '← المحاسبة', all: 'كل السنين', inv: n => n + ' فاتورة', back: '← كل الشركات', pdf: 'افتح الملف', none: 'ما في فواتير معتمدة لسا.', nodate: 'بدون تاريخ', nofile: 'ما في ملف', sum: 'المجموع', err: 'ما قدرت أحمّل الأرشيف.' },
-    en: { title: '🗂️ Invoice archive', home: '← Accounting', all: 'All years', inv: n => n + (n === 1 ? ' invoice' : ' invoices'), back: '← All companies', pdf: 'Open file', none: 'No approved invoices yet.', nodate: 'No date', nofile: 'no file', sum: 'Total', err: 'Could not load the archive.' },
+    de: { title: '🗂️ Rechnungs-Archiv', home: '← Buchhaltung', all: 'Alle Jahre', inv: n => n + (n === 1 ? ' Rechnung' : ' Rechnungen'), back: '← Alle Firmen', pdf: 'PDF ansehen', none: 'Noch keine freigegebenen Rechnungen.', nodate: 'Ohne Datum', nofile: 'keine Datei', items: n => n + ' Positionen', sum: 'Summe', err: 'Archiv konnte nicht geladen werden.' },
+    ar: { title: '🗂️ أرشيف الفواتير', home: '← المحاسبة', all: 'كل السنين', inv: n => n + ' فاتورة', back: '← كل الشركات', pdf: 'افتح الملف', none: 'ما في فواتير معتمدة لسا.', nodate: 'بدون تاريخ', nofile: 'ما في ملف', items: n => n + ' بند', sum: 'المجموع', err: 'ما قدرت أحمّل الأرشيف.' },
+    en: { title: '🗂️ Invoice archive', home: '← Accounting', all: 'All years', inv: n => n + (n === 1 ? ' invoice' : ' invoices'), back: '← All companies', pdf: 'Open file', none: 'No approved invoices yet.', nodate: 'No date', nofile: 'no file', items: n => n + ' lines', sum: 'Total', err: 'Could not load the archive.' },
   };
   const lang = () => { const l = String(document.documentElement.lang || localStorage.getItem('nara.language') || 'de').slice(0, 2); return L[l] ? l : 'de'; };
   const t = () => L[lang()], loc = () => ({ de: 'de-DE', ar: 'ar', en: 'en-GB' })[lang()];
@@ -29,6 +29,9 @@
     main.querySelectorAll('[data-k]').forEach(b => b.onclick = () => { current = b.dataset.k; detail(); window.scrollTo(0, 0); });
   }
 
+  // Positionen einer Rechnung: Name + Menge (Gebinde / Liter / Stück), aufklappbar
+  const lines = i => !(i.lines && i.lines.length) ? '' : `<details class="pl" style="margin:0 0 8px;padding:0 12px;font-size:.9em"><summary style="cursor:pointer;color:#666">📋 ${esc(t().items(i.lines.length))}</summary><table style="width:100%;border-collapse:collapse;margin:6px 0">${i.lines.map(l => `<tr><td style="padding:3px 6px">${esc(l.name || '—')}</td><td dir="ltr" style="padding:3px 6px;white-space:nowrap;text-align:end">${esc((l.quantity == null ? '' : l.quantity + ' ') + (l.unit || ''))}${l.content ? ` <span class="mute">(${esc(l.content)})</span>` : ''}</td></tr>`).join('')}</table></details>`;
+
   function detail() {
     const s = S.suppliers.find(x => x.key === current); if (!s) { current = null; return list(); }
     const l = invs(s), by = {};
@@ -37,7 +40,7 @@
     main.innerHTML = `<div><button class="back" id="ia-back">${esc(t().back)}</button></div>
       <div class="head">${logo(s)}<div><h2>${esc(s.name)}</h2><span class="mute">${esc(t().inv(l.length))} · <span dir="ltr">${esc(eur(l.reduce((a, i) => a + i.totalAmount, 0)))}</span></span></div></div>`
       + (S.years.length > 1 ? `<div class="bar"><button class="chip${year ? '' : ' on'}" data-y="">${esc(t().all)}</button>${S.years.map(y => `<button class="chip${year === y ? ' on' : ''}" data-y="${esc(y)}">${esc(y)}</button>`).join('')}</div>` : '')
-      + months.map(m => `<div class="month"><h3><b>${esc(month(m))}</b><span dir="ltr">${esc(eur(by[m].reduce((a, i) => a + i.totalAmount, 0)))}</span></h3>${by[m].map(i => `<div class="inv"><span class="d" dir="ltr">${esc(day(i.date))}</span><span class="n">${esc(i.number || '—')}</span><span class="a" dir="ltr">${esc(eur(i.totalAmount))}</span>${i.hasFile ? (i.pages > 1 ? Array.from({ length: i.pages }, (_, k) => `<a href="/api/accounting/archive/file?id=${encodeURIComponent(i.id)}&page=${k + 1}" target="_blank" rel="noopener">📄 ${k + 1}/${i.pages}</a>`).join('') : `<a href="/api/accounting/archive/file?id=${encodeURIComponent(i.id)}" target="_blank" rel="noopener">📄 ${esc(t().pdf)}</a>`) : `<i>${esc(t().nofile)}</i>`}</div>`).join('')}</div>`).join('');
+      + months.map(m => `<div class="month"><h3><b>${esc(month(m))}</b><span dir="ltr">${esc(eur(by[m].reduce((a, i) => a + i.totalAmount, 0)))}</span></h3>${by[m].map(i => `<div class="inv"><span class="d" dir="ltr">${esc(day(i.date))}</span><span class="n">${esc(i.number || '—')}</span><span class="a" dir="ltr">${esc(eur(i.totalAmount))}</span>${i.hasFile ? (i.pages > 1 ? Array.from({ length: i.pages }, (_, k) => `<a href="/api/accounting/archive/file?id=${encodeURIComponent(i.id)}&page=${k + 1}" target="_blank" rel="noopener">📄 ${k + 1}/${i.pages}</a>`).join('') : `<a href="/api/accounting/archive/file?id=${encodeURIComponent(i.id)}" target="_blank" rel="noopener">📄 ${esc(t().pdf)}</a>`) : `<i>${esc(t().nofile)}</i>`}</div>${lines(i)}`).join('')}</div>`).join('');
     $('ia-back').onclick = () => { current = null; list(); };
     main.querySelectorAll('[data-y]').forEach(b => b.onclick = () => { year = b.dataset.y; detail(); });
   }

@@ -42,7 +42,8 @@ function build(data) {
     const doc = docs.get(inv.documentId) || (data.documents || []).find(d => d.invoiceId === inv.id);
     const day = /^\d{4}-\d{2}-\d{2}$/.test(str(inv.invoiceDate)) ? str(inv.invoiceDate) : '';
     g.invoices.push({ id: inv.id, date: day, number: str(inv.invoiceNumber), totalAmount: Number(inv.totalAmount) || 0, netAmount: inv.netAmount == null ? null : Number(inv.netAmount),
-      kind: str(inv.documentKind) || 'INVOICE', expense: !!inv.category, category: inv.category || null, hasFile: !!(doc && (doc.archiveFile || (doc.pageFiles || []).length)), pages: doc ? Math.max(1, (doc.pageFiles || []).length) : 1, approvedAt: inv.approvedAt || null });
+      kind: str(inv.documentKind) || 'INVOICE', expense: !!inv.category, category: inv.category || null, hasFile: !!(doc && (doc.archiveFile || (doc.pageFiles || []).length)), pages: doc ? Math.max(1, (doc.pageFiles || []).length) : 1, approvedAt: inv.approvedAt || null,
+      lines: inv.category ? [] : (Array.isArray(inv.lineItems) ? inv.lineItems : []).map(l => { const u = require('./purchase-lines.js').unitOf(l), q = Number(String(l.quantity).replace(',', '.')); return { name: str(l.suggestedName) || str(l.description), quantity: Number.isFinite(q) && l.quantity !== '' ? q : null, unit: u.unit, content: u.content }; }) });
   }
   const suppliers = [...groups.values()].map(g => {
     g.invoices.sort((a, b) => str(b.date).localeCompare(str(a.date)) || str(b.number).localeCompare(str(a.number)));

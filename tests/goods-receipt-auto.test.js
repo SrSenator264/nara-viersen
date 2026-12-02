@@ -13,7 +13,7 @@ const pdf = name => ({ filename: name, data: Buffer.from('%PDF-1.4 ' + name + ' 
 function env(articles = [], items) {
   const docs = fs.mkdtempSync(path.join(os.tmpdir(), 'nara-gr-'));
   let n = 0; const queue = [];
-  const data = { suppliers: [{ id: 'sup_m', name: 'Meledi' }], invoices: [], documents: [], auditEvents: [], stockMovements: [], purchasePriceHistory: [],
+  const data = { settings: { autoGoodsReceipt: true }, suppliers: [{ id: 'sup_m', name: 'Meledi' }], invoices: [], documents: [], auditEvents: [], stockMovements: [], purchasePriceHistory: [],
     inventoryItems: items || [{ id: 'i_wings', name: 'Wings', unit: 'kg', baseUnit: 'kg', currentStock: 1 }, { id: 'i_cola', name: 'Cola', unit: 'piece', baseUnit: 'piece', currentStock: 0 }],
     supplierArticles: articles };
   const deps = { readData: () => data, updateData: fn => fn(data), newId: p => p + '-' + (++n), docsDir: docs, now: () => '2026-12-01T10:00:00.000Z',
