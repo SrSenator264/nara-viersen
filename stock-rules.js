@@ -28,16 +28,41 @@ function consumptionOf(order, rules) {
   return out;
 }
 
-const when = o => str(o.completedAt || o.updatedAt || o.createdAt);
+const when = o => str(o.completedAt || o.deliveredAt || o.updatedAt || o.createdAt);
 const activeRules = d => (d.consumptionRules || []).filter(r => r && r.active !== false && r.inventoryItemId && Number(r.perUnit) > 0);
+const DONE = ['COMPLETED', 'DELIVERED'], CANCELLED = ['CANCELLED', 'STORNIERT', 'REJECTED'];
+const st = o => str(o && o.status).toUpperCase();
 // Bestellungen, die noch gebucht werden müssen
 function pendingOrders(d) {
   const cfg = (d.settings && d.settings.stockRules) || {}; if (!cfg.enabled || !cfg.startAt) return [];
-  return (d.orders || []).filter(o => o && String(o.status) === 'COMPLETED' && !o.training && !o.isTest && !o.stockRulesAt && when(o) >= cfg.startAt);
+  return (d.orders || []).filter(o => o && DONE.includes(st(o)) && !o.training && !o.isTest && !o.stockRulesAt && when(o) >= cfg.startAt);
+}
+// Schon gebuchte Bestellungen, die danach storniert wurden → Verbrauch zurückbuchen
+const reversalOrders = d => (d.orders || []).filter(o => o && o.stockRulesAt && !o.stockRulesReversedAt && CANCELLED.includes(st(o)));
+
+function reverse(d, { newId, at }) {
+  const back = [];
+  for (const o of reversalOrders(d)) {
+    for (const m of (d.stockMovements || []).filter(x => x.via === 'STOCK_RULES' && x.type === 'SALE_CONSUMPTION' && x.orderId === o.id)) {
+      const item = (d.inventoryItems || []).find(x => x.id === m.inventoryItemId), qty = -Number(m.quantity) || 0; if (!item || !(qty > 0)) continue;
+      item.currentStock = Math.round(((Number(item.currentStock) || 0) + qty) * 1e6) / 1e6; item.updatedAt = at;
+      const mov = { id: newId('mov'), type: 'SALE_REVERSAL', inventoryItemId: item.id, quantity: qty, unit: m.unit, referenceId: o.id, orderId: o.id, createdAt: at,
+        notes: 'Storno ' + str(o.displayCode || o.id) + ' · zurück', via: 'STOCK_RULES', ruleId: m.ruleId, reversesId: m.id };
+      (d.stockMovements ??= []).push(mov); back.push(mov);
+    }
+    o.stockRulesReversedAt = at;
+  }
+  if (back.length) (d.auditEvents ??= []).push({ id: newId('audit'), type: 'STOCK_RULES_REVERSED', createdAt: at, details: { movements: back.length } });
+  return back;
 }
 
-function run(d, { newId, at }) {
-  const rules = activeRules(d), booked = []; if (!rules.length) return booked;
+// Arbeit vorhanden? (für den Minuten-Takt im Server)
+const hasWork = d => (activeRules(d).length > 0 && pendingOrders(d).length > 0) || reversalOrders(d).length > 0;
+
+function run(d, ctx) {
+  const { newId, at } = ctx, booked = [];
+  reverse(d, ctx);
+  const rules = activeRules(d); if (!rules.length) return booked;
   for (const o of pendingOrders(d)) {
     const use = consumptionOf(o, rules);
     for (const [ruleId, qty] of use) {
@@ -65,4 +90,4 @@ function preview(d, rule) {
   return [...names].sort().slice(0, 40);
 }
 
-module.exports = { norm, ruleMatches, consumptionOf, pendingOrders, run, preview, activeRules };
+module.exports = { norm, ruleMatches, consumptionOf, pendingOrders, reversalOrders, reverse, hasWork, run, preview, activeRules };

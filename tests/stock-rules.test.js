@@ -35,6 +35,17 @@ test('einmal je Bestellung; nur COMPLETED, nicht Training/Storno, nicht vor Star
   const off = mk([ord('a', [{ name: '3 für 2 Angebot – X', quantity: 1 }])], { settings: { stockRules: { enabled: false, startAt: '2026-12-01T00:00:00.000Z' } } });
   SR.run(off, base()); assert.equal(stock(off, 'i_bun'), 100);
 });
+test('Storno nach Buchung: Verbrauch wird genau einmal zurückgebucht; Lieferando DELIVERED zählt als fertig', () => {
+  const d = mk([ord('s', [{ name: '3 für 2 Angebot – X', quantity: 2 }, { name: 'Pommes', quantity: 1, options: [{ name: 'Mit Cheesesauce' }] }]), ord('l', [{ name: '3 für 2 Angebot – Y', quantity: 1 }], { status: 'DELIVERED', completedAt: undefined, deliveredAt: '2026-12-02T11:00:00.000Z' })]);
+  SR.run(d, base());
+  assert.deepEqual([stock(d, 'i_bun'), stock(d, 'i_cheese')], [91, 49]);
+  const s = d.orders[0]; s.status = 'STORNIERT'; assert.equal(SR.hasWork(d), true);
+  SR.run(d, base()); SR.run(d, base());
+  assert.deepEqual([stock(d, 'i_bun'), stock(d, 'i_cheese')], [97, 50], 'nur Bestellung s zurück, nur einmal');
+  assert.equal(d.stockMovements.filter(m => m.type === 'SALE_REVERSAL').length, 2); assert.ok(s.stockRulesReversedAt); assert.equal(SR.hasWork(d), false);
+  const never = mk([ord('n', [{ name: '3 für 2 Angebot – X', quantity: 1 }], { status: 'CANCELLED' })]); SR.run(never, base());
+  assert.equal(stock(never, 'i_bun'), 100); assert.equal(never.stockMovements.length, 0, 'nie gebucht → nichts zurück');
+});
 test('Vorschau: zeigt passende Menü-Einträge und Optionen', () => {
   const d = mk([], { products: [{ id: 'p1', name: '3 für 2 Angebot – Cheese Chicken Burger' }, { id: 'p2', name: '3 für 2 Angebot – Hot Dogs Classic' }, { id: 'p3', name: 'Cola' }], optionCatalog: [{ name: 'Mit Cheesesauce' }, { name: 'Mit Chilli Cheese Sauce' }] });
   assert.deepEqual(SR.preview(d, RULES[0]), ['3 für 2 Angebot – Cheese Chicken Burger']); assert.deepEqual(SR.preview(d, RULES[1]), ['Mit Cheesesauce']);
