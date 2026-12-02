@@ -22,7 +22,7 @@ function fakeFetch(rule) {
 }
 
 const saved = {};
-const KEYS = ['GEMINI_API_KEY', 'GEMINI_API_KEY_2', 'GEMINI_API_KEY_3', 'ANTHROPIC_API_KEY', 'GEMINI_FAST_MODEL', 'GEMINI_ESCALATION_MODEL'];
+const KEYS = ['GEMINI_API_KEY', 'GEMINI_API_KEY_2', 'GEMINI_API_KEY_3', 'GEMINI_API_KEY_4', 'GLM_API_KEY', 'NARA_INVOICE_PROVIDER', 'ANTHROPIC_API_KEY', 'GEMINI_FAST_MODEL', 'GEMINI_ESCALATION_MODEL'];
 let realFetch, logs;
 test.beforeEach(() => {
   for (const k of KEYS) { saved[k] = process.env[k]; delete process.env[k]; }
@@ -72,12 +72,19 @@ test('all three keys at limit -> GEMINI_UNAVAILABLE as before', async () => {
   assert.deepEqual(global.fetch.calls.map(c => c.model + ':' + c.key), ['fast:k1', 'fast:k2', 'fast:k3', 'esc:k1', 'esc:k2', 'esc:k3']);
 });
 
-test('503 (Google overloaded) does not burn a key and does not switch keys', async () => {
+test('503 (Google overloaded) does not burn a key, but the next key is tried', async () => {
   process.env.GEMINI_API_KEY = 'k1'; process.env.GEMINI_API_KEY_2 = 'k2';
   global.fetch = fakeFetch(() => 503);
   await assert.rejects(IP.extract(input), e => e.code === 'GEMINI_UNAVAILABLE');
-  assert.equal(global.fetch.calls.some(c => c.key === 'k2'), false);
+  assert.equal(global.fetch.calls.some(c => c.key === 'k2'), true);
   assert.equal(IP._keyCooldown.size, 0);
+});
+
+test('paid key as GEMINI_API_KEY_4: free keys overloaded/at limit -> key 4 reads the invoice', async () => {
+  process.env.GEMINI_API_KEY = 'k1'; process.env.GEMINI_API_KEY_2 = 'k2'; process.env.GEMINI_API_KEY_3 = 'k3'; process.env.GEMINI_API_KEY_4 = 'paid';
+  global.fetch = fakeFetch((model, key) => (key === 'paid' ? 200 : key === 'k2' ? 503 : 429));
+  assert.equal((await IP.extract(input)).invoiceNumber, 'R-1');
+  assert.deepEqual(global.fetch.calls.map(c => c.key).filter((k, i, a) => a.indexOf(k) === i), ['k1', 'k2', 'k3', 'paid']);
 });
 
 test('only one key -> behaves as before (no rotation)', async () => {

@@ -58,6 +58,9 @@ async function requestWithKeys(model,body,keys,now=Date.now){
     try{const res=await requestWithRetry(model,body,key);if(i>0)console.log('[NARA][GEMINI_KEYS] ok key#'+(i+1)+' model='+model);return res}
     catch(error){
       const pause=KEY_COOLDOWN_MS[error?.status];
+      // 503/5xx, Zeitlimit, Netz: Schlüssel NICHT pausieren, aber den nächsten (z. B. bezahlten) Schlüssel probieren, statt sofort aufzugeben
+      const passOn=!pause&&(Number(error?.status)>=500||error?.code==='GEMINI_TIMEOUT'||error?.code==='GEMINI_NETWORK');
+      if(passOn&&i<keys.length-1){last=error;console.log('[NARA][GEMINI_KEYS] key#'+(i+1)+' '+(error.status||error.code)+' -> nächster Schlüssel');continue}
       if(!pause)throw error;
       keyCooldown.set(error.status===429?slot:'*|'+key,now()+pause);last=error;
       console.log('[NARA][GEMINI_KEYS] key#'+(i+1)+' status='+error.status+' -> pausiert '+Math.round(pause/60000)+' min'+(i<keys.length-1?', nächster Schlüssel':''));
