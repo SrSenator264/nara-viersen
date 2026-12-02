@@ -6,7 +6,7 @@
     ar: { title: '🗂️ أرشيف الفواتير', home: '← المحاسبة', all: 'كل السنين', inv: n => n + ' فاتورة', back: '← كل الشركات', pdf: 'افتح الملف', none: 'ما في فواتير معتمدة لسا.', nodate: 'بدون تاريخ', nofile: 'ما في ملف', items: n => n + ' بند', sum: 'المجموع', err: 'ما قدرت أحمّل الأرشيف.' },
     en: { title: '🗂️ Invoice archive', home: '← Accounting', all: 'All years', inv: n => n + (n === 1 ? ' invoice' : ' invoices'), back: '← All companies', pdf: 'Open file', none: 'No approved invoices yet.', nodate: 'No date', nofile: 'no file', items: n => n + ' lines', sum: 'Total', err: 'Could not load the archive.' },
   };
-  const lang = () => { const l = String(document.documentElement.lang || localStorage.getItem('nara.language') || 'de').slice(0, 2); return L[l] ? l : 'de'; };
+  const lang = () => { const l = String(document.documentElement.lang || 'de').slice(0, 2); return L[l] ? l : 'de'; };
   const t = () => L[lang()], loc = () => ({ de: 'de-DE', ar: 'ar', en: 'en-GB' })[lang()];
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const eur = n => new Intl.NumberFormat(loc(), { style: 'currency', currency: 'EUR' }).format(Number(n) || 0);
@@ -47,11 +47,19 @@
 
   async function load() {
     $('ia-title').textContent = t().title; $('ia-home').textContent = t().home;
-    try { const r = await fetch('/api/accounting/archive?ts=' + Date.now()); if (!r.ok) throw new Error(r.status); S = await r.json(); }
-    catch (e) { main.innerHTML = `<div class="empty">${esc(t().err)}</div>`; return; }
+    // Nie endlos auf «…» hängen: Zeitlimit, Server-Fehlertext anzeigen, Zeichenfehler abfangen
+    const fail = why => { main.innerHTML = `<div class="empty">${esc(t().err)}<br><small class="mute" dir="ltr">${esc(why)}</small><br><br><button class="back" id="ia-retry">↻</button></div>`; $('ia-retry').onclick = () => { main.innerHTML = '<div class="empty">…</div>'; load(); }; };
+    const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), 20000);
+    try {
+      const r = await fetch('/api/accounting/archive?ts=' + Date.now(), { signal: ctl.signal, credentials: 'same-origin' });
+      const j = await r.json().catch(() => null);
+      if (!r.ok || !j) return fail('HTTP ' + r.status + (j && (j.code || j.error) ? ' · ' + (j.code || j.error) : '') + (j && j.detail ? ' · ' + j.detail : ''));
+      S = { suppliers: Array.isArray(j.suppliers) ? j.suppliers : [], years: Array.isArray(j.years) ? j.years : [] };
+    } catch (e) { return fail(e && e.name === 'AbortError' ? 'Timeout' : String(e && e.message || e)); }
+    finally { clearTimeout(timer); }
     // aktuelles Jahr vorauswählen, wenn es Rechnungen gibt
     const y = String(new Date().getFullYear()); if (!year && S.years.includes(y) && S.years.length > 1) year = y;
-    current ? detail() : list();
+    try { current ? detail() : list(); } catch (e) { fail(String(e && e.message || e)); }
   }
   load();
 })();
