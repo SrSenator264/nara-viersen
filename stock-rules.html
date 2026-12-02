@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="de" dir="ltr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Flamo · Verbrauch & Bestand</title>
+<script src="nara-lang.js?v=20261009b" data-section="accounting"></script>
+<link rel="stylesheet" href="flamo-night.css?v=20261031b"><script src="flamo-night.js?v=20261031b"></script>
+<style>
+:root{--bg:#f4f2ef;--card:#fff;--ink:#1d2327;--mute:#6b7378;--line:#e7e3de;--brand:#ef491d;--soft:#fff4ea}
+*{box-sizing:border-box}[hidden]{display:none!important}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 FlamoAr,"Segoe UI",system-ui,Arial,sans-serif}
+button,input,select{font:inherit;color:inherit}
+header{padding:14px 16px;background:#fff;box-shadow:0 1px 0 var(--line);display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+header h1{margin:0;font-size:1.3rem;color:var(--brand);flex:1;min-width:180px}
+header a{color:var(--brand);font-weight:700;text-decoration:none}
+main{max-width:900px;margin:0 auto;padding:14px;display:flex;flex-direction:column;gap:14px}
+.card{background:var(--card);border-radius:18px;padding:14px 16px;box-shadow:0 1px 0 var(--line)}
+.card h2{margin:0 0 8px;font-size:1.1rem}
+.mute{color:var(--mute);font-size:.9rem}
+.bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:10px}
+.btn{border:0;border-radius:12px;min-height:44px;padding:0 18px;background:var(--brand);color:#fff;font-weight:700;cursor:pointer}
+.chip{border:0;border-radius:999px;padding:8px 16px;background:#eef0ea;cursor:pointer;min-height:40px}
+.lnk{border:0;background:none;color:#b3261e;cursor:pointer;padding:4px 0;font-size:.9rem}
+.rule{border-top:1px solid var(--line);padding:10px 0;display:flex;flex-direction:column;gap:8px}
+.rule:first-of-type{border-top:0}
+.row{display:flex;gap:10px;flex-wrap:wrap}
+.row label{flex:1;min-width:200px;display:flex;flex-direction:column;gap:2px;font-size:.88rem;color:var(--mute)}
+input,select{border:1px solid var(--line);border-radius:10px;padding:8px 10px;background:#fff;color:var(--ink);min-height:40px}
+.tag{display:inline-block;background:var(--soft);color:var(--brand);border-radius:8px;padding:2px 8px;margin:2px 0;font-size:.85rem}
+.inv{display:flex;gap:10px;align-items:center;padding:8px 0;border-top:1px solid var(--line)}
+.inv .n{flex:1}.inv .a{font-weight:800;white-space:nowrap}.inv input{width:110px}
+.empty{padding:40px 10px;text-align:center;color:var(--mute)}
+</style>
+</head>
+<body>
+<header><h1 id="sr-title">📉 Verbrauch &amp; Bestand</h1><a href="accounting-home.html" id="sr-home">← Buchhaltung</a></header>
+<main id="sr-main"><div class="empty">…</div></main>
+<script src="stock-rules-ui.js?v=2"></script>
+<script src="flamo-home.js?v=20261031a" defer></script>
+</body>
+</html>
