@@ -16,7 +16,8 @@ test('alte Rechnungen: nur Inhaber, Stapel lesen, freigeben, Bestand/Rechnungen/
   const ai = http.createServer((req, res) => {
     let b = ''; req.on('data', c => { b += c; }); req.on('end', () => {
       aiCalls++; res.setHeader('content-type', 'application/json');
-      if (aiCalls === 2) { res.statusCode = 529; return res.end(JSON.stringify({ error: { message: 'overloaded' } })); }
+      // zweite Datei: dauerhafter Fehler (400). Ein kurzes 529 würde inzwischen wiederholt und gelingen.
+      if (aiCalls === 2) { res.statusCode = 400; return res.end(JSON.stringify({ error: { message: 'unreadable' } })); }
       res.end(JSON.stringify({ content: [{ type: 'tool_use', name: 'save_invoice', input: invoice }] }));
     });
   });

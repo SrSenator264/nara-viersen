@@ -68,7 +68,48 @@ async function requestWithKeys(model,body,keys,now=Date.now){
 }
 // Folgeseite einer mehrseitigen Rechnung (z. B. «Seite 2 von 2» nur mit Summen): keine Positionen, aber Nummer + Betrag — gilt als lesbar und wird im Doc-Router zur ersten Seite gelegt
 const isContinuation=p=>!!p&&(!Array.isArray(p.lines)||!p.lines.length)&&Number(p.pageNumber)>1&&!!String(p.invoiceNumber||'').trim()&&p.grossAmount!=null&&p.grossAmount!==''&&Number.isFinite(Number(p.grossAmount))&&Number(p.grossAmount)>0;
-async function extract({files=[],mimeTypes=[]}){
+// Reihenfolge: bisherige Kette (Gemini bzw. Claude, je nach .env). Scheitert sie, liest GLM-4.6V-Flash (Z.ai, kostenlos) als Reserve,
+// sofern GLM_API_KEY gesetzt ist. NARA_INVOICE_PROVIDER=glm macht GLM zum ersten Leser (zum Ausprobieren).
+const glmKey=()=>String(process.env.GLM_API_KEY||process.env.ZAI_API_KEY||'').trim();
+const usableResult=p=>!!p&&((Array.isArray(p.lines)&&p.lines.length>0)||isContinuation(p));
+async function extract(args){
+  const glmFirst=String(process.env.NARA_INVOICE_PROVIDER||'').toLowerCase()==='glm';
+  if(glmFirst&&glmKey()){try{const p=await withRetry(()=>extractGlm(args));if(usableResult(p))return p;console.warn('[NARA][GLM_INVOICE] keine Positionen, weiter mit Gemini/Claude')}catch(e){console.warn('[NARA][GLM_INVOICE] Fehler, weiter mit Gemini/Claude:',e.code||e.message)}}
+  try{return await extractChain(args)}
+  catch(chainError){
+    if(glmFirst||!glmKey())throw chainError;
+    console.warn('[NARA][GLM_INVOICE] Hauptleser gescheitert ('+(chainError.code||chainError.message)+') → GLM-4.6V-Flash');
+    try{const p=await withRetry(()=>extractGlm(args));if(usableResult(p)||String(p.invoiceNumber||'').trim())return p}catch(e){console.warn('[NARA][GLM_INVOICE] auch gescheitert:',e.code||e.message)}
+    throw chainError;
+  }
+}
+// GLM-4.6V-Flash über die OpenAI-kompatible Z.ai-Schnittstelle. PDF als «file» (data-URL), Bilder als «image_url». Antwort = JSON im Text.
+const GLM_PROMPT='Lies diese Eingangsrechnung eines Restaurants in Deutschland. Extrahiere ausschließlich sichtbare Daten, erfinde niemals Werte, fehlende Werte = null. Jede Rechnungsposition als eigene Zeile (auch Pfand, Rabatt, Fracht). suggestedInventoryName: kurzer Inventarname (2–5 Wörter, ohne Marke/Packungsgröße). Zahlen als JSON-Zahlen (deutsches Komma → Punkt). Datum als YYYY-MM-DD. vatRate als Prozentzahl (7, 19, 0). '+DOC_KIND_HINT+'\nAntworte NUR mit einem JSON-Objekt (kein Text, kein Markdown) mit genau diesen Feldern: supplierName, customerNumber, invoiceNumber, invoiceDate, deliveryDate, netAmount, vatAmount, grossAmount, currency, documentKind, pageNumber, pageCount, relatedDocumentNumbers, lines[] mit supplierArticleCode, originalDescription, suggestedInventoryName, quantity, packageUnit, packageContent, packageContentUnit, unitPrice, lineTotal, vatRate.';
+const jsonFromText=t=>{const s=String(t||'');const a=s.indexOf('{'),b=s.lastIndexOf('}');if(a<0||b<=a)return null;try{return JSON.parse(s.slice(a,b+1))}catch{return null}};
+async function extractGlm({files=[],mimeTypes=[]},fetchImpl=fetch){
+  const key=glmKey();if(!key)throw Object.assign(new Error('GLM API ist nicht konfiguriert.'),{code:'GLM_MISSING_KEY'});
+  const started=Date.now(),model=process.env.NARA_GLM_MODEL||'glm-4.6v-flash';
+  // Z.ai erlaubt «file» und «image_url» nicht gemischt → PDF(s) als file, sonst Bilder
+  const pdf=files.map((data,i)=>({data,mime:mimeTypes[i]||'image/jpeg'})),hasPdf=pdf.some(f=>f.mime==='application/pdf');
+  const parts=(hasPdf?pdf.filter(f=>f.mime==='application/pdf').map(f=>({type:'file',file:{file_data:'data:application/pdf;base64,'+f.data}})):pdf.map(f=>({type:'image_url',image_url:{url:'data:'+f.mime+';base64,'+f.data}})));
+  const body={model,messages:[{role:'user',content:[...parts,{type:'text',text:GLM_PROMPT}]}],temperature:0.1,max_tokens:8000,thinking:{type:'disabled'}};
+  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),120000);
+  try{
+    const r=await fetchImpl(String(process.env.GLM_BASE_URL||'https://api.z.ai/api/paas/v4').replace(/\/+$/,'')+'/chat/completions',{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+key},body:JSON.stringify(body),signal:controller.signal});
+    let payload=null;try{payload=await r.json()}catch{}
+    console.log('[NARA][GLM_INVOICE] status='+r.status+' model='+model+' files='+files.length+' ms='+(Date.now()-started));
+    if(!r.ok)throw Object.assign(new Error('GLM HTTP '+r.status+(payload?.error?.message?': '+String(payload.error.message).slice(0,200):'')),{status:r.status,code:'GLM_HTTP_'+r.status,retryAfter:Number(r.headers&&r.headers.get&&r.headers.get('retry-after'))||0});
+    const parsed=jsonFromText(payload?.choices?.[0]?.message?.content);
+    if(!parsed||typeof parsed!=='object')throw Object.assign(new Error('GLM lieferte kein JSON.'),{code:'GLM_EMPTY'});
+    if(!Array.isArray(parsed.lines))parsed.lines=[];
+    parsed.lines=parsed.lines.filter(l=>l&&typeof l==='object');
+    Object.defineProperty(parsed,'__validation',{value:validateExtraction(parsed),enumerable:false});
+    Object.defineProperty(parsed,'__provider',{value:'glm:'+model,enumerable:false});
+    return parsed;
+  }catch(error){if(error.name==='AbortError')error=Object.assign(new Error('GLM Timeout'),{code:'GLM_TIMEOUT'});throw error}
+  finally{clearTimeout(timer)}
+}
+async function extractChain({files=[],mimeTypes=[]}){
   const totalStarted=Date.now(),prepStarted=Date.now();
   let claudeError=null,claudeEmpty=null;
   if(process.env.ANTHROPIC_API_KEY&&String(process.env.NARA_INVOICE_PROVIDER||'').toLowerCase()!=='gemini'){
@@ -83,7 +124,7 @@ async function extract({files=[],mimeTypes=[]}){
 }
 // Claude kurz überlastet (429/5xx/529) oder Zeitlimit → warten und erneut versuchen (Retry-After wird beachtet, max. 60 s)
 const RETRY={delays:[5000,20000]};
-const transient=e=>!!e&&([408,409,429,500,502,503,504,529].includes(Number(e.status))||e.code==='CLAUDE_TIMEOUT'||e.code==='CLAUDE_EMPTY'||/fetch failed|ECONNRESET|ETIMEDOUT|ENOTFOUND/i.test(String(e.message||'')));
+const transient=e=>!!e&&([408,409,429,500,502,503,504,529].includes(Number(e.status))||e.code==='CLAUDE_TIMEOUT'||e.code==='CLAUDE_EMPTY'||e.code==='GLM_TIMEOUT'||/fetch failed|ECONNRESET|ETIMEDOUT|ENOTFOUND/i.test(String(e.message||'')));
 async function withRetry(fn){for(let k=0;;k++){try{return await fn()}catch(e){if(!transient(e)||k>=RETRY.delays.length)throw e;const wait=Math.min(60000,Math.max(RETRY.delays[k],(Number(e.retryAfter)||0)*1000));console.warn('[NARA][CLAUDE_INVOICE] '+(e.code||e.status)+' → Wiederholung in '+Math.round(wait/1000)+' s');await new Promise(r=>setTimeout(r,wait))}}}
 const claudeFail=error=>Object.assign(new Error('AI invoice reading is temporarily unavailable. Your invoice data has not been changed. Please try again shortly.'),{code:error&&error.status?'CLAUDE_HTTP_'+error.status:(error&&error.code)||'CLAUDE_UNAVAILABLE',cause:error});
 async function extractGemini({files=[],mimeTypes=[],totalStarted=Date.now(),prepStarted=Date.now()}){
@@ -162,4 +203,4 @@ async function extractDeepSeek({files=[],mimeTypes=[]}){
   }catch(error){if(error.name==='AbortError')error=Object.assign(new Error('DeepSeek Timeout'),{code:'DEEPSEEK_TIMEOUT'});console.error('[NARA][DEEPSEEK_ERROR]',{code:error.code||null,status:error.status||null,message:error.message||null});throw error}
   finally{clearTimeout(timer)}
 }
-module.exports={extract,isContinuation,extractClaude,extractDeepSeek,validateExtraction,toClaudeSchema,geminiKeys,_keyCooldown:keyCooldown,_retry:RETRY};
+module.exports={extract,extractGlm,jsonFromText,isContinuation,extractClaude,extractDeepSeek,validateExtraction,toClaudeSchema,geminiKeys,_keyCooldown:keyCooldown,_retry:RETRY};
