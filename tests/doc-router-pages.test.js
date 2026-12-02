@@ -107,3 +107,19 @@ test('Leser: Folgeseite nur mit Summen gilt als lesbar; normale leere Antwort ni
   assert.equal(P.isContinuation({ ...page2(), grossAmount: null }), false);
   assert.equal(P.isContinuation(page1()), false);
 });
+
+test('KI-Erkennung fällt bei Seite 2 aus → Wiederholung, dann Dateiname «Rechnung_…» → Seite wird trotzdem angehängt', async () => {
+  const E = env(); let calls = 0;
+  const a = await E.up('Rechnung_20261201_0001.pdf', page1());
+  E.deps.retryDelays = [1, 1];
+  E.deps.classifyAI = async () => { calls++; throw Object.assign(new Error('Claude HTTP 529'), { code: 'CLASSIFY_HTTP_529' }); };
+  const b = await E.up('Rechnung_20261201_0002.pdf', page2());
+  assert.equal(calls, 3, 'erster Versuch + 2 Wiederholungen');
+  assert.equal(b.status, 'MERGED'); assert.equal(b.mergedInto, a.id); assert.equal(b.classification.aiError, 'CLASSIFY_HTTP_529');
+  assert.equal(E.data.invoices.length, 1); assert.equal(E.data.invoices[0].totalAmount, 397.89);
+});
+test('KI fällt aus, Dateiname ohne Hinweis → bleibt «Art wählen» (nichts geraten)', async () => {
+  const E = env(); E.deps.retryDelays = []; E.deps.classifyAI = async () => { throw new Error('timeout'); };
+  const r = await E.up('scan_123.pdf', page1());
+  assert.equal(r.status, 'NEEDS_TYPE'); assert.equal(r.classification.aiError, 'Error');
+});

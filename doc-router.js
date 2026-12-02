@@ -47,6 +47,9 @@ function classifyByRules({ filename, csvText, parsePlatformCsv }) {
   if (BANK_NAME_RE.test(name)) return { type: 'BANK_STATEMENT', confidence: 0.7, by: 'RULES', reason: 'FILENAME' };
   const p = platformOf(name); if (p && /abrechnung|statement|auszahlung|payout|settlement|rechnung|invoice|report/.test(name)) return { type: 'PLATFORM_STATEMENT', platform: p, confidence: 0.8, by: 'RULES', reason: 'FILENAME' };
   const c = expenseOf(name); if (c) return { type: 'EXPENSE', category: c, confidence: 0.65, by: 'RULES', reason: 'FILENAME' };
+  // «Rechnung_…», «Invoice…», «Lieferschein…»: schwacher Hinweis auf Wareneinkauf. Greift, wenn die KI ausfällt oder eine
+  // Folgeseite ohne Kopf als «OTHER» einstuft — die Auslesung danach hängt Folgeseiten an die passende Rechnung.
+  if (/rechnung|invoice|faktura|lieferschein/.test(name)) return { type: 'PURCHASE_INVOICE', confidence: MIN_CONFIDENCE, by: 'RULES', reason: 'FILENAME_INVOICE' };
   return null;
 }
 
@@ -276,8 +279,17 @@ async function processOne(id, deps) {
     else {
       const rules = classifyByRules({ filename: rec.filename, csvText: isCsv ? buf.toString('utf8') : null, parsePlatformCsv: deps.parsePlatformCsv });
       let ai = null;
-      if (!isCsv && !(rules && rules.confidence >= 0.85) && classifyAI) { try { ai = normalizeAi(await classifyAI(buf.toString('base64'), rec.mime, rec.filename)); } catch (e) { ai = null; } }
+      let aiError = null;
+      if (!isCsv && !(rules && rules.confidence >= 0.85) && classifyAI) {
+        // KI kurz überlastet / Zeitlimit (mehrere Belege hintereinander) → bis zu 2× wiederholen, statt «0 %» zu zeigen
+        const waits = Array.isArray(deps.retryDelays) ? deps.retryDelays : [3000, 10000];
+        for (let k = 0; ; k++) {
+          try { ai = normalizeAi(await classifyAI(buf.toString('base64'), rec.mime, rec.filename)); aiError = null; break; }
+          catch (e) { ai = null; aiError = str(e && (e.code || e.name || e.message)).slice(0, 60) || 'AI_FAILED'; if (k >= waits.length) break; await new Promise(r => setTimeout(r, waits[k])); }
+        }
+      }
       cls = decide(rules, ai);
+      if (aiError) cls.aiError = aiError;
     }
     await routeTo(id, rec, buf, cls, deps);
   }
