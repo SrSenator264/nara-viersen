@@ -210,4 +210,13 @@ async function extractDeepSeek({files=[],mimeTypes=[]}){
   }catch(error){if(error.name==='AbortError')error=Object.assign(new Error('DeepSeek Timeout'),{code:'DEEPSEEK_TIMEOUT'});console.error('[NARA][DEEPSEEK_ERROR]',{code:error.code||null,status:error.status||null,message:error.message||null});throw error}
   finally{clearTimeout(timer)}
 }
-module.exports={extract,extractGlm,jsonFromText,isContinuation,extractClaude,extractDeepSeek,validateExtraction,toClaudeSchema,geminiKeys,_keyCooldown:keyCooldown,_retry:RETRY};
+// Allgemeine Gemini-JSON-Anfrage mit derselben Schlüssel-Reihenfolge (gratis 1–3, dann bezahlt _4 …) — z. B. für die Belegart-Erkennung
+async function geminiJson({model,prompt,files=[],mimeTypes=[],schema:responseSchema}){
+  const keys=geminiKeys();if(!keys.length)throw Object.assign(new Error('Gemini API ist noch nicht konfiguriert.'),{code:'MISSING_KEY'});
+  const parts=[{text:prompt}];files.forEach((data,i)=>parts.push({inline_data:{mime_type:mimeTypes[i],data}}));
+  const body={contents:[{role:'user',parts}],generationConfig:{responseMimeType:'application/json',...(responseSchema?{responseSchema}:{})}};
+  const payload=await requestWithKeys(model||process.env.GEMINI_FAST_MODEL||'gemini-flash-lite-latest',body,keys);
+  const txt=payload?.candidates?.[0]?.content?.parts?.map(x=>x.text||'').join('')||'';
+  try{return JSON.parse(txt)}catch{return jsonFromText(txt)}
+}
+module.exports={extract,geminiJson,extractGlm,jsonFromText,isContinuation,extractClaude,extractDeepSeek,validateExtraction,toClaudeSchema,geminiKeys,_keyCooldown:keyCooldown,_retry:RETRY};

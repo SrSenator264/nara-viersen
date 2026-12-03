@@ -541,6 +541,19 @@ const CLASSIFY_PROMPT = 'Du sortierst Belege eines Restaurants in Deutschland. B
   + 'PLATFORM_STATEMENT = Abrechnung/Auszahlung/Provisionsrechnung eines Lieferportals (Lieferando/Takeaway, Uber Eats, Wolt, Sides/Loco, Lanch, Just Virtual).\n'
   + 'BANK_STATEMENT = Kontoauszug / Umsatzliste einer Bank.\nOTHER = etwas anderes.\n'
   + 'confidence 0..1 ehrlich angeben. Erfinde nichts. Rufe das Tool classify_document genau einmal auf.';
+// Belegart mit Gemini (gleiche Schlüssel-Reihenfolge wie beim Lesen: gratis zuerst, bezahlt zuletzt). Gemini-Schema kennt kein «null» im enum → nullable.
+const GEMINI_CLASSIFY_SCHEMA = { type: 'object', properties: {
+  docType: { type: 'string', enum: [...TYPES, 'OTHER'] }, platform: { type: 'string', nullable: true, enum: [...PLATFORMS] },
+  expenseCategory: { type: 'string', nullable: true, enum: [...EXPENSE_CATS] }, supplierName: { type: 'string', nullable: true },
+  confidence: { type: 'number' }, reason: { type: 'string', nullable: true } }, required: ['docType', 'confidence'] };
+async function classifyWithGemini(b64, mime, filename, { gemini = require('./invoice-extraction-provider.js').geminiJson } = {}) {
+  try {
+    return await gemini({ prompt: CLASSIFY_PROMPT.replace('Rufe das Tool classify_document genau einmal auf.', 'Antworte nur mit JSON gemäß Schema.') + '\nDateiname: ' + str(filename).slice(0, 120),
+      files: [b64], mimeTypes: [mime], schema: GEMINI_CLASSIFY_SCHEMA });
+  } catch (e) { throw Object.assign(new Error('Gemini: ' + str(e && e.message).slice(0, 120)), { code: e && e.status ? 'CLASSIFY_GEMINI_' + e.status : (e && e.code) || 'CLASSIFY_GEMINI_FAILED' }); }
+}
+// Wer erkennt die Belegart? Gemini, sobald ein Gemini-Schlüssel da ist (Wunsch: kein Claude bei Belegen); sonst Claude.
+const classifyAuto = (b64, mime, filename, env = process.env) => (str(env.GEMINI_API_KEY).trim() && str(env.NARA_INVOICE_PROVIDER).toLowerCase() !== 'claude') ? classifyWithGemini(b64, mime, filename) : classifyWithClaude(b64, mime, filename, { env });
 async function classifyWithClaude(b64, mime, filename, { env = process.env, fetchImpl = fetch } = {}) {
   const key = str(env.ANTHROPIC_API_KEY).trim(); if (!key) return null;
   const model = str(env.NARA_ROUTER_MODEL) || 'claude-haiku-5-5';
@@ -557,4 +570,4 @@ async function classifyWithClaude(b64, mime, filename, { env = process.env, fetc
   } finally { clearTimeout(timer); }
 }
 
-module.exports = { pageInfoFor, findPageMate, classifyWithClaude, TYPES, EXPENSE_CATS, PLATFORMS, MAX_FILES, MIN_CONFIDENCE, classifyByRules, normalizeAi, decide, refineInvoiceType, parseBankCsv, draftInvoice, approveInvoiceDraft, accept, kick, processOne, approve, retype, dismiss, view, receivedText, ownerRoutedText, platformOf, expenseOf, DOC_KINDS, docKindOf, findDuplicates, sameSupplier };
+module.exports = { pageInfoFor, findPageMate, classifyWithClaude, classifyWithGemini, classifyAuto, TYPES, EXPENSE_CATS, PLATFORMS, MAX_FILES, MIN_CONFIDENCE, classifyByRules, normalizeAi, decide, refineInvoiceType, parseBankCsv, draftInvoice, approveInvoiceDraft, accept, kick, processOne, approve, retype, dismiss, view, receivedText, ownerRoutedText, platformOf, expenseOf, DOC_KINDS, docKindOf, findDuplicates, sameSupplier };

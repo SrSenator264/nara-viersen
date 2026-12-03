@@ -155,7 +155,7 @@ function runTransferReconcile(data,force){const r=require('./bank-pay.js').recon
 setInterval(async()=>{try{const Q=require('./qonto-sync.js');if(!Q.configured())return;{const dd=readAdminData();if(!(dd.pendingTransfers||[]).length&&!(dd.orders||[]).some(o=>o.doorPay&&o.doorPay.status==='WAITING'))return}const rows=await Q.fetchRecent();const d=readAdminData();runTransferReconcile(d,Q.merge(d,rows)>0)}catch(e){console.log('[qonto]',e.message)}},20000).unref();
 /* doc-router: Abhängigkeiten (Leser + Ziele). Inhaber bekommt bei Telegram-Belegen Bescheid, wohin sie gegangen sind (der Partner nie Details). */
 function naraRouterDeps(){const DR=require('./doc-router.js'),PS=require('./platform-statement.js'),PI=require('./platform-ingest.js');return {readData:readAdminData,updateData:updateAdminData,newId:adminId,docsDir:path.join(adminDataDir,'documents'),parsePlatformCsv:t=>PS.parseUberCsv(t),
-  classifyAI:(b64,mime,fn)=>DR.classifyWithClaude(b64,mime,fn),extractInvoice:x=>invoiceExtractor.extract(x),ingestPlatform:p=>PI.ingest(p,naraIngestDeps()),
+  classifyAI:(b64,mime,fn)=>DR.classifyAuto(b64,mime,fn),extractInvoice:x=>invoiceExtractor.extract(x),ingestPlatform:p=>PI.ingest(p,naraIngestDeps()),
   readBankStatement:x=>{if(!process.env.ANTHROPIC_API_KEY)throw Object.assign(new Error('NO_AI_KEY'),{code:'NO_AI_KEY'});return require('./bank-ai.js').extractStatement(x)},
   decidePlatform:(id,dec,by)=>PI.decide(id,dec,by,{updateData:updateAdminData,newId:adminId}),
   onRouted:async rec=>{if(rec.source==='TELEGRAM')await naraAlerts.send('din-'+rec.id,DR.ownerRoutedText(rec),{level:'info',force:true});if(rec.target&&rec.target.kind==='INVOICE')naraPriceAlert(rec.target.id)}}}
