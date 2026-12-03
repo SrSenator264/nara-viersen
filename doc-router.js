@@ -315,13 +315,19 @@ async function processOne(id, deps) {
 // Die Originaldatei bleibt; der Original-Eingang bekommt Status SPLIT. Ohne KI / ohne pdf-lib / bei Fehler: wie bisher als eine Datei lesen.
 const MAX_SPLIT_PAGES = 40;
 async function trySplit(id, rec, buf, cls, deps) {
-  if (rec.splitFrom || rec.noSplit || rec.mime !== 'application/pdf' || typeof deps.segmentPages !== 'function' || !PSPLIT.available()) return false;
-  const n = (await PSPLIT.pageCount(buf)) || pdfPageCount(buf); if (n < 2 || n > MAX_SPLIT_PAGES) return false;
-  let groups = null;
-  try { groups = PSPLIT.validGroups(await deps.segmentPages(buf.toString('base64'), rec.mime, n), n); } catch (e) { groups = null; }
-  if (!groups) return false;
+  if (rec.splitFrom || rec.noSplit || rec.mime !== 'application/pdf' || typeof deps.segmentPages !== 'function') return false;
+  // warum NICHT geteilt wurde, steht am Eingang (splitCheck) — sonst sieht man es nur am Ergebnis
+  const why = reason => { patch(deps, id, r => { r.splitCheck = reason; }); return false; };
+  const n = (await PSPLIT.pageCount(buf)) || pdfPageCount(buf); if (n < 2) return false;
+  if (n > MAX_SPLIT_PAGES) return why('TOO_MANY_PAGES_' + n);
+  if (!PSPLIT.available()) return why('NO_PDF_LIB');
+  let docs = null;
+  try { docs = await deps.segmentPages(buf.toString('base64'), rec.mime, n); } catch (e) { return why('SEGMENT_FAILED ' + str(e && (e.code || e.status || e.message)).slice(0, 60)); }
+  if (!Array.isArray(docs)) return why('SEGMENT_NO_ANSWER');
+  const groups = PSPLIT.validGroups(docs, n);
+  if (!groups) return why('ONE_DOCUMENT (' + n + ' pages)');
   const parts = [];
-  try { for (const g of groups) parts.push({ pages: g, buf: await PSPLIT.extractPages(buf, g) }); } catch (e) { return false; }
+  try { for (const g of groups) parts.push({ pages: g, buf: await PSPLIT.extractPages(buf, g) }); } catch (e) { return why('CUT_FAILED ' + str(e && e.message).slice(0, 60)); }
   const { updateData, newId, docsDir, now = () => new Date().toISOString() } = deps, at = now(), base = path.basename(rec.filename, path.extname(rec.filename));
   const kids = parts.map((p, i) => {
     const cid = newId('din'), file = 'inbox/' + cid + '.pdf';
@@ -567,7 +573,7 @@ function dismiss(id, by, deps) {
   return out;
 }
 
-const view = r => ({ id: r.id, filename: r.filename, source: r.source, role: r.role, uploadedBy: r.uploadedBy ? r.uploadedBy.name || null : null, status: r.status, classification: r.classification, target: r.target, error: r.error, summary: r.summary || null, createdAt: r.createdAt, routedAt: r.routedAt || null, approvedAt: r.approvedAt || null,
+const view = r => ({ id: r.id, filename: r.filename, source: r.source, role: r.role, uploadedBy: r.uploadedBy ? r.uploadedBy.name || null : null, status: r.status, classification: r.classification, target: r.target, error: r.error, summary: r.summary || null, splitCheck: r.splitCheck || undefined, createdAt: r.createdAt, routedAt: r.routedAt || null, approvedAt: r.approvedAt || null,
   bank: r.bank ? { bankName: r.bank.bankName, periodFrom: r.bank.periodFrom, periodTo: r.bank.periodTo, balanceCheck: r.bank.balanceCheck, transactions: (r.bank.transactions || []).slice(0, 200) } : undefined });
 
 // Telegram-Texte: Partner bekommt NIE Details (nur «angekommen»), Inhaber bekommt Typ/Ziel

@@ -104,6 +104,8 @@ function Failed-Files($r) { $s = @(); if ($r -and $r.failed) { foreach ($f in $r
 
 # ---- npm nur wenn sich package.json / package-lock.json geaendert hat ----
 function Deps-Changed($a, $b) { if (-not $a -or -not $b -or $a -eq $b) { return $false } $d = G @('diff', '--name-only', $a, $b, '--', 'package.json', 'package-lock.json'); return [bool]$d }
+# fehlt eine Bibliothek aus package.json in node_modules (z. B. Update ohne npm-Lauf) -> nachinstallieren
+function Deps-Missing { try { $pk = Get-Content (Join-Path $root 'package.json') -Raw | ConvertFrom-Json; foreach ($n in $pk.dependencies.PSObject.Properties.Name) { if (-not (Test-Path (Join-Path $root ('node_modules\' + $n + '\package.json')))) { return $true } } } catch { } return $false }
 function Npm-Install {
   if (-not $node) { return $false }
   $npm = Join-Path (Split-Path $node) 'npm.cmd'
@@ -266,6 +268,7 @@ Stat 'RUNNING' $null $before $after 'عم نفحص النسخة الجديدة (
 $depsChanged = Deps-Changed $before $after
 $why = $null
 if ($depsChanged -and -not (Npm-Install)) { $why = 'تنزيل المكتبات (npm) فشل' }
+if (-not $depsChanged -and (Deps-Missing)) { Log 'Bibliothek fehlt -> npm install (Fehler hier stoppt das Update nicht)'; Npm-Install | Out-Null }
 if (-not $why) {
   $chk = Run-Check
   if ($node -and -not $chk) { $why = 'سكربت الفحص ما اشتغل' }

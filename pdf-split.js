@@ -1,8 +1,10 @@
 'use strict';
 // Eine gescannte PDF mit MEHREREN Belegen (Scanner-Stapel) in einzelne PDFs schneiden.
 // Die Originaldatei bleibt unverändert; es entstehen neue Dateien je Beleg.
+// pdf-lib aus node_modules; fehlt es (npm install lief beim Update nicht), dann die mitgelieferte Kopie vendor/pdf-lib.min.js (MIT, siehe vendor/pdf-lib.LICENSE.md)
 let lib;
-const pdfLib = () => { if (lib === undefined) { try { lib = require('pdf-lib'); } catch (e) { lib = null; } } return lib; };
+const load = name => { try { return require(name); } catch (e) { return null; } };
+const pdfLib = () => { if (lib === undefined) lib = load('pdf-lib') || load('./vendor/pdf-lib.min.js'); return lib; };
 const available = () => !!pdfLib();
 
 // echte Seitenzahl (auch bei komprimierten PDFs); null, wenn pdf-lib fehlt oder die Datei kaputt ist

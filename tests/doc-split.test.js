@@ -81,3 +81,11 @@ test('ignorierte Datei nochmal hochladen → wird neu gelesen (nicht «schon da�
   const rec = E.data.documentInbox.find(r => r.id === again.id);
   assert.equal(rec.status, 'ROUTED', 'alter Entwurf storniert → keine Doppel-Sperre'); assert.equal(first.status, 'DISMISSED');
 });
+test('nicht geteilt → Grund steht am Eingang (splitCheck), auch in der Ansicht', async () => {
+  const cases = [[async () => [{ pages: [1, 2] }], /^ONE_DOCUMENT/], [async () => { throw Object.assign(new Error('x'), { code: 'GEMINI_429' }); }, /^SEGMENT_FAILED GEMINI_429/], [async () => null, /^SEGMENT_NO_ANSWER/]];
+  for (const [seg, re] of cases) {
+    const E = env(seg);
+    DR.accept([{ filename: 'a.pdf', buffer: await pdfWith(2) }], { source: 'UPLOAD', role: 'OWNER' }, E.deps); await DR.kick(E.deps);
+    const r = E.data.documentInbox[0]; assert.match(r.splitCheck, re); assert.match(DR.view(r).splitCheck, re); assert.equal(r.status, 'ROUTED');
+  }
+});
