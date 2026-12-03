@@ -6,7 +6,7 @@
 //   Kontoauszug → Vorschau; Buchungen erst nach Freigabe (UNMATCHED)
 // Nichts wird ohne Klick des Inhabers freigegeben, gebucht oder in den Bestand übernommen.
 const crypto = require('node:crypto'), fs = require('node:fs'), path = require('node:path');
-const EU = require('./euer-draft.js');
+const EU = require('./euer-draft.js'), PSPLIT = require('./pdf-split.js');
 
 const TYPES = ['PURCHASE_INVOICE', 'EXPENSE', 'PLATFORM_STATEMENT', 'BANK_STATEMENT'];
 const EXPENSE_CATS = ['RENT', 'ENERGY', 'TELECOM', 'INSURANCE', 'VEHICLE', 'MARKETING', 'EQUIPMENT_SMALL', 'BANK_FEES', 'FEES', 'OTHER'];
@@ -309,6 +309,45 @@ async function processOne(id, deps) {
   if (done && deps.onRouted) { try { await deps.onRouted(done); } catch (e) { /* Telegram optional */ } }
 }
 
+// ---------- Mehrere Belege in einer PDF ----------
+// KI ordnet die Seiten den Belegen zu (inkl. richtiger Reihenfolge «Seite 1 von 2»); je Beleg entsteht ein neuer Eingang («…_Teil2von5.pdf»).
+// Die Originaldatei bleibt; der Original-Eingang bekommt Status SPLIT. Ohne KI / ohne pdf-lib / bei Fehler: wie bisher als eine Datei lesen.
+const MAX_SPLIT_PAGES = 40;
+async function trySplit(id, rec, buf, cls, deps) {
+  if (rec.splitFrom || rec.noSplit || rec.mime !== 'application/pdf' || typeof deps.segmentPages !== 'function' || !PSPLIT.available()) return false;
+  const n = (await PSPLIT.pageCount(buf)) || pdfPageCount(buf); if (n < 2 || n > MAX_SPLIT_PAGES) return false;
+  let groups = null;
+  try { groups = PSPLIT.validGroups(await deps.segmentPages(buf.toString('base64'), rec.mime, n), n); } catch (e) { groups = null; }
+  if (!groups) return false;
+  const parts = [];
+  try { for (const g of groups) parts.push({ pages: g, buf: await PSPLIT.extractPages(buf, g) }); } catch (e) { return false; }
+  const { updateData, newId, docsDir, now = () => new Date().toISOString() } = deps, at = now(), base = path.basename(rec.filename, path.extname(rec.filename));
+  const kids = parts.map((p, i) => {
+    const cid = newId('din'), file = 'inbox/' + cid + '.pdf';
+    fs.writeFileSync(path.join(docsDir, file), p.buf);
+    return { id: cid, sha256: sha256(p.buf), filename: `${base}_Teil${i + 1}von${parts.length}.pdf`, mime: rec.mime, file, source: rec.source, uploadedBy: rec.uploadedBy || null, role: rec.role, caption: rec.caption || null,
+      status: 'QUEUED', classification: null, target: null, error: null, createdAt: at, splitFrom: id, splitPages: p.pages, ...(rec.forced ? { forced: rec.forced } : {}) };
+  });
+  updateData(d => {
+    d.documentInbox = [...(d.documentInbox || []), ...kids].slice(-KEEP);
+    const r = d.documentInbox.find(x => x.id === id);
+    if (r) Object.assign(r, { status: 'SPLIT', classification: cls, routedAt: at, error: null, target: { kind: 'SPLIT', ids: kids.map(k => k.id) }, summary: { parts: kids.length, pageGroups: groups } });
+    (d.auditEvents ??= []).push({ id: newId('audit'), type: 'DOCUMENT_SPLIT', entityId: id, createdAt: at, details: { filename: rec.filename, pages: n, parts: kids.map(k => ({ id: k.id, pages: k.splitPages })) } });
+  });
+  return true;
+}
+const SEGMENT_SCHEMA = { type: 'object', properties: { documents: { type: 'array', items: { type: 'object', properties: {
+  pages: { type: 'array', items: { type: 'integer' } }, documentKind: { type: 'string', nullable: true }, supplierName: { type: 'string', nullable: true }, documentNumber: { type: 'string', nullable: true } }, required: ['pages'] } } }, required: ['documents'] };
+const segmentPrompt = n => `Diese PDF enthält ${n} gescannte Seiten (Seite 1 = erste Seite der Datei). Oft liegen MEHRERE Belege in einer Datei (mehrere Rechnungen, Lieferscheine, Bescheide, Briefe).\n`
+  + 'Gruppiere die Seiten nach Beleg: Seiten mit derselben Rechnungs-/Belegnummer gehören zusammen (z. B. «Seite 1 von 2» und «Seite 2 von 2»). Eine Seite ohne eigenen Kopf, die nur Positionen/Summen/Übertrag einer Rechnung fortsetzt, gehört zu dieser.\n'
+  + 'Nenne die Seiten eines Belegs in der richtigen Reihenfolge (nach «Seite X von Y»), auch wenn sie in der Datei vertauscht sind. Beginnt ein Beleg in dieser Datei und fehlt die Fortsetzung, ist er trotzdem ein eigener Beleg.\n'
+  + `Jede Seite 1..${n} genau einmal. Ist alles EIN Beleg, gib genau ein Element zurück. documentNumber = Rechnungs-/Lieferscheinnummer, falls lesbar. Antworte nur mit JSON gemäß Schema.`;
+async function segmentWithGemini(b64, mime, n, { gemini = require('./invoice-extraction-provider.js').geminiJson, env = process.env } = {}) {
+  if (!str(env.GEMINI_API_KEY).trim()) return null;
+  const r = await gemini({ model: str(env.GEMINI_SPLIT_MODEL) || 'gemini-flash-latest', prompt: segmentPrompt(n), files: [b64], mimeTypes: [mime], schema: SEGMENT_SCHEMA });
+  return r && Array.isArray(r.documents) ? r.documents : null;
+}
+
 async function routeTo(id, rec, buf, cls0, deps) {
   const { updateData, readData, newId, docsDir, now = () => new Date().toISOString() } = deps;
   const at = now(), b64 = buf.toString('base64');
@@ -316,6 +355,8 @@ async function routeTo(id, rec, buf, cls0, deps) {
   if (cls.type === 'UNKNOWN') { patch(deps, id, r => Object.assign(r, { status: 'NEEDS_TYPE', classification: cls, routedAt: at })); return; }
 
   if (cls.type === 'PURCHASE_INVOICE' || cls.type === 'EXPENSE') {
+    // Scanner-Stapel: mehrere Rechnungen in EINER PDF → in einzelne Dateien schneiden, jede wird für sich gelesen
+    if (await trySplit(id, rec, buf, cls, deps)) return;
     let ex = null, err = null;
     try { ex = await deps.extractInvoice({ files: [b64], mimeTypes: [rec.mime] }); }
     catch (e) {
@@ -326,7 +367,7 @@ async function routeTo(id, rec, buf, cls0, deps) {
     cls = refineInvoiceType(cls, ex);
     if (cls.type === 'PLATFORM_STATEMENT') return routeTo(id, rec, buf, cls, deps);
     const kind = ex ? docKindOf(ex) : null;
-    const docId = newId('doc'), pageFile = docId + '_001' + path.extname(rec.file), pdfPages = pdfPageCount(buf);
+    const docId = newId('doc'), pageFile = docId + '_001' + path.extname(rec.file), pdfPages = (rec.mime === 'application/pdf' && await PSPLIT.pageCount(buf)) || pdfPageCount(buf);
     rec = { ...rec, pdfPages };
     fs.copyFileSync(path.join(docsDir, rec.file), path.join(docsDir, pageFile));
     const base = { id: docId, originalFilenames: [rec.filename], pageFiles: [pageFile], createdAt: at, capturedAt: at, source: rec.source === 'TELEGRAM' ? 'TELEGRAM' : 'UPLOAD', routedFrom: id, notes: rec.caption || '' };
@@ -482,6 +523,7 @@ function retype(id, choice, by, deps) {
     if (!x) { out = { status: 404, body: { error: 'NOT_FOUND', code: 'NOT_FOUND' } }; return; }
     if (x.status === 'APPROVED') { out = { status: 409, body: { error: 'ALREADY_APPROVED', code: 'ALREADY_APPROVED' } }; return; }
     if (['QUEUED', 'ROUTING'].includes(x.status)) { out = { status: 409, body: { error: 'STILL_ROUTING', code: 'STILL_ROUTING' } }; return; }
+    if (x.status === 'SPLIT') { out = { status: 409, body: { error: 'SPLIT', code: 'SPLIT' } }; return; } // die Teile einzeln ändern
     const at = now(), t = x.target;
     if (t && t.kind === 'INVOICE') {
       const inv = (d.invoices || []).find(q => q.id === t.id);
@@ -540,6 +582,7 @@ function ownerRoutedText(rec) {
   if (rec.status === 'NEEDS_TYPE') return `${head}\n❓ ما عرفت نوعو — افتح «المستندات الواردة» بالمحاسبة واختار النوع.`;
   if (rec.status === 'FAILED') return `${head}\n⚠️ ما زبطت القراءة (${rec.error || '?'}) — الملف محفوظ بـ «المستندات الواردة».`;
   if (rec.status === 'DUPLICATE') return `${head}\n↩️ هالكشف محفوظ من قبل.`;
+  if (rec.status === 'SPLIT') return `${head}\n✂️ فيه ${(rec.summary && rec.summary.parts) || 'كذا'} مستندات بنفس الملف — انقسم لملفات منفصلة، وكل وحدة عم تنقرا لحالها.`;
   if (rec.status === 'MERGED') { const p = (rec.summary && rec.summary.pages) || {}; return `${head}\n🔗 صفحة تابعة لفاتورة موجودة — انضمّت إلها${p.count ? ` (${p.files} من ${p.count} صفحات)` : ''}.`; }
   if (rec.status === 'FILED') { const s = rec.summary || {}; return `${head}\n📎 ${s.documentKind === 'ORDER_CONFIRMATION' ? 'إشعار طلب' : 'ورقة توصيل (Lieferschein)'} — انحفظت كمرجع بس، مش فاتورة، فما بتدخل بالمصاريف${s.linkedInvoiceNumber ? `\n🔗 تابعة للفاتورة المجمّعة ${s.linkedInvoiceNumber}` : ''}.`; }
   const dupWarn = rec.summary && rec.summary.duplicates ? `\n⚠️ ممكن تكون مكررة مع: ${rec.summary.duplicates.map(x => x.invoiceNumber || '?').join(', ')}` : '';
@@ -587,4 +630,4 @@ async function classifyWithClaude(b64, mime, filename, { env = process.env, fetc
   } finally { clearTimeout(timer); }
 }
 
-module.exports = { pageInfoFor, findPageMate, classifyWithClaude, classifyWithGemini, classifyAuto, TYPES, EXPENSE_CATS, PLATFORMS, MAX_FILES, MIN_CONFIDENCE, classifyByRules, normalizeAi, decide, refineInvoiceType, parseBankCsv, draftInvoice, approveInvoiceDraft, accept, kick, processOne, approve, retype, dismiss, view, receivedText, ownerRoutedText, platformOf, expenseOf, DOC_KINDS, docKindOf, findDuplicates, sameSupplier };
+module.exports = { pdfPageCount, segmentWithGemini, pageInfoFor,findPageMate, classifyWithClaude, classifyWithGemini, classifyAuto, TYPES, EXPENSE_CATS, PLATFORMS, MAX_FILES, MIN_CONFIDENCE, classifyByRules, normalizeAi, decide, refineInvoiceType, parseBankCsv, draftInvoice, approveInvoiceDraft, accept, kick, processOne, approve, retype, dismiss, view, receivedText, ownerRoutedText, platformOf, expenseOf, DOC_KINDS, docKindOf, findDuplicates, sameSupplier };
