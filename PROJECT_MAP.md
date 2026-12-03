@@ -358,7 +358,7 @@ Stand: 2026-12-03. Neu erzeugen: `node scripts/project-map.mjs`. Nicht von Hand 
 - `README.md` — NARA – Restaurant Operations Platform
 - `web-prototype/README.md` — Website-Prototyp (Kunden-Seite)
 
-## Tests (158)
+## Tests (159)
 
 - `tests/accounting-agent.test.js`
 - `tests/accounting-books.test.js`
@@ -408,6 +408,7 @@ Stand: 2026-12-03. Neu erzeugen: `node scripts/project-map.mjs`. Nicht von Hand 
 - `tests/doc-router-ingest-server.test.js`
 - `tests/doc-router-kinds.test.js`
 - `tests/doc-router-pages.test.js`
+- `tests/doc-router-receipts.test.js`
 - `tests/doc-router-server.test.js`
 - `tests/doc-router.test.js`
 - `tests/doc-split.test.js`

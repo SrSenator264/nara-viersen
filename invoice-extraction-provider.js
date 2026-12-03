@@ -9,8 +9,8 @@ const cents=value=>Math.round(Number(value)*100)/100;
 function validateExtraction(parsed){
   const lines=Array.isArray(parsed?.lines)?parsed.lines:[],lineChecks=lines.map(line=>{const qty=Number(line?.quantity),price=Number(line?.unitPrice),total=Number(line?.lineTotal);if(![qty,price,total].every(Number.isFinite))return {status:'UNVERIFIABLE'};return {status:Math.abs(cents(qty*price)-cents(total))<=0.02?'VALID':'DISCREPANCY',expected:cents(qty*price),extracted:cents(total)}}),lineTotalSum=cents(lines.reduce((sum,line)=>sum+(Number.isFinite(Number(line?.lineTotal))?Number(line.lineTotal):0),0)),net=Number(parsed?.netAmount),vat=Number(parsed?.vatAmount),gross=Number(parsed?.grossAmount),netCheck=Number.isFinite(net)?{status:Math.abs(lineTotalSum-cents(net))<=0.02?'VALID':'DISCREPANCY',expected:lineTotalSum,extracted:cents(net)}:{status:'UNVERIFIABLE'},grossCheck=Number.isFinite(net)&&Number.isFinite(vat)&&Number.isFinite(gross)?{status:Math.abs(cents(net+vat)-cents(gross))<=0.02?'VALID':'DISCREPANCY',expected:cents(net+vat),extracted:cents(gross)}:{status:'UNVERIFIABLE'},vatByRate={};for(const line of lines){const rate=Number(line?.vatRate),total=Number(line?.lineTotal);if(Number.isFinite(rate)&&Number.isFinite(total))vatByRate[rate]=cents((vatByRate[rate]||0)+total*rate/100)}const calculatedVat=cents(Object.values(vatByRate).reduce((sum,value)=>sum+value,0)),vatCheck=Number.isFinite(vat)?{status:Math.abs(calculatedVat-cents(vat))<=0.02?'VALID':'DISCREPANCY',expected:calculatedVat,extracted:cents(vat)}:{status:'UNVERIFIABLE'};return {lineChecks,lineTotalSum,netCheck,grossCheck,vatCheck,suspicious:lineChecks.filter(x=>x.status==='DISCREPANCY').length>Math.max(1,Math.ceil(lines.length*.2))||[netCheck,grossCheck,vatCheck].some(x=>x.status==='DISCREPANCY')};
 }
-// Mehrseitige PDFs brauchen bei Gemini oft länger als 20 s → Standard 60 s (NARA_GEMINI_TIMEOUT_MS)
-const GEMINI_TIMEOUT_MS=()=>Math.max(5000,Number(process.env.NARA_GEMINI_TIMEOUT_MS)||60000);
+// Mehrseitige PDFs und gescannte Kassenbon-Seiten brauchen bei Gemini oft über 60 s → Standard 120 s (NARA_GEMINI_TIMEOUT_MS)
+const GEMINI_TIMEOUT_MS=()=>Math.max(5000,Number(process.env.NARA_GEMINI_TIMEOUT_MS)||120000);
 async function requestModel(model,body,key,attempt){
   const started=Date.now(),bodyBytes=Buffer.byteLength(JSON.stringify(body));
   console.log('[NARA][INVOICE_TIMING] gemini_attempt_start model='+model+' attempt='+attempt+' bodyBytes='+bodyBytes);
@@ -223,4 +223,25 @@ async function geminiJson({model,prompt,files=[],mimeTypes=[],schema:responseSch
   const txt=payload?.candidates?.[0]?.content?.parts?.map(x=>x.text||'').join('')||'';
   try{return JSON.parse(txt)}catch{return jsonFromText(txt)}
 }
-module.exports={extract,geminiJson,extractGlm,jsonFromText,isContinuation,extractClaude,extractDeepSeek,validateExtraction,toClaudeSchema,geminiKeys,_keyCooldown:keyCooldown,_retry:RETRY};
+// Mehrere Kassenbons auf EINER gescannten Seite (z. B. Kaufland + Erciyes + Tankstelle nebeneinander): ein Aufruf liefert
+// jeden Bon für sich (eigener Laden, Datum, Beträge). Kleines Schema → schneller als der volle Rechnungsleser.
+const RECEIPT_LINE={type:'object',properties:{originalDescription:{type:'string',nullable:true},quantity:{type:'number',nullable:true},unitPrice:{type:'number',nullable:true},lineTotal:{type:'number',nullable:true},vatRate:{type:'number',nullable:true}}};
+const RECEIPTS_SCHEMA={type:'object',properties:{receipts:{type:'array',items:{type:'object',properties:{supplierName:{type:'string',nullable:true},receiptKind:{type:'string',enum:['GOODS','FUEL','OTHER']},invoiceNumber:{type:'string',nullable:true},invoiceDate:{type:'string',nullable:true},netAmount:{type:'number',nullable:true},vatAmount:{type:'number',nullable:true},grossAmount:{type:'number',nullable:true},lines:{type:'array',items:RECEIPT_LINE}},required:['supplierName','receiptKind','grossAmount']}}},required:['receipts']};
+const RECEIPTS_PROMPT='Auf diesem Scan liegen ein oder mehrere Kassenbons/Belege (oft mehrere kleine Kassenzettel nebeneinander auf einer Seite). Gib JEDEN Bon als eigenes Element in receipts zurück, in Lesereihenfolge (links nach rechts, oben nach unten). '
+  +'Nur sichtbare Daten, nichts erfinden, Fehlendes = null. supplierName = Name des Geschäfts. receiptKind: FUEL = Tankstelle/Kraftstoff, GOODS = Lebensmittel/Getränke/Verpackung/Reinigung/Haushalt, OTHER = sonst (z. B. Baumarkt-Werkzeug). invoiceNumber = Bon-/Belegnummer falls lesbar. invoiceDate als YYYY-MM-DD. '
+  +'grossAmount = zu zahlender Gesamtbetrag des Bons (SUMME/Gesamt), nicht ein Zwischenwert. netAmount/vatAmount aus dem MwSt-Block des Bons (bei mehreren Sätzen die Summen). lines = gekaufte Artikel mit Betrag; vatRate als Prozentzahl (7, 19). Deutsche Dezimalzahlen als JSON-Zahlen. Antworte nur JSON gemäß Schema.';
+async function extractReceipts({files=[],mimeTypes=[]},{request=requestWithKeys,keys=geminiKeys()}={}){
+  if(!keys.length)throw Object.assign(new Error('Gemini API ist noch nicht konfiguriert.'),{code:'MISSING_KEY'});
+  const parts=[{text:RECEIPTS_PROMPT}];files.forEach((data,i)=>parts.push({inline_data:{mime_type:mimeTypes[i],data}}));
+  const body={contents:[{role:'user',parts}],generationConfig:{responseMimeType:'application/json',responseSchema:RECEIPTS_SCHEMA}};
+  const model=process.env.GEMINI_RECEIPTS_MODEL||'gemini-flash-latest',started=Date.now();
+  const payload=await request(model,body,keys);
+  const txt=payload?.candidates?.[0]?.content?.parts?.map(x=>x.text||'').join('')||'';
+  let parsed=null;try{parsed=JSON.parse(txt)}catch{parsed=jsonFromText(txt)}
+  const list=(parsed&&Array.isArray(parsed.receipts)?parsed.receipts:[]).filter(r=>r&&typeof r==='object'&&(String(r.supplierName||'').trim()||Number(r.grossAmount)>0));
+  console.log('[NARA][RECEIPTS] model='+model+' receipts='+list.length+' ms='+(Date.now()-started));
+  return list.map(r=>{const ex={supplierName:r.supplierName??null,customerNumber:null,invoiceNumber:r.invoiceNumber??null,invoiceDate:r.invoiceDate??null,deliveryDate:null,netAmount:r.netAmount??null,vatAmount:r.vatAmount??null,grossAmount:r.grossAmount??null,currency:'EUR',documentKind:'INVOICE',receiptKind:['GOODS','FUEL','OTHER'].includes(r.receiptKind)?r.receiptKind:'GOODS',
+    lines:(Array.isArray(r.lines)?r.lines:[]).filter(l=>l&&typeof l==='object').map(l=>({supplierArticleCode:null,originalDescription:l.originalDescription??null,suggestedInventoryName:null,quantity:l.quantity??null,packageUnit:null,packageContent:null,packageContentUnit:null,unitPrice:l.unitPrice??null,lineTotal:l.lineTotal??null,vatRate:l.vatRate??null}))};
+    Object.defineProperty(ex,'__validation',{value:validateExtraction(ex),enumerable:false});return ex});
+}
+module.exports={extract,extractReceipts,geminiJson,extractGlm,jsonFromText,isContinuation,extractClaude,extractDeepSeek,validateExtraction,toClaudeSchema,geminiKeys,_keyCooldown:keyCooldown,_retry:RETRY};

@@ -237,3 +237,11 @@
   - النتيجة: `npm test` 923 ✅ + 3 skipped من 927 (الأحمر بس `tse.test.js` المعروف)، `i18n:audit` ✅. ما في E2E (ما انلمس UI).
   - جولة تانية: `cogs-diff.js` + `node scripts/cogs-diff-report.mjs` (قراءة بس → `outputs/`). البيانات الحقيقية ما فيها قيود COGS، فما في تصحيح (`df5a5bc`). باقي اختبارات السيرفر صار ياخد port من النظام (`ad23d19`). `matchSupplier` ما عاد يطابق بكلمة مهنة متل Getränke/Bäckerei (`390cb4e`). `npm test` 936 ✅ من 940.
 - **للمالك الصبح:** (1) `git push` ما مشي من اللابتوب (ما في تسجيل دخول GitHub بالـ git) — افتح GitHub Desktop واكبس «Push origin». (2) طابعة المطبخ: إذا بدك ولا نافذة طباعة أبداً، حط طابعة المطبخ على «Windows» أو «Netzwerk» من لوحة 🖨️ بالكاشير (الطباعة من السيرفر بدون نافذة). (3) مفاتيح `.env`: `ANTHROPIC_API_KEY` (قراءة PDF الكشوف والوكلاء)، و`NARA_SERVICE_KEY` إذا الجامع رح يشتغل من جهاز تاني. (4) جلسة الجامع لكل منصة: نسجّل دخول سوا مرة ونحفظ الـ storageState، ونضبط روابط البوابات. (5) أسماء منتجات بالمنيو لسا «IU Gene Burger / Iu Gene Taco» — بيانات المنيو، مو كود.
+
+- **2026-12-03 — إيصالات ممسوحة (Kassenbons) + Zeitlimit Gemini (بموافقة المالك على الـ DoD):**
+  - السبب: 14 من 22 ملف فشلوا بـ `GEMINI_TIMEOUT`؛ أغلبها ورقة وحدة فيها 2–3 إيصالات من محلات مختلفة، والنظام كان يقراها كفاتورة وحدة.
+  - التصنيف بيرجّع `receiptCount`. إذا ≥ 2 (أو اسم المورّد فيه « / » أو «Multiple») → `extractReceipts` (طلب Gemini واحد بمخطط صغير) → كل إيصال بيصير إدخال لحالو (`…_Bon1von3.pdf`، `receiptOf`، `preExtracted`، `presetCls`) بمسودة لحالها، والأصل `SPLIT`. إيصال وحيد بينقبل مباشرة بلا قراءة تانية. الإيصال من محطة بنزين (`receiptKind: FUEL`) → مصروف `VEHICLE`.
+  - مهلة Gemini الافتراضية صارت 120 ث (`NARA_GEMINI_TIMEOUT_MS`)، وعند Zeitlimit بيعيد القراءة مرة وحدة بعد 15 ث (`deps.timeoutRetryDelays`).
+  - «🔄 اقرا من جديد»: `POST /api/doc-router/:id/reread` (`DR.reread`) — بيلغي المسودة القديمة (`CANCELLED`/`REREAD`، ما بتنحذف) وبيعيد القراءة بنفس النوع بلا تصنيف جديد. ممنوع لأجزاء ورقة الإيصالات، والمعتمد، وكشوف البنك والمنصات.
+  - القراءة بتضل بـ Gemini (قرار المالك، المفتاح المدفوع `_4`).
+  - اختبارات: `tests/doc-router-receipts.test.js` (12، ومعها أمثلة Karan 2021 وHandelshof Netto/MwSt). `npm test`: 1050 ✅ + 7 skipped من 1057، 0 فشل. `i18n:audit` ✅.
