@@ -306,7 +306,12 @@ async function routeTo(id, rec, buf, cls0, deps) {
 
   if (cls.type === 'PURCHASE_INVOICE' || cls.type === 'EXPENSE') {
     let ex = null, err = null;
-    try { ex = await deps.extractInvoice({ files: [b64], mimeTypes: [rec.mime] }); } catch (e) { err = str(e && (e.code || e.message)).slice(0, 120); }
+    try { ex = await deps.extractInvoice({ files: [b64], mimeTypes: [rec.mime] }); }
+    catch (e) {
+      err = (str(e && (e.code || e.message)) + (e && e.detail ? ' (' + str(e.detail) + ')' : '')).slice(0, 120);
+      // Leser hat etwas erkannt, aber Summen passen nicht / Gegenprüfung fiel aus → Daten behalten, Warnung bleibt sichtbar (Inhaber prüft)
+      if (e && e.candidate && typeof e.candidate === 'object') ex = e.candidate;
+    }
     cls = refineInvoiceType(cls, ex);
     if (cls.type === 'PLATFORM_STATEMENT') return routeTo(id, rec, buf, cls, deps);
     const kind = ex ? docKindOf(ex) : null;
@@ -355,7 +360,7 @@ async function routeTo(id, rec, buf, cls0, deps) {
         for (const ref of d.documents) if (REFERENCE_KINDS.includes(ref.type) && !ref.superseded && normNo(ref.documentNumber) && (inv.includedDeliveryNotes || []).includes(normNo(ref.documentNumber)) && sameSupplier(ref, inv)) { ref.linkedInvoiceId = inv.id; linked++; }
       }
       const r = d.documentInbox.find(x => x.id === id);
-      Object.assign(r, { status: dupOf ? 'DUPLICATE' : 'ROUTED', classification: kind ? { ...cls, documentKind: kind } : cls, routedAt: at, error: ex ? null : (err || 'READ_FAILED'), target: invoiceId ? { kind: 'INVOICE', id: invoiceId, documentId: docId } : { kind: 'DOCUMENT', id: docId },
+      Object.assign(r, { status: dupOf ? 'DUPLICATE' : 'ROUTED', classification: kind ? { ...cls, documentKind: kind } : cls, routedAt: at, error: ex && !err ? null : (err || 'READ_FAILED'), target: invoiceId ? { kind: 'INVOICE', id: invoiceId, documentId: docId } : { kind: 'DOCUMENT', id: docId },
         summary: ex ? { supplierName: str(ex.supplierName) || null, invoiceNumber: str(ex.invoiceNumber) || null, invoiceDate: str(ex.invoiceDate).slice(0, 10) || null, totalAmount: toEuro(ex.grossAmount), documentKind: kind,
           includedDeliveryNotes: relatedOf(ex).length || null, linkedDeliveryNotes: linked || null, duplicates: dups.length ? dups : null, duplicateOf: dupOf,
           pageNumber: pageNo(ex.pageNumber), pages: pageNo(ex.pageCount) > 1 ? { files: 1, count: pageNo(ex.pageCount) } : null } : null });

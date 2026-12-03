@@ -9,10 +9,12 @@ const cents=value=>Math.round(Number(value)*100)/100;
 function validateExtraction(parsed){
   const lines=Array.isArray(parsed?.lines)?parsed.lines:[],lineChecks=lines.map(line=>{const qty=Number(line?.quantity),price=Number(line?.unitPrice),total=Number(line?.lineTotal);if(![qty,price,total].every(Number.isFinite))return {status:'UNVERIFIABLE'};return {status:Math.abs(cents(qty*price)-cents(total))<=0.02?'VALID':'DISCREPANCY',expected:cents(qty*price),extracted:cents(total)}}),lineTotalSum=cents(lines.reduce((sum,line)=>sum+(Number.isFinite(Number(line?.lineTotal))?Number(line.lineTotal):0),0)),net=Number(parsed?.netAmount),vat=Number(parsed?.vatAmount),gross=Number(parsed?.grossAmount),netCheck=Number.isFinite(net)?{status:Math.abs(lineTotalSum-cents(net))<=0.02?'VALID':'DISCREPANCY',expected:lineTotalSum,extracted:cents(net)}:{status:'UNVERIFIABLE'},grossCheck=Number.isFinite(net)&&Number.isFinite(vat)&&Number.isFinite(gross)?{status:Math.abs(cents(net+vat)-cents(gross))<=0.02?'VALID':'DISCREPANCY',expected:cents(net+vat),extracted:cents(gross)}:{status:'UNVERIFIABLE'},vatByRate={};for(const line of lines){const rate=Number(line?.vatRate),total=Number(line?.lineTotal);if(Number.isFinite(rate)&&Number.isFinite(total))vatByRate[rate]=cents((vatByRate[rate]||0)+total*rate/100)}const calculatedVat=cents(Object.values(vatByRate).reduce((sum,value)=>sum+value,0)),vatCheck=Number.isFinite(vat)?{status:Math.abs(calculatedVat-cents(vat))<=0.02?'VALID':'DISCREPANCY',expected:calculatedVat,extracted:cents(vat)}:{status:'UNVERIFIABLE'};return {lineChecks,lineTotalSum,netCheck,grossCheck,vatCheck,suspicious:lineChecks.filter(x=>x.status==='DISCREPANCY').length>Math.max(1,Math.ceil(lines.length*.2))||[netCheck,grossCheck,vatCheck].some(x=>x.status==='DISCREPANCY')};
 }
+// Mehrseitige PDFs brauchen bei Gemini oft länger als 20 s → Standard 60 s (NARA_GEMINI_TIMEOUT_MS)
+const GEMINI_TIMEOUT_MS=()=>Math.max(5000,Number(process.env.NARA_GEMINI_TIMEOUT_MS)||60000);
 async function requestModel(model,body,key,attempt){
   const started=Date.now(),bodyBytes=Buffer.byteLength(JSON.stringify(body));
   console.log('[NARA][INVOICE_TIMING] gemini_attempt_start model='+model+' attempt='+attempt+' bodyBytes='+bodyBytes);
-  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),20000);
+  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),GEMINI_TIMEOUT_MS());
   try{
     const r=await fetch('https://generativelanguage.googleapis.com/v1beta/models/'+encodeURIComponent(model)+':generateContent',{method:'POST',headers:{'Content-Type':'application/json','x-goog-api-key':key},body:JSON.stringify(body),signal:controller.signal});
     let payload=null;try{payload=await r.json()}catch{}
@@ -20,7 +22,7 @@ async function requestModel(model,body,key,attempt){
     console.log('[NARA][INVOICE_TIMING] gemini_attempt_end model='+model+' attempt='+attempt+' status='+r.status+' ms='+(Date.now()-started));
     return payload;
   }catch(error){
-    if(error.name==='AbortError'){console.log('[NARA][INVOICE_TIMING] gemini_attempt_timeout model='+model+' attempt='+attempt+' ms='+(Date.now()-started));throw Object.assign(new Error('Gemini-Anfrage Timeout nach 20 Sekunden.'),{code:'GEMINI_TIMEOUT',transient:false})}
+    if(error.name==='AbortError'){console.log('[NARA][INVOICE_TIMING] gemini_attempt_timeout model='+model+' attempt='+attempt+' ms='+(Date.now()-started));throw Object.assign(new Error('Gemini-Anfrage Timeout nach '+Math.round(GEMINI_TIMEOUT_MS()/1000)+' Sekunden.'),{code:'GEMINI_TIMEOUT',transient:false})}
     if(Number.isInteger(error?.status)){
       console.info('[NARA][GEMINI_PROVIDER_STATUS]',{model,attempt,status:error.status,ms:Date.now()-started});
       throw error;
@@ -154,12 +156,14 @@ async function extractGemini({files=[],mimeTypes=[],totalStarted=Date.now(),prep
   // to a less-available model and turning a successful extraction into 503.
   if(usable(parsed)){console.log('[NARA][INVOICE_TIMING] primary='+primary+' total='+(Date.now()-totalStarted)+'ms reviewRequired='+(parsed.__validation.suspicious?'true':'false'));return parsed}
   console.log('[NARA][INVOICE_TIMING] escalation primary='+primary+' model='+escalation+' reason='+(fastError?.status===429?'HTTP_429':fastError?.code||(!parsed?'PRIMARY_FAILED':parsed?.__validation?.suspicious?'VALIDATION_SUSPICIOUS':'INVALID_OR_INCOMPLETE_JSON')));
-  try{parsed=parseResponse(await requestWithKeys(escalation,body,keys));}catch(error){throw Object.assign(new Error('AI invoice reading is temporarily unavailable. Your invoice data has not been changed. Please try again shortly.'),{code:'GEMINI_UNAVAILABLE',cause:error})}
+  try{parsed=parseResponse(await requestWithKeys(escalation,body,keys));}catch(error){throw Object.assign(new Error('AI invoice reading is temporarily unavailable. Your invoice data has not been changed. Please try again shortly.'),{code:'GEMINI_UNAVAILABLE',cause:error,detail:error&&(error.code||(error.status?'HTTP '+error.status:''))||'',candidate:primaryCandidate&&(primaryCandidate.invoiceNumber||(primaryCandidate.lines||[]).length)?primaryCandidate:null})}
   const fallbackRows=Array.isArray(parsed?.lines)?parsed.lines.length:0,primaryRows=Array.isArray(primaryCandidate?.lines)?primaryCandidate.lines.length:0;
   const drasticDrop=primaryRows>=8&&fallbackRows<primaryRows&&fallbackRows/primaryRows<0.75;
   const fallbackUnsafe=!usable(parsed)||(parsed.__validation?.suspicious&&!isContinuation(parsed))||drasticDrop;
   console.info('[NARA][GEMINI_CANDIDATE]',{stage:'FALLBACK',model:escalation,rows:fallbackRows,validation:parsed?.__validation?.suspicious?'SUSPICIOUS':usable(parsed)?'VALID':'INVALID',drasticDrop,reasons:[...(parsed?.__validation?.reasons||[]),...(drasticDrop?['LINE_COUNT_DROPPED_SHARPLY']:[])]});
-  if(fallbackUnsafe){const error=Object.assign(new Error('Die Rechnung konnte nicht sicher geprüft werden.'),{code:'INVOICE_REVIEW_REQUIRED',reviewRequired:true,diagnostics:{primary:{model:primary,rows:primaryRows,validation:primaryCandidate?.__validation||null},fallback:{model:escalation,rows:fallbackRows,validation:parsed?.__validation||null},reason:drasticDrop?'LINE_COUNT_DROPPED_SHARPLY':'FALLBACK_VALIDATION_FAILED'}});console.info('[NARA][FINAL_SELECTION]',{selection:'REVIEW_REQUIRED',reason:error.diagnostics.reason});throw error}
+  if(fallbackUnsafe){const error=Object.assign(new Error('Die Rechnung konnte nicht sicher geprüft werden.'),{code:'INVOICE_REVIEW_REQUIRED',reviewRequired:true,diagnostics:{primary:{model:primary,rows:primaryRows,validation:primaryCandidate?.__validation||null},fallback:{model:escalation,rows:fallbackRows,validation:parsed?.__validation||null},reason:drasticDrop?'LINE_COUNT_DROPPED_SHARPLY':'FALLBACK_VALIDATION_FAILED'}});
+    // Gelesenes nicht wegwerfen: bestes Ergebnis mitgeben (mehr Positionen, sonst eins mit Rechnungsnummer) → Inhaber prüft es
+    const pick=[parsed,primaryCandidate].filter(x=>x&&typeof x==='object'&&(String(x.invoiceNumber||'').trim()||(x.lines||[]).length)).sort((a,b)=>(b.lines||[]).length-(a.lines||[]).length)[0];if(pick)error.candidate=pick;console.info('[NARA][FINAL_SELECTION]',{selection:'REVIEW_REQUIRED',reason:error.diagnostics.reason});throw error}
   console.log('[NARA][FINAL_SELECTION]',{selection:'FALLBACK',model:escalation});
   console.log('[NARA][INVOICE_TIMING] total='+(Date.now()-totalStarted)+'ms');return parsed;
 }

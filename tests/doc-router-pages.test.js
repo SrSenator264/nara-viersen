@@ -129,3 +129,23 @@ test('Erkennung: dauerhafter Fehler (400, z. B. kein Guthaben) wird nicht wieder
   await E.up('Rechnung_x.pdf', page1());
   assert.equal(calls, 1);
 });
+test('Summen passen nicht (INVOICE_REVIEW_REQUIRED) → gelesene Folgeseite wird trotzdem an Seite 1 gehängt', async () => {
+  const E = env();
+  const a = await E.up('Rechnung_0004.pdf', page1('500314614'));
+  E.deps.extractInvoice = async () => { throw Object.assign(new Error('review'), { code: 'INVOICE_REVIEW_REQUIRED', candidate: { ...page2('500314614'), pageNumber: null } }); };
+  const b = await E.up('Rechnung_0014.pdf', null);
+  assert.equal(b.status, 'MERGED'); assert.equal(b.mergedInto, a.id); assert.equal(E.data.invoices.length, 1);
+  assert.equal(E.data.invoices[0].totalAmount, 397.89);
+});
+test('Summen passen nicht, eigene Rechnung → Entwurf mit Positionen + Warnung (nicht verworfen)', async () => {
+  const E = env();
+  E.deps.extractInvoice = async () => { throw Object.assign(new Error('review'), { code: 'INVOICE_REVIEW_REQUIRED', candidate: { ...page1('777'), pageCount: 1, pageNumber: 1, grossAmount: 99 } }); };
+  const r = await E.up('Rechnung_x.pdf', null);
+  assert.equal(r.status, 'ROUTED'); assert.equal(r.error, 'INVOICE_REVIEW_REQUIRED');
+  assert.equal(E.data.invoices.length, 1); assert.equal(E.data.invoices[0].lineItems.length, 3);
+});
+test('Gemini nicht erreichbar → Fehlertext nennt den Grund', async () => {
+  const E = env(); E.deps.extractInvoice = async () => { throw Object.assign(new Error('x'), { code: 'GEMINI_UNAVAILABLE', detail: 'GEMINI_TIMEOUT' }); };
+  const r = await E.up('Rechnung_y.pdf', null);
+  assert.equal(r.error, 'GEMINI_UNAVAILABLE (GEMINI_TIMEOUT)');
+});
