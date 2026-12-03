@@ -1,4 +1,6 @@
 {
+  "name": "nara-viersen-clone",
+  "private": true,
   "dependencies": {
     "koffi": "^3.3.7",
     "pdf-lib": "^1.17.1",
