@@ -87,6 +87,8 @@ const RULES = [
   ['POST', /^\/api\/platform-orders\/import$/, 'service'],
   // Schritt 2: Plattform-Abrechnungen annehmen (Sammler mit Service-Schlüssel / loopback; Manager auch). Gebucht wird erst nach Freigabe.
   ['POST', /^\/api\/accounting\/platform-statements\/(ingest|collector-alert)$/, 'service'],
+  // Sammler (z. B. LANCH-Portal) → gemeinsamer Belege-Eingang. Freigeben/Ändern bleibt beim Inhaber (/api/doc-router/* sonst OWNER).
+  ['POST', /^\/api\/doc-router\/ingest$/, 'service'],
   ['POST', /^\/api\/platform-orders\/(heartbeat|alert)$/, 'service'],
   ['GET', /^\/api\/platform-orders\/status$/, KITCH],
   ['POST', /^\/api\/platform-orders\/promise$/, CASH],

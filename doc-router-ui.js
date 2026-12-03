@@ -41,6 +41,11 @@
     dismiss: { de: 'Ignorieren', ar: 'تجاهل', en: 'Ignore' },
     askDismiss: { de: '«{f}» ignorieren?\nVerschwindet aus dem Eingang, wird nicht gebucht. Die Datei bleibt im Archiv.', ar: 'نتجاهل «{f}»؟\nبيختفي من الوارد وما بينحسب. الملف بيضل بالأرشيف.', en: 'Ignore «{f}»?\nDisappears from the inbox, nothing is booked. The file stays in the archive.' },
     okDismiss: { de: 'Ignoriert ✅', ar: 'انتجاهل ✅', en: 'Ignored ✅' },
+    aiChecked: { de: 'Automatisch gebucht nach 3 KI-Prüfungen — persönliche Prüfung offen', ar: 'انحجزت أوتوماتيك بعد 3 فحوصات بالـ AI — لسا بدها فحص شخصي', en: 'Auto-booked after 3 AI checks — personal review pending' },
+    aiReviewed: { de: 'Persönlich geprüft ({b})', ar: 'انفحصت شخصياً ({b})', en: 'Personally reviewed ({b})' },
+    autoFail: { de: 'Nicht automatisch gebucht ({r}) — bitte selbst prüfen', ar: 'ما انحجزت أوتوماتيك ({r}) — راجعها إنت', en: 'Not auto-booked ({r}) — please check yourself' },
+    markReviewed: { de: 'Selbst geprüft', ar: 'فحصتها بنفسي', en: 'I checked it' },
+    collector: { de: 'Sammler', ar: 'جامع', en: 'collector' },
     askDup: { de: 'Achtung, möglicherweise doppelt:\n{l}\n\nTrotzdem freigeben?', ar: 'انتبه، ممكن تكون مكررة:\n{l}\n\nبدك تعتمدها رغم هيك؟', en: 'Careful, possibly a duplicate:\n{l}\n\nApprove anyway?' },
     approve: { de: 'Freigeben', ar: 'اعتمد', en: 'Approve' }, open: { de: 'Öffnen', ar: 'افتح', en: 'Open' }, retype: { de: 'Art ändern', ar: 'غيّر النوع', en: 'Change type' }, apply: { de: 'Übernehmen', ar: 'طبّق', en: 'Apply' },
     review: { de: 'In «Rechnung prüfen» öffnen (Lesen fehlgeschlagen oder Positionen prüfen)', ar: 'افتحها بـ «مراجعة الفواتير» (القراءة ناقصة أو لازم تراجع البنود)', en: 'Open in invoice review (reading incomplete or lines to check)' },
@@ -109,7 +114,9 @@
   const stockText = s => s.booked ? t('stockOk', { n: s.positions }) : s.reason === 'NO_LINES' || !s.total ? t('stockNone') : t('stockOpen', { k: s.open, n: s.total });
   const purchaseText = p => p.recorded ? t('purchOk', { n: p.positions }) : t('purchNone');
   function notes(x) {
-    const s = x.summary || {}, out = [];
+    const s = x.summary || {}, out = [], ab = x.autoBook;
+    if (ab && ab.ok) out.push(ab.reviewedAt ? '✅ ' + t('aiReviewed', { b: ab.reviewedBy || '—' }) : '🤖 ' + t('aiChecked'));
+    else if (ab && !ab.ok && x.status !== 'APPROVED') out.push('⚠️ ' + t('autoFail', { r: ab.reason || '?' }));
     if (s.purchase && x.status === 'APPROVED') out.push((s.purchase.recorded ? '📋 ' : '⚠️ ') + purchaseText(s.purchase));
     if (x.status === 'FILED') { out.push('📎 ' + t('filedHint')); if (s.linkedInvoiceNumber) out.push('🔗 ' + t('linkedTo', { n: s.linkedInvoiceNumber })); }
     if (s.stock && x.status === 'APPROVED') out.push((s.stock.booked ? '📦 ' : '⚠️ ') + stockText(s.stock));
@@ -145,12 +152,16 @@
         <button type="button" data-ra="${esc(x.id)}">${esc(t('apply'))}</button></div>` : '';
       const bank = x.bank && open['b' + x.id] ? `<div class="dr-bank">${x.bank.transactions.map(b => `<div class="${b.duplicate ? 'dup' : ''}"><span>${esc(day(b.date))} · ${esc(b.description)}</span><b dir="ltr">${esc(eur(b.amountCents / 100))}</b></div>`).join('')}</div>` : '';
       return `<div class="dr-item"><div class="dr-top"><b>${esc(x.filename)}</b>${badge(x)}</div>
-        <div class="dr-mute">${esc(what(x))}${x.source === 'TELEGRAM' ? ' · Telegram' + (x.uploadedBy ? ' (' + esc(x.uploadedBy) + ')' : '') : ''}${summary(x) ? '<br>' + esc(summary(x)) : ''}${x.error ? '<br>⚠️ ' + esc(x.error) : ''}${tk === 'DOCUMENT' && x.status === 'ROUTED' ? '<br>' + esc(t('review')) : ''}${notes(x) ? '<br>' + notes(x) : ''}</div>
-        <div class="dr-act">${canApprove ? `<button type="button" class="pri" data-ok="${esc(x.id)}">✅ ${esc(t('approve'))}</button>` : ''}${x.bank ? `<button type="button" data-bk="${esc(x.id)}">🔍 ${esc(t('bankHead', { n: x.summary ? x.summary.count : 0, k: x.summary ? x.summary.newCount : 0 }))}</button>` : ''}${href ? `<a href="${href}"${docId ? ` data-doc="${esc(docId)}"` : ''}>${esc(t('open'))} →</a>` : ''}${canRetype ? `<button type="button" data-re="${esc(x.id)}">✏️ ${esc(t('retype'))}</button><button type="button" data-ds="${esc(x.id)}">🚫 ${esc(t('dismiss'))}</button>` : ''}</div>${re}${bank}</div>`;
+        <div class="dr-mute">${esc(what(x))}${x.source === 'TELEGRAM' ? ' · Telegram' + (x.uploadedBy ? ' (' + esc(x.uploadedBy) + ')' : '') : ''}${x.source === 'COLLECTOR' ? ' · ' + esc(t('collector')) + ' ' + esc((x.collector && x.collector.platform) || '') : ''}${summary(x) ? '<br>' + esc(summary(x)) : ''}${x.error ? '<br>⚠️ ' + esc(x.error) : ''}${tk === 'DOCUMENT' && x.status === 'ROUTED' ? '<br>' + esc(t('review')) : ''}${notes(x) ? '<br>' + notes(x) : ''}</div>
+        <div class="dr-act">${canApprove ? `<button type="button" class="pri" data-ok="${esc(x.id)}">✅ ${esc(t('approve'))}</button>` : ''}${x.autoBook && x.autoBook.ok && !x.autoBook.reviewedAt ? `<button type="button" class="pri" data-rv="${esc(x.id)}">👀 ${esc(t('markReviewed'))}</button>` : ''}${x.bank ? `<button type="button" data-bk="${esc(x.id)}">🔍 ${esc(t('bankHead', { n: x.summary ? x.summary.count : 0, k: x.summary ? x.summary.newCount : 0 }))}</button>` : ''}${href ? `<a href="${href}"${docId ? ` data-doc="${esc(docId)}"` : ''}>${esc(t('open'))} →</a>` : ''}${canRetype ? `<button type="button" data-re="${esc(x.id)}">✏️ ${esc(t('retype'))}</button><button type="button" data-ds="${esc(x.id)}">🚫 ${esc(t('dismiss'))}</button>` : ''}</div>${re}${bank}</div>`;
   }
   function bind() {
     $('dr-more').hidden = all || (S.items || []).length <= 8; $('dr-more').textContent = t('more', { n: (S.items || []).length });
     host.querySelectorAll('[data-ok]').forEach(b => b.onclick = () => approve(b.dataset.ok));
+    host.querySelectorAll('[data-rv]').forEach(b => b.onclick = async () => {
+      try { const r = await fetch('/api/doc-router/' + encodeURIComponent(b.dataset.rv) + '/reviewed', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }); const j = await r.json().catch(() => ({})); if (!r.ok) say(t('e_other', { c: j.code || r.status })); } catch (e) { say(t('fail')); }
+      load();
+    });
     // schon auf der Prüf-Seite: Rechnung direkt öffnen (der Link zeigt sonst auf dieselbe Seite und tut nichts)
     host.querySelectorAll('a[data-doc]').forEach(a => a.onclick = e => { if (typeof window.__naraOpenReviewDoc === 'function' && window.__naraOpenReviewDoc(a.dataset.doc)) e.preventDefault(); });
     host.querySelectorAll('[data-re]').forEach(b => b.onclick = () => { open[b.dataset.re] = open[b.dataset.re] ? null : {}; draw(); });

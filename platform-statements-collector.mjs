@@ -73,16 +73,73 @@ export async function collectPlatform(browser, p, { post, alert, state, maxPerRu
   } finally { await ctx.close().catch(() => {}); }
 }
 
+// LANCH-Partnerportal (partner.lanch.com/invoices): die Seite holt ihre Liste selbst von api.lanch.com — wir fragen dieselbe API
+// mit der gespeicherten Sitzung (Cookies), nie mit Passwort. Je Abrechnungszeitraum: GET /v1/store_invoices/ → Datei-Felder
+// (invoice_general, credit_note, ingredient_delivery_attempts …) → GET /v1/store_invoices/{id}/files/{feld} → { url, seconds_valid } → PDF.
+// Ziel: gemeinsamer Belege-Eingang POST /api/doc-router/ingest. Nur «invoice_general» darf automatisch gebucht werden (autoBook),
+// und auch das nur nach den 3 Prüfungen im Server (doc-router.autoBook). Alles andere bleibt im Eingang.
+export const LANCH_LABELS = { invoice_general: 'Rechnung', credit_note: 'Gutschrift', ingredient_delivery_attempts: 'Zutatenlieferungen', food_orders: 'Bestellungen', overview: 'Uebersicht', internal_transfers: 'Warenbewegungen', refunds: 'Erstattungen' };
+const periodKey = p => { const m = /^(\d{2})-(\d{2})-([12])$/.exec(String(p || '')); return m ? m[1] + m[2] + m[3] : null; }; // «26-11-1» → «26111» (sortierbar)
+export function lanchJobs(list, { files = ['invoice_general', 'credit_note', 'ingredient_delivery_attempts'], fromPeriod = '', autoBookFiles = ['invoice_general'] } = {}) {
+  const from = periodKey(fromPeriod), out = [];
+  for (const inv of Array.isArray(list) ? list : []) {
+    const k = periodKey(inv && inv.period); if (!k || (from && k < from)) continue;
+    for (const f of files) {
+      const p = inv[f]; if (!p || typeof p !== 'string') continue;
+      const ext = (path.extname(p).toLowerCase() || '.pdf');
+      out.push({ key: 'LANCH|' + inv.id + '|' + f, id: inv.id, field: f, period: inv.period, autoBook: autoBookFiles.includes(f), filename: `LANCH_${LANCH_LABELS[f] || f}_${inv.period}${ext}` });
+    }
+  }
+  return out.sort((a, b) => periodKey(a.period).localeCompare(periodKey(b.period)));
+}
+export async function collectLanch(browser, p, { postDoc, alert, state, maxPerRun = 5, dryRun = false, log = () => {} }) {
+  const id = String(p.id || 'LANCH').toUpperCase(), api = String(p.apiBase || 'https://api.lanch.com').replace(/\/$/, '');
+  if (!p.session || !fs.existsSync(p.session)) { await alert(id, 'NO_SESSION'); return { id, status: 'NO_SESSION', sent: 0 }; }
+  const ctx = await browser.newContext({ storageState: p.session });
+  try {
+    const get = u => ctx.request.get(u, { timeout: 60000, headers: { accept: 'application/json' } });
+    const lr = await get(api + '/v1/store_invoices/?limit=100');
+    if ([401, 403].includes(lr.status()) || !/json/i.test(String(lr.headers()['content-type'] || ''))) { await alert(id, 'SESSION_EXPIRED'); return { id, status: 'SESSION_EXPIRED', sent: 0 }; }
+    if (!lr.ok()) throw new Error('Liste HTTP ' + lr.status());
+    const jobs = lanchJobs(((await lr.json()) || {}).data, { files: p.files, fromPeriod: p.fromPeriod, autoBookFiles: p.autoBookFiles });
+    let sent = 0, skipped = 0;
+    for (const j of jobs) {
+      if (sent >= maxPerRun) break;
+      if (state.links[j.key]) { skipped++; continue; }
+      const fr = await get(`${api}/v1/store_invoices/${encodeURIComponent(j.id)}/files/${encodeURIComponent(j.field)}`);
+      if ([401, 403].includes(fr.status())) { await alert(id, 'SESSION_EXPIRED'); return { id, status: 'SESSION_EXPIRED', sent }; }
+      const url = fr.ok() ? (((await fr.json().catch(() => null)) || {}).data || {}).url : null;
+      if (!url) { log(`[${id}] ${j.filename}: kein Download-Link (HTTP ${fr.status()})`); continue; }
+      const res = await ctx.request.get(url, { timeout: 60000 }); // signierte Adresse, nur kurz gültig
+      const buf = res.ok() ? Buffer.from(await res.body()) : null;
+      const isPdf = buf && buf.subarray(0, 5).toString() === '%PDF-', isCsv = buf && /\.csv$/i.test(j.filename) && !/^\s*</.test(buf.subarray(0, 50).toString());
+      if (!buf || !(isPdf || isCsv)) { log(`[${id}] ${j.filename}: keine Datei (HTTP ${res.status()})`); continue; }
+      const hash = sha256(buf);
+      if (state.hashes[hash]) { state.links[j.key] = hash; skipped++; continue; }
+      if (dryRun) { log(`[${id}] würde senden: ${j.filename} (${buf.length} B${j.autoBook ? ', Auto-Buchung erlaubt' : ''})`); sent++; continue; }
+      const r = await postDoc({ platform: id, docType: j.field, autoBook: j.autoBook && p.autoBook !== false, ...(j.field === 'invoice_general' ? { type: 'PURCHASE_INVOICE' } : {}), files: [{ filename: j.filename, data: buf.toString('base64') }] });
+      if (r && r.status === 202) { state.links[j.key] = hash; state.hashes[hash] = new Date().toISOString(); sent++; }
+      else log(`[${id}] Upload abgelehnt: ${j.filename} → ${r && r.status}`);
+    }
+    return { id, status: 'OK', sent, skipped, found: jobs.length };
+  } catch (e) {
+    await alert(id, 'ERROR');
+    return { id, status: 'ERROR', sent: 0, error: String(e && e.message).slice(0, 200) };
+  } finally { await ctx.close().catch(() => {}); }
+}
+
 export async function runCollector(cfg, { browser, fetchImpl = fetch, log = console.log, dryRun = false, serviceKey = process.env.NARA_SERVICE_KEY || '' } = {}) {
   const server = String(cfg.server || process.env.NARA_BASE_URL || 'http://127.0.0.1:4185').replace(/\/$/, '');
   const headers = { 'content-type': 'application/json', ...(serviceKey ? { 'x-nara-service-key': serviceKey } : {}) };
   const call = async (p, body) => { try { const r = await fetchImpl(server + p, { method: 'POST', headers, body: JSON.stringify(body) }); return { status: r.status, body: await r.json().catch(() => null) }; } catch (e) { log('Server nicht erreichbar: ' + e.message); return null; } };
   const post = body => call('/api/accounting/platform-statements/ingest', body);
+  const postDoc = body => call('/api/doc-router/ingest', body);
   const alert = (platform, type) => (dryRun ? (log(`[${platform}] Hinweis: ${type}`), null) : call('/api/accounting/platform-statements/collector-alert', { platform, type }));
   const stateFile = path.resolve(cfg.baseDir || HERE, cfg.stateFile || 'data/collector-state.json');
   const state = loadState(stateFile), out = [];
   for (const p of (cfg.platforms || []).filter(x => x && x.enabled)) {
-    const r = await collectPlatform(browser, p, { post, alert, state, maxPerRun: Number(cfg.maxPerRun) || 5, dryRun, log });
+    const opts = { post, postDoc, alert, state, maxPerRun: Number(p.maxPerRun || cfg.maxPerRun) || 5, dryRun, log };
+    const r = p.mode === 'LANCH_API' ? await collectLanch(browser, p, opts) : await collectPlatform(browser, p, opts);
     log(`[${r.id}] ${r.status} · gesendet ${r.sent}${r.skipped ? ' · schon bekannt ' + r.skipped : ''}${r.error ? ' · ' + r.error : ''}`);
     out.push(r);
   }

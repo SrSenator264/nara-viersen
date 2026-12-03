@@ -266,6 +266,8 @@ function accept(files, meta, { updateData, readData, docsDir, newId, now = () =>
     fs.writeFileSync(path.join(docsDir, file), p.buf);
     const rec = { id, sha256: p.hash, filename: p.filename, mime: p.mime, file, source: meta.source || 'UPLOAD', uploadedBy: meta.uploadedBy || null, role: meta.role || 'OWNER', caption: str(meta.caption).slice(0, 300) || null, status: 'QUEUED', classification: null, target: null, error: null, createdAt: at };
     if (meta.forceType && TYPES.includes(meta.forceType)) rec.forced = { type: meta.forceType, category: meta.category || null, platform: meta.platform || null };
+    // vom Sammler (z. B. LANCH-Portal): Herkunft + ob nach 3 Prüfungen automatisch gebucht werden darf
+    if (meta.source === 'COLLECTOR') rec.collector = { platform: str(meta.platform).toUpperCase().replace(/[^A-Z_]/g, '').slice(0, 20) || null, docType: str(meta.docType).slice(0, 40) || null, autoBook: meta.autoBook === true };
     recs.push(rec); known.set(p.hash, rec); out.push({ id, filename: p.filename, duplicate: false, status: 'QUEUED' });
   }
   if (recs.length) updateData(d => {
@@ -305,7 +307,7 @@ async function processOne(id, deps) {
   let cls = null;
   try {
     const buf = fs.readFileSync(path.join(docsDir, rec.file)), isCsv = rec.mime === 'text/csv';
-    if (rec.forced) cls = { ...rec.forced, confidence: 1, by: 'OWNER', reason: 'CHOSEN' };
+    if (rec.forced) cls = { ...rec.forced, confidence: 1, by: rec.collector ? 'COLLECTOR' : 'OWNER', reason: 'CHOSEN' };
     else {
       const rules = classifyByRules({ filename: rec.filename, csvText: isCsv ? buf.toString('utf8') : null, parsePlatformCsv: deps.parsePlatformCsv });
       let ai = null;
@@ -324,6 +326,8 @@ async function processOne(id, deps) {
     await routeTo(id, rec, buf, cls, deps);
   }
   catch (e) { patch(deps, id, r => { Object.assign(r, { status: 'FAILED', classification: cls, error: str(e && (e.code || e.message)).slice(0, 120) || 'ROUTE_FAILED', routedAt: now() }); }); }
+  const routed = (readData().documentInbox || []).find(r => r.id === id);
+  if (routed && routed.collector && routed.collector.autoBook) { try { await autoBook(id, deps); } catch (e) { patch(deps, id, r => { r.autoBook = { ok: false, reason: 'ERROR', at: now() }; }); } }
   const done = (readData().documentInbox || []).find(r => r.id === id);
   if (done && deps.onRouted) { try { await deps.onRouted(done); } catch (e) { /* Telegram optional */ } }
 }
@@ -549,6 +553,62 @@ async function approve(id, by, deps, opts = {}) {
   return out;
 }
 
+// ---------- Automatisch buchen (nur Sammler-Belege, Wunsch des Inhabers 2026-12-03) ----------
+// Gebucht wird nur, wenn ALLE drei Prüfungen bestehen:
+//   1) Rechnungsleser (2 Modelle + eigene Plausibilität) ohne Warnung,
+//   2) zweite, unabhängige Lesung derselben Datei: Rechnungsnummer, Datum und Brutto gleich,
+//   3) dieselben Regeln wie beim Klick «Freigeben» (Pflichtfelder, Netto+MwSt=Brutto, keine Doppelte, keine fehlende Seite).
+// Sonst bleibt der Beleg wie immer im Eingang (mit Grund). Gebuchte Rechnungen tragen «KI-geprüft, persönliche Prüfung offen».
+const AUTO_CHECKS = ['READER_TWO_MODELS', 'SECOND_READ_MATCH', 'APPROVAL_RULES'];
+async function autoBook(id, deps) {
+  const { readData, updateData, newId, docsDir, now = () => new Date().toISOString() } = deps;
+  const rec = (readData().documentInbox || []).find(r => r.id === id); if (!rec) return { ok: false, reason: 'NOT_FOUND' };
+  const fail = reason => { patch(deps, id, r => { r.autoBook = { ok: false, reason, at: now() }; }); return { ok: false, reason }; };
+  if (rec.status !== 'ROUTED' || !rec.target || rec.target.kind !== 'INVOICE') return fail('NOT_AN_INVOICE');
+  if (rec.error) return fail('READ_WARNING');
+  const inv = (readData().invoices || []).find(q => q.id === rec.target.id);
+  if (!inv || str(inv.status).toUpperCase() !== 'DRAFT') return fail('NO_DRAFT');
+  if (!(Number(inv.totalAmount) > 0)) return fail('NO_POSITIVE_TOTAL');
+  let ex2 = null;
+  try { ex2 = await deps.extractInvoice({ files: [fs.readFileSync(path.join(docsDir, rec.file)).toString('base64')], mimeTypes: [rec.mime] }); }
+  catch (e) { return fail('SECOND_READ_FAILED'); }
+  const ref = rec.routedAt || rec.createdAt, day2 = ex2 ? plausibleDay(isoDay(ex2.invoiceDate), ref) || plausibleDay(isoDay(ex2.deliveryDate), ref) : null;
+  const diff = !ex2 ? ['all'] : [
+    normNo(ex2.invoiceNumber) !== normNo(inv.invoiceNumber) && 'invoiceNumber',
+    day2 !== (inv.invoiceDate || null) && 'invoiceDate',
+    Math.round(Number(toEuro(ex2.grossAmount)) * 100) !== Math.round(Number(inv.totalAmount) * 100) && 'totalAmount'].filter(Boolean);
+  if (diff.length) return fail('SECOND_READ_MISMATCH:' + diff.join(','));
+  const by = 'KI · Sammler ' + ((rec.collector && rec.collector.platform) || '?');
+  const r = await approve(id, by, deps);
+  if (!r || r.status !== 200) return fail('RULES:' + ((r && r.body && (r.body.code || r.body.error)) || 'FAILED'));
+  const at = now();
+  updateData(d => {
+    const i = (d.invoices || []).find(q => q.id === rec.target.id);
+    if (i) i.aiReview = { status: 'AI_CHECKED', personalReview: false, checks: AUTO_CHECKS, checkedAt: at, by };
+    const x = (d.documentInbox || []).find(q => q.id === id);
+    if (x) x.autoBook = { ok: true, at, invoiceId: rec.target.id, checks: AUTO_CHECKS };
+    (d.auditEvents ??= []).push({ id: newId('audit'), type: 'INVOICE_AUTO_BOOKED', entityId: rec.target.id, createdAt: at, details: { by, inboxId: id, checks: AUTO_CHECKS, invoiceNumber: inv.invoiceNumber || null, totalAmount: Number(inv.totalAmount) } });
+  });
+  return { ok: true };
+}
+
+// Inhaber hat eine automatisch gebuchte Rechnung selbst angeschaut → Hinweis «persönliche Prüfung offen» weg
+function markReviewed(invoiceId, by, deps) {
+  const { updateData, newId, now = () => new Date().toISOString() } = deps;
+  let out = { status: 404, body: { error: 'NOT_FOUND', code: 'NOT_FOUND' } };
+  updateData(d => {
+    const inv = (d.invoices || []).find(q => q.id === invoiceId); if (!inv) return;
+    if (!inv.aiReview) { out = { status: 409, body: { error: 'NOT_AUTO_BOOKED', code: 'NOT_AUTO_BOOKED' } }; return; }
+    if (inv.aiReview.personalReview) { out = { status: 200, body: { ok: true, already: true } }; return; }
+    const at = now();
+    Object.assign(inv.aiReview, { personalReview: true, reviewedAt: at, reviewedBy: by });
+    for (const x of d.documentInbox || []) if (x.autoBook && x.autoBook.invoiceId === invoiceId) Object.assign(x.autoBook, { reviewedAt: at, reviewedBy: by });
+    (d.auditEvents ??= []).push({ id: newId('audit'), type: 'INVOICE_PERSONALLY_REVIEWED', entityId: invoiceId, createdAt: at, details: { by } });
+    out = { status: 200, body: { ok: true } };
+  });
+  return out;
+}
+
 // ---------- Typ ändern (vorheriger Entwurf wird storniert, nie gelöscht) ----------
 function retype(id, choice, by, deps) {
   const { updateData, newId, now = () => new Date().toISOString() } = deps;
@@ -605,7 +665,7 @@ function dismiss(id, by, deps) {
   return out;
 }
 
-const view = r => ({ id: r.id, filename: r.filename, source: r.source, role: r.role, uploadedBy: r.uploadedBy ? r.uploadedBy.name || null : null, status: r.status, classification: r.classification, target: r.target, error: r.error, summary: r.summary || null, splitCheck: r.splitCheck || undefined, createdAt: r.createdAt, routedAt: r.routedAt || null, approvedAt: r.approvedAt || null,
+const view = r => ({ id: r.id, filename: r.filename, source: r.source, role: r.role, uploadedBy: r.uploadedBy ? r.uploadedBy.name || null : null, status: r.status, classification: r.classification, target: r.target, error: r.error, summary: r.summary || null, splitCheck: r.splitCheck || undefined, createdAt: r.createdAt, routedAt: r.routedAt || null, approvedAt: r.approvedAt || null, collector: r.collector || undefined, autoBook: r.autoBook || undefined,
   bank: r.bank ? { bankName: r.bank.bankName, periodFrom: r.bank.periodFrom, periodTo: r.bank.periodTo, balanceCheck: r.bank.balanceCheck, transactions: (r.bank.transactions || []).slice(0, 200) } : undefined });
 
 // Telegram-Texte: Partner bekommt NIE Details (nur «angekommen»), Inhaber bekommt Typ/Ziel
@@ -618,6 +678,8 @@ function receivedText(role, ids) {
 function ownerRoutedText(rec) {
   const c = rec.classification || {}, who = rec.uploadedBy && rec.uploadedBy.name ? ' من ' + rec.uploadedBy.name : '';
   const head = `🧾 مستند${who}: ${rec.filename}`;
+  if (rec.autoBook && rec.autoBook.ok) { const s = rec.summary || {}; return `${head}\n🤖 انحجزت أوتوماتيك بعد 3 فحوصات (${[s.supplierName, s.invoiceNumber, s.totalAmount != null ? s.totalAmount + ' €' : ''].filter(Boolean).join(' · ')}).\n👀 لسا بدها فحص شخصي منك — بتلاقيها بالمحاسبة عليها إشارة 🤖.`; }
+  if (rec.autoBook && !rec.autoBook.ok) return `${head}\n⚠️ ما انحجزت أوتوماتيك (${rec.autoBook.reason}) — بانتظارك بـ «المستندات الواردة».`;
   if (rec.status === 'NEEDS_TYPE') return `${head}\n❓ ما عرفت نوعو — افتح «المستندات الواردة» بالمحاسبة واختار النوع.`;
   if (rec.status === 'FAILED') return `${head}\n⚠️ ما زبطت القراءة (${rec.error || '?'}) — الملف محفوظ بـ «المستندات الواردة».`;
   if (rec.status === 'DUPLICATE') return `${head}\n↩️ هالكشف محفوظ من قبل.`;
@@ -669,4 +731,4 @@ async function classifyWithClaude(b64, mime, filename, { env = process.env, fetc
   } finally { clearTimeout(timer); }
 }
 
-module.exports = { isoDay, plausibleDay, repairDraftDates, pdfPageCount,segmentWithGemini, pageInfoFor,findPageMate, classifyWithClaude, classifyWithGemini, classifyAuto, TYPES, EXPENSE_CATS, PLATFORMS, MAX_FILES, MIN_CONFIDENCE, classifyByRules, normalizeAi, decide, refineInvoiceType, parseBankCsv, draftInvoice, approveInvoiceDraft, accept, kick, processOne, approve, retype, dismiss, view, receivedText, ownerRoutedText, platformOf, expenseOf, DOC_KINDS, docKindOf, findDuplicates, sameSupplier };
+module.exports = { isoDay, plausibleDay, repairDraftDates, pdfPageCount,segmentWithGemini, pageInfoFor,findPageMate, classifyWithClaude, classifyWithGemini, classifyAuto, TYPES, EXPENSE_CATS, PLATFORMS, MAX_FILES, MIN_CONFIDENCE, classifyByRules, normalizeAi, decide, refineInvoiceType, parseBankCsv, draftInvoice, approveInvoiceDraft, accept, kick, processOne, approve, autoBook, markReviewed, AUTO_CHECKS, retype, dismiss, view, receivedText, ownerRoutedText, platformOf, expenseOf, DOC_KINDS, docKindOf, findDuplicates, sameSupplier };
