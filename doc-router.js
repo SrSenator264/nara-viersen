@@ -237,7 +237,8 @@ function accept(files, meta, { updateData, readData, docsDir, newId, now = () =>
     if (buf.length > MAX_BYTES) return { status: 413, body: { error: 'Datei zu groß: ' + filename, code: 'FILE_TOO_LARGE' } };
     prepared.push({ filename, ext, mime: FILE_TYPES[ext], buf, hash: sha256(buf) });
   }
-  const at = now(), known = new Map((readData().documentInbox || []).map(r => [r.sha256, r])), out = [];
+  // schon da = gleiche Datei (Fingerabdruck). Ausnahme: ignorierte (DISMISSED) — nochmal hochladen heißt «bitte neu lesen».
+  const at = now(), known = new Map((readData().documentInbox || []).filter(r => r.status !== 'DISMISSED').map(r => [r.sha256, r])), out = [];
   fs.mkdirSync(path.join(docsDir, 'inbox'), { recursive: true });
   const recs = [];
   for (const p of prepared) {

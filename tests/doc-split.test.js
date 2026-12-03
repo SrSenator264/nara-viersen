@@ -69,3 +69,15 @@ test('segmentWithGemini: ohne Gemini-Schlüssel null; sonst Seitenzahl im Prompt
   const r = await DR.segmentWithGemini('QUJD', 'application/pdf', 7, { env: { GEMINI_API_KEY: 'k' }, gemini: async o => { got = o; return { documents: [{ pages: [1] }] }; } });
   assert.deepEqual(r, [{ pages: [1] }]); assert.match(got.prompt, /7 gescannte Seiten/); assert.equal(got.model, 'gemini-flash-latest'); assert.ok(got.schema.properties.documents);
 });
+
+test('ignorierte Datei nochmal hochladen → wird neu gelesen (nicht «schon da»); nicht ignorierte bleibt «schon da»', async () => {
+  const E = env(async () => null), buf = await pdfWith(1);
+  DR.accept([{ filename: 'x.pdf', buffer: buf }], { source: 'UPLOAD', role: 'OWNER' }, E.deps); await DR.kick(E.deps);
+  const first = E.data.documentInbox[0];
+  assert.equal(DR.accept([{ filename: 'x.pdf', buffer: buf }], { role: 'OWNER' }, E.deps).body.items[0].duplicate, true);
+  assert.equal(DR.dismiss(first.id, 'Chef', E.deps).status, 200);
+  const again = DR.accept([{ filename: 'x.pdf', buffer: buf }], { source: 'UPLOAD', role: 'OWNER' }, E.deps).body.items[0];
+  assert.equal(again.duplicate, false); await DR.kick(E.deps);
+  const rec = E.data.documentInbox.find(r => r.id === again.id);
+  assert.equal(rec.status, 'ROUTED', 'alter Entwurf storniert → keine Doppel-Sperre'); assert.equal(first.status, 'DISMISSED');
+});
