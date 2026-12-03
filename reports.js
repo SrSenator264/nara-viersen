@@ -13,7 +13,7 @@ incomeTotal:{de:'Einnahmen gesamt',ar:'مجموع الإيرادات',en:'Total 
 c_GOODS:{de:'Waren',ar:'بضاعة',en:'Goods'},c_RENT:{de:'Miete',ar:'إيجار',en:'Rent'},c_ENERGY:{de:'Energie',ar:'كهربا وغاز ومي',en:'Energy'},c_TELECOM:{de:'Telefon / Internet',ar:'تلفون وإنترنت',en:'Phone / internet'},
 c_INSURANCE:{de:'Versicherung / Beiträge',ar:'تأمين واشتراكات',en:'Insurance / fees'},c_PLATFORM_FEES:{de:'Plattform-Gebühren',ar:'عمولات المنصات',en:'Platform fees'},c_WAGES:{de:'Löhne',ar:'رواتب',en:'Wages'},
 c_VEHICLE:{de:'Fahrzeug',ar:'سيارة',en:'Vehicle'},c_MARKETING:{de:'Werbung',ar:'تسويق',en:'Marketing'},c_EQUIPMENT_SMALL:{de:'Kleingeräte',ar:'معدات صغيرة',en:'Small equipment'},
-c_BANK_FEES:{de:'Bank / Zahlung',ar:'بنك ودفع',en:'Bank / payment'},c_OTHER:{de:'Sonstiges',ar:'متفرقات',en:'Other'},c_AFA:{de:'Abschreibung (AfA)',ar:'إهلاك (AfA)',en:'Depreciation'},
+c_BANK_FEES:{de:'Bank / Zahlung',ar:'بنك ودفع',en:'Bank / payment'},c_FEES:{de:'Gebühren / Behörden',ar:'رسوم ودوائر رسمية',en:'Fees / authorities'},c_OTHER:{de:'Sonstiges',ar:'متفرقات',en:'Other'},c_AFA:{de:'Abschreibung (AfA)',ar:'إهلاك (AfA)',en:'Depreciation'},
 cogsInfo:{de:'Wareneinsatz laut Lager (nur Info)',ar:'تكلفة المواد حسب المخزون (معلومة بس)',en:'Cost of goods from stock (info only)'},
 warnH:{de:'Hinweise',ar:'تنبيهات',en:'Notes'},
 w_VAT_SALES_RATE_ASSUMED:{de:'Netto-Umsatz mit {r} % USt gerechnet (Speisen). Getränke mit 19 % sind nicht getrennt.',ar:'صافي المبيعات محسوب على ضريبة {r}% (أكل). المشروبات بـ 19% مو مفصولة.',en:'Net sales computed at {r}% VAT (food). 19% drinks are not split.'},
@@ -50,7 +50,7 @@ eqProfit:{de:'Gewinn',ar:'الربح',en:'Profit'},eqLoss:{de:'Verlust',ar:'خس
 eqVat:{de:'MwSt ans Finanzamt (Zahllast)',ar:'الضريبة اللي لازم تندفع للمالية',en:'VAT to pay (net)'},eqVatX:{de:'Durchlaufend: von Kunden kassiert minus Vorsteuer aus Rechnungen. Weder Gewinn noch Verlust.',ar:'مصاري مارقة: انقبضت من الزباين ناقص الضريبة يلي دفعناها بالفواتير. مو ربح ولا خسارة.',en:'Pass-through: collected from customers minus input VAT on invoices. Neither profit nor loss.'},
 eqCheck:{de:'Rechnung geht auf ✓',ar:'الحساب مظبوط ✓',en:'The maths adds up ✓'},eqCheckBad:{de:'Rechnung geht nicht auf — bitte dem Team melden',ar:'الحساب مو راكب — خبّر الفريق',en:'The maths does not add up — please report it'}
 };
-const CATS=['GOODS','RENT','ENERGY','TELECOM','INSURANCE','PLATFORM_FEES','WAGES','VEHICLE','MARKETING','EQUIPMENT_SMALL','BANK_FEES','OTHER','AFA'];
+const CATS=['GOODS','RENT','ENERGY','TELECOM','INSURANCE','PLATFORM_FEES','WAGES','VEHICLE','MARKETING','EQUIPMENT_SMALL','BANK_FEES','FEES','OTHER','AFA'];
 const PLN={LIEFERANDO:'Lieferando',UBER_EATS:'Uber Eats',WOLT:'Wolt',LANCH:'Lanch',JUST_VIRTUAL:'Just Smashed'};
 const $=id=>document.getElementById(id),t=(k,v)=>FT.t(k,v);let report=null;const today=()=>window.NARA_DAY?NARA_DAY.today():new Date().toISOString().slice(0,10);
 const esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));

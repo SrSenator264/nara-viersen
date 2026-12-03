@@ -18,7 +18,7 @@
     t_PURCHASE_INVOICE: { de: 'Einkaufsrechnung', ar: 'فاتورة شراء', en: 'Purchase invoice' }, t_EXPENSE: { de: 'Ausgabe', ar: 'مصروف', en: 'Expense' },
     t_PLATFORM_STATEMENT: { de: 'Plattform-Abrechnung', ar: 'كشف منصة', en: 'Platform statement' }, t_BANK_STATEMENT: { de: 'Kontoauszug', ar: 'كشف بنك', en: 'Bank statement' }, t_UNKNOWN: { de: 'Unklar', ar: 'مو واضح', en: 'Unclear' },
     c_RENT: { de: 'Miete', ar: 'إيجار', en: 'Rent' }, c_ENERGY: { de: 'Energie', ar: 'كهربا وغاز ومي', en: 'Energy' }, c_TELECOM: { de: 'Telefon / Internet', ar: 'تلفون وإنترنت', en: 'Phone / internet' }, c_INSURANCE: { de: 'Versicherung / Beiträge', ar: 'تأمين واشتراكات', en: 'Insurance / fees' },
-    c_VEHICLE: { de: 'Fahrzeug', ar: 'سيارة', en: 'Vehicle' }, c_MARKETING: { de: 'Werbung', ar: 'تسويق', en: 'Marketing' }, c_EQUIPMENT_SMALL: { de: 'Wartung / Kleingeräte', ar: 'صيانة ومعدات صغيرة', en: 'Maintenance / small equipment' }, c_BANK_FEES: { de: 'Bank / Zahlung', ar: 'بنك ودفع', en: 'Bank / payment' }, c_OTHER: { de: 'Sonstiges', ar: 'متفرقات', en: 'Other' },
+    c_VEHICLE: { de: 'Fahrzeug', ar: 'سيارة', en: 'Vehicle' }, c_MARKETING: { de: 'Werbung', ar: 'تسويق', en: 'Marketing' }, c_EQUIPMENT_SMALL: { de: 'Wartung / Kleingeräte', ar: 'صيانة ومعدات صغيرة', en: 'Maintenance / small equipment' }, c_BANK_FEES: { de: 'Bank / Zahlung', ar: 'بنك ودفع', en: 'Bank / payment' }, c_FEES: { de: 'Gebühren / Behörden', ar: 'رسوم ودوائر رسمية', en: 'Fees / authorities' }, c_OTHER: { de: 'Sonstiges', ar: 'متفرقات', en: 'Other' },
     s_QUEUED: { de: 'wartet', ar: 'بالدور', en: 'queued' }, s_ROUTING: { de: 'wird gelesen…', ar: 'عم ينقرا…', en: 'reading…' }, s_ROUTED: { de: 'wartet auf Freigabe', ar: 'بانتظار موافقتك', en: 'awaiting approval' },
     s_NEEDS_TYPE: { de: 'Art wählen', ar: 'اختار النوع', en: 'choose type' }, s_FAILED: { de: 'nicht gelesen', ar: 'ما انقرا', en: 'not read' }, s_DUPLICATE: { de: 'doppelt', ar: 'مكررة', en: 'duplicate' }, s_APPROVED: { de: 'freigegeben ✅', ar: 'معتمد ✅', en: 'approved ✅' },
     s_FILED: { de: 'abgelegt 📎', ar: 'محفوظ كمرجع 📎', en: 'filed 📎' },
@@ -53,7 +53,7 @@
     e_other: { de: 'Ging nicht ({c})', ar: 'ما زبط ({c})', en: 'Failed ({c})' },
     bankHead: { de: '{n} Buchungen · {k} neu', ar: '{n} حركة · {k} جديدة', en: '{n} transactions · {k} new' },
   };
-  const TYPES = ['PURCHASE_INVOICE', 'EXPENSE', 'PLATFORM_STATEMENT', 'BANK_STATEMENT'], CATS = ['RENT', 'ENERGY', 'TELECOM', 'INSURANCE', 'EQUIPMENT_SMALL', 'VEHICLE', 'MARKETING', 'BANK_FEES', 'OTHER'];
+  const TYPES = ['PURCHASE_INVOICE', 'EXPENSE', 'PLATFORM_STATEMENT', 'BANK_STATEMENT'], CATS = ['RENT', 'ENERGY', 'TELECOM', 'INSURANCE', 'EQUIPMENT_SMALL', 'VEHICLE', 'MARKETING', 'BANK_FEES', 'FEES', 'OTHER'];
   const PF = { LIEFERANDO: 'Lieferando', UBER_EATS: 'Uber Eats', WOLT: 'Wolt', SIDES: 'Sides / Loco', LANCH: 'Lanch', JUST_VIRTUAL: 'Just Virtual' };
   const ICON = { PURCHASE_INVOICE: '🧾', EXPENSE: '💡', PLATFORM_STATEMENT: '🛵', BANK_STATEMENT: '🏦', UNKNOWN: '❓' };
   const lang = () => { const l = String(document.documentElement.lang || localStorage.getItem('nara.language') || 'de').slice(0, 2); return ['de', 'ar', 'en'].includes(l) ? l : 'de'; };

@@ -156,3 +156,10 @@ test('Dateiname «Rechnung_…» überstimmt die KI nicht: KI sagt OTHER → Art
   assert.equal(DR.decide(rules, DR.normalizeAi({ docType: 'EXPENSE', expenseCategory: 'OTHER', confidence: 0.8 })).type, 'EXPENSE');
   assert.equal(DR.decide(rules, null).type, 'PURCHASE_INVOICE', 'nur bei KI-Ausfall greift der Dateiname');
 });
+test('Gebührenbescheid einer Behörde → Ausgabe, Kategorie FEES (Erkennung + Ersatz über Absender)', () => {
+  const c = DR.decide(DR.classifyByRules({ filename: 'Rechnung_20261201_0013.pdf' }), DR.normalizeAi({ docType: 'EXPENSE', expenseCategory: 'FEES', supplierName: 'Stadt Viersen', confidence: 0.9 }));
+  assert.deepEqual([c.type, c.category], ['EXPENSE', 'FEES']);
+  assert.equal(DR.expenseOf('Stadt Viersen'), 'FEES'); assert.equal(DR.expenseOf('Stadtwerke Viersen'), 'ENERGY', 'Stadtwerke bleibt Energie');
+  const c2 = DR.decide(null, DR.normalizeAi({ docType: 'EXPENSE', supplierName: 'Finanzamt Viersen', confidence: 0.9 }));
+  assert.equal(c2.category, 'FEES');
+});

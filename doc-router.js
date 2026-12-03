@@ -9,7 +9,7 @@ const crypto = require('node:crypto'), fs = require('node:fs'), path = require('
 const EU = require('./euer-draft.js');
 
 const TYPES = ['PURCHASE_INVOICE', 'EXPENSE', 'PLATFORM_STATEMENT', 'BANK_STATEMENT'];
-const EXPENSE_CATS = ['RENT', 'ENERGY', 'TELECOM', 'INSURANCE', 'VEHICLE', 'MARKETING', 'EQUIPMENT_SMALL', 'BANK_FEES', 'OTHER'];
+const EXPENSE_CATS = ['RENT', 'ENERGY', 'TELECOM', 'INSURANCE', 'VEHICLE', 'MARKETING', 'EQUIPMENT_SMALL', 'BANK_FEES', 'FEES', 'OTHER'];
 const PLATFORMS = ['LIEFERANDO', 'UBER_EATS', 'WOLT', 'SIDES', 'LANCH', 'JUST_VIRTUAL'];
 const MAX_FILES = 10, MAX_BYTES = 20 * 1024 * 1024, MIN_CONFIDENCE = 0.6, KEEP = 300;
 const FILE_TYPES = { '.pdf': 'application/pdf', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png', '.csv': 'text/csv' };
@@ -25,7 +25,7 @@ const platformOf = text => { const t = low(text); for (const [p, re] of PLATFORM
 const EXPENSE_RE = [
   ['RENT', /miete|mietvertrag|vermiet|hausverwalt|nebenkosten/], ['ENERGY', /strom|energie|\bgas\b|erdgas|stadtwerke|\bewe\b|wasser(werk|versorg)|abschlag/],
   ['TELECOM', /telekom|vodafone|\bo2\b|1&1|internet|mobilfunk|dsl/], ['INSURANCE', /versicherung|berufsgenossenschaft|\bbgn\b|\bihk\b|rundfunk|\bgez\b/],
-  ['EQUIPMENT_SMALL', /wartung|reparatur|service ?rechnung|kundendienst|techniker|instandhalt/], ['VEHICLE', /tankstelle|\bkfz\b|werkstatt/],
+  ['FEES', /geb(u|ü)hrenbescheid|\bbescheid\b|finanzamt|ordnungsamt|gewerbeamt|\bgemeinde\b|\bstadt\b|kreisverwaltung|amtsgericht/], ['EQUIPMENT_SMALL', /wartung|reparatur|service ?rechnung|kundendienst|techniker|instandhalt/], ['VEHICLE', /tankstelle|\bkfz\b|werkstatt/],
 ];
 const expenseOf = text => { const t = low(text); for (const [c, re] of EXPENSE_RE) if (re.test(t)) return c; return null; };
 const BANK_NAME_RE = /kontoauszug|account ?statement|bank ?statement|\bqonto\b|\bwise\b|sparkasse|volksbank|commerzbank|deutsche ?bank|\bn26\b|umsatzliste|umsätze|umsaetze/;
@@ -520,7 +520,7 @@ const view = r => ({ id: r.id, filename: r.filename, source: r.source, role: r.r
 
 // Telegram-Texte: Partner bekommt NIE Details (nur «angekommen»), Inhaber bekommt Typ/Ziel
 const TYPE_AR = { PURCHASE_INVOICE: 'فاتورة شراء', EXPENSE: 'مصروف', PLATFORM_STATEMENT: 'كشف منصة', BANK_STATEMENT: 'كشف بنك', UNKNOWN: 'نوع مو واضح' };
-const CAT_AR = { RENT: 'إيجار', ENERGY: 'كهربا/غاز/مي', TELECOM: 'تلفون/إنترنت', INSURANCE: 'تأمين', VEHICLE: 'سيارة', MARKETING: 'تسويق', EQUIPMENT_SMALL: 'صيانة/معدات', BANK_FEES: 'بنك', OTHER: 'متفرقات' };
+const CAT_AR = { RENT: 'إيجار', ENERGY: 'كهربا/غاز/مي', TELECOM: 'تلفون/إنترنت', INSURANCE: 'تأمين', VEHICLE: 'سيارة', MARKETING: 'تسويق', EQUIPMENT_SMALL: 'صيانة/معدات', BANK_FEES: 'بنك', FEES: 'رسوم ودوائر رسمية', OTHER: 'متفرقات' };
 function receivedText(role, ids) {
   if (role !== 'OWNER') return '📥 وصل للمراجعة ✅';
   return `📥 وصل الملف (${ids.map(x => x.slice(-6)).join(', ')}). عم صنّفو — رح قلّك لوين راح.`;
@@ -545,9 +545,9 @@ const CLASSIFY_SCHEMA = { type: 'object', properties: {
   confidence: { type: 'number' }, reason: { type: ['string', 'null'] } }, required: ['docType', 'confidence'] };
 const CLASSIFY_PROMPT = 'Du sortierst Belege eines Restaurants in Deutschland. Bestimme NUR die Art des Dokuments:\n'
   + 'PURCHASE_INVOICE = Einkaufsrechnung für Waren (Lebensmittel, Getränke, Verpackung, Reinigung) von einem Lieferanten — auch Sammelrechnung, Lieferschein oder Bestellnachweis eines Großhändlers. Artikel mit Markennamen (z. B. «LANCH», «Loco Chicken») auf einem Großhändler-Beleg (z. B. The Pool / Chefs Culinar) sind Wareneinkauf, KEINE Plattform-Abrechnung.\n'
-  + 'EXPENSE = Rechnung für Betriebskosten: Miete, Strom, Gas, Wasser, Internet/Telefon, Versicherung, Wartung/Reparatur, Werbung, Fahrzeug, Bankgebühren.\n'
+  + 'EXPENSE = Rechnung für Betriebskosten: Miete, Strom, Gas, Wasser, Internet/Telefon, Versicherung, Wartung/Reparatur, Werbung, Fahrzeug, Bankgebühren — auch Gebühren-/Abgabenbescheide von Behörden (Stadt, Gemeinde, Finanzamt, Gewerbeamt, Ordnungsamt): dann expenseCategory = FEES.\n'
   + 'PLATFORM_STATEMENT = Abrechnung/Auszahlung/Provisionsrechnung eines Lieferportals (Lieferando/Takeaway, Uber Eats, Wolt, Sides/Loco, Lanch, Just Virtual).\n'
-  + 'BANK_STATEMENT = Kontoauszug / Umsatzliste einer Bank.\nOTHER = etwas anderes.\n'
+  + 'BANK_STATEMENT = Kontoauszug / Umsatzliste einer Bank.\nOTHER = etwas anderes, z. B. private Briefe, Genehmigungen/Bescheide ohne Zahlungsaufforderung, Werbung, Verträge.\n'
   + 'confidence 0..1 ehrlich angeben. Erfinde nichts. Rufe das Tool classify_document genau einmal auf.';
 // Belegart mit Gemini (gleiche Schlüssel-Reihenfolge wie beim Lesen: gratis zuerst, bezahlt zuletzt). Gemini-Schema kennt kein «null» im enum → nullable.
 const GEMINI_CLASSIFY_SCHEMA = { type: 'object', properties: {
