@@ -66,6 +66,9 @@ function normalizeAi(a) {
 // Regeln + KI zusammenführen; unter MIN_CONFIDENCE → UNKNOWN (Inhaber wählt)
 function decide(rules, ai) {
   let c = null;
+  // «Rechnung_…» im Dateinamen zählt nur, wenn die KI NICHT geantwortet hat (Ausfall). Sagt die KI «anderes Dokument»
+  // (z. B. Brief der Krankenkasse, Bescheid), darf der Dateiname des Scanners das nicht überstimmen.
+  if (ai && rules && rules.reason === 'FILENAME_INVOICE') rules = null;
   if (rules && rules.confidence >= 0.85) c = rules;
   else if (ai && ai.type && (!rules || ai.confidence >= rules.confidence)) c = ai;
   else c = rules || ai;

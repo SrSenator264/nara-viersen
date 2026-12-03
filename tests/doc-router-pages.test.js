@@ -149,3 +149,10 @@ test('Gemini nicht erreichbar → Fehlertext nennt den Grund', async () => {
   const r = await E.up('Rechnung_y.pdf', null);
   assert.equal(r.error, 'GEMINI_UNAVAILABLE (GEMINI_TIMEOUT)');
 });
+test('Dateiname «Rechnung_…» überstimmt die KI nicht: KI sagt OTHER → Art wählen; KI sagt EXPENSE → Ausgabe', () => {
+  const rules = DR.classifyByRules({ filename: 'Rechnung_20261201_0014.pdf' });
+  assert.equal(rules.reason, 'FILENAME_INVOICE');
+  assert.equal(DR.decide(rules, DR.normalizeAi({ docType: 'OTHER', confidence: 0.95 })).type, 'UNKNOWN');
+  assert.equal(DR.decide(rules, DR.normalizeAi({ docType: 'EXPENSE', expenseCategory: 'OTHER', confidence: 0.8 })).type, 'EXPENSE');
+  assert.equal(DR.decide(rules, null).type, 'PURCHASE_INVOICE', 'nur bei KI-Ausfall greift der Dateiname');
+});
