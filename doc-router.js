@@ -140,7 +140,24 @@ function findDuplicates(invoices, inv) {
   return out;
 }
 const linesOf = ex => (ex.lines || []).map(l => ({ code: str(l.supplierArticleCode), description: str(l.originalDescription), suggestedName: str(l.suggestedInventoryName), quantity: l.quantity ?? '', packageUnit: str(l.packageUnit), packageContent: l.packageContent ?? '', packageContentUnit: str(l.packageContentUnit), unitPrice: l.unitPrice ?? '', lineTotal: l.lineTotal ?? '', vatRate: l.vatRate ?? '', inventoryItemId: '' }));
-const isoDay = v => (/^\d{4}-\d{2}-\d{2}/.test(str(v)) ? str(v).slice(0, 10) : '');
+// Datum → JJJJ-MM-TT. Der Leser liefert oft deutsche Schreibweise (02.11.2026, 02-11-2026, 2/11/26) — vorher wurde die verworfen,
+// der Entwurf hatte dann kein Datum und die Freigabe scheiterte mit «invoiceDate fehlt».
+function isoDay(v) {
+  const s = str(v).trim(); let y, m, d, k;
+  if ((k = s.match(/^(\d{4})[-./](\d{1,2})[-./](\d{1,2})/))) [y, m, d] = [k[1], k[2], k[3]];
+  else if ((k = s.match(/^(\d{1,2})[-./](\d{1,2})[-./](\d{2}|\d{4})(?!\d)/))) [d, m, y] = [k[1], k[2], k[3].length === 2 ? '20' + k[3] : k[3]];
+  else return '';
+  const dt = new Date(Date.UTC(+y, +m - 1, +d));
+  if (dt.getUTCFullYear() !== +y || dt.getUTCMonth() !== +m - 1 || dt.getUTCDate() !== +d) return '';
+  return dt.toISOString().slice(0, 10);
+}
+// Lesefehler beim Jahr (z. B. 2025 statt 2026, 2021 statt 2026): mehr als 1 Jahr vor dem Eingang oder >60 Tage in der Zukunft → kein Datum, Inhaber trägt es in «Rechnung prüfen» ein
+function plausibleDay(iso, refIso) {
+  if (!iso) return '';
+  const ref = Date.parse(str(refIso).slice(0, 10) + 'T00:00:00Z'); if (!Number.isFinite(ref)) return iso;
+  const diff = (Date.parse(iso + 'T00:00:00Z') - ref) / 864e5;
+  return diff < -365 || diff > 60 ? '' : iso;
+}
 
 // ---------- Mehrseitige Rechnungen: Seite 1 von 2 + Seite 2 von 2 sind EINE Rechnung ----------
 // Die zweite Datei wird nicht als Doppelte behandelt, sondern als weitere Seite an den bestehenden Entwurf gehängt.
@@ -198,8 +215,8 @@ function mergePage(d, mate, ex, rec, pageFile, at) {
 // Entwurf aus Rechnungsleser-Ergebnis (DRAFT; Einkauf mit Positionen für «Rechnung prüfen», Ausgabe mit Kategorie)
 function draftInvoice(ex, cls, { id, documentId, data, now }) {
   const sup = matchSupplier(data, ex.supplierName);
-  const inv = { id, documentId, supplierId: sup ? sup.id : null, supplierName: str(ex.supplierName) || (sup && sup.name) || null, invoiceNumber: str(ex.invoiceNumber) || '', invoiceDate: isoDay(ex.invoiceDate),
-    deliveryDate: isoDay(ex.deliveryDate) || null, totalAmount: toEuro(ex.grossAmount) || 0, netAmount: toEuro(ex.netAmount), vatAmount: toEuro(ex.vatAmount),
+  const inv = { id, documentId, supplierId: sup ? sup.id : null, supplierName: str(ex.supplierName) || (sup && sup.name) || null, invoiceNumber: str(ex.invoiceNumber) || '', invoiceDate: plausibleDay(isoDay(ex.invoiceDate), now) || plausibleDay(isoDay(ex.deliveryDate), now),
+    deliveryDate: plausibleDay(isoDay(ex.deliveryDate), now) || null, totalAmount: toEuro(ex.grossAmount) || 0, netAmount: toEuro(ex.netAmount), vatAmount: toEuro(ex.vatAmount),
     currency: str(ex.currency) || 'EUR', status: 'DRAFT', source: 'DOC_ROUTER', documentKind: docKindOf(ex), createdAt: now, updatedAt: now, lineItems: [] };
   const rel = relatedOf(ex); if (rel.length) inv.includedDeliveryNotes = rel;
   const lines = linesOf(ex);
@@ -421,7 +438,7 @@ async function routeTo(id, rec, buf, cls0, deps) {
       }
       const r = d.documentInbox.find(x => x.id === id);
       Object.assign(r, { status: dupOf ? 'DUPLICATE' : 'ROUTED', classification: kind ? { ...cls, documentKind: kind } : cls, routedAt: at, error: ex && !err ? null : (err || 'READ_FAILED'), target: invoiceId ? { kind: 'INVOICE', id: invoiceId, documentId: docId } : { kind: 'DOCUMENT', id: docId },
-        summary: ex ? { supplierName: str(ex.supplierName) || null, invoiceNumber: str(ex.invoiceNumber) || null, invoiceDate: str(ex.invoiceDate).slice(0, 10) || null, totalAmount: toEuro(ex.grossAmount), documentKind: kind,
+        summary: ex ? { supplierName: str(ex.supplierName) || null, invoiceNumber: str(ex.invoiceNumber) || null, invoiceDate: isoDay(ex.invoiceDate) || str(ex.invoiceDate).slice(0, 10) || null, totalAmount: toEuro(ex.grossAmount), documentKind: kind,
           includedDeliveryNotes: relatedOf(ex).length || null, linkedDeliveryNotes: linked || null, duplicates: dups.length ? dups : null, duplicateOf: dupOf,
           pageNumber: pageNo(ex.pageNumber), pages: pageNo(ex.pageCount) > 1 ? { files: pdfPages, count: pageNo(ex.pageCount) } : null } : null });
       (d.auditEvents ??= []).push({ id: newId('audit'), type: 'DOCUMENT_ROUTED', entityId: id, createdAt: at, details: { type: cls.type, category: cls.category || null, by: cls.by, confidence: cls.confidence, invoiceId, documentId: docId, documentKind: kind, possibleDuplicates: dups.length, duplicateOf: dupOf ? dupOf.invoiceId : undefined } });
@@ -462,9 +479,23 @@ async function routeTo(id, rec, buf, cls0, deps) {
   }
 }
 
+// Entwürfe, die vor der Datums-Korrektur gelesen wurden: Datum aus dem gelesenen Text nachtragen (nur leere Felder, nur DRAFT)
+function repairDraftDates(d) {
+  let n = 0;
+  for (const r of d.documentInbox || []) {
+    if (!r.target || r.target.kind !== 'INVOICE' || !r.summary) continue;
+    const inv = (d.invoices || []).find(q => q.id === r.target.id);
+    if (!inv || str(inv.status).toUpperCase() !== 'DRAFT' || inv.invoiceDate) continue;
+    const day = plausibleDay(isoDay(r.summary.invoiceDate), r.createdAt);
+    if (day) { inv.invoiceDate = day; inv.updatedAt = inv.updatedAt || r.createdAt; n++; }
+  }
+  return n;
+}
+
 // ---------- Freigabe (ein Klick) ----------
 async function approve(id, by, deps, opts = {}) {
   const { updateData, readData, newId, docsDir, now = () => new Date().toISOString() } = deps;
+  if (repairDraftDates(readData())) updateData(d => { repairDraftDates(d); });
   const rec = (readData().documentInbox || []).find(r => r.id === id);
   if (!rec) return { status: 404, body: { error: 'NOT_FOUND', code: 'NOT_FOUND' } };
   if (rec.status === 'APPROVED') return { status: 409, body: { error: 'ALREADY_APPROVED', code: 'ALREADY_APPROVED' } };
@@ -637,4 +668,4 @@ async function classifyWithClaude(b64, mime, filename, { env = process.env, fetc
   } finally { clearTimeout(timer); }
 }
 
-module.exports = { pdfPageCount, segmentWithGemini, pageInfoFor,findPageMate, classifyWithClaude, classifyWithGemini, classifyAuto, TYPES, EXPENSE_CATS, PLATFORMS, MAX_FILES, MIN_CONFIDENCE, classifyByRules, normalizeAi, decide, refineInvoiceType, parseBankCsv, draftInvoice, approveInvoiceDraft, accept, kick, processOne, approve, retype, dismiss, view, receivedText, ownerRoutedText, platformOf, expenseOf, DOC_KINDS, docKindOf, findDuplicates, sameSupplier };
+module.exports = { isoDay, plausibleDay, repairDraftDates, pdfPageCount,segmentWithGemini, pageInfoFor,findPageMate, classifyWithClaude, classifyWithGemini, classifyAuto, TYPES, EXPENSE_CATS, PLATFORMS, MAX_FILES, MIN_CONFIDENCE, classifyByRules, normalizeAi, decide, refineInvoiceType, parseBankCsv, draftInvoice, approveInvoiceDraft, accept, kick, processOne, approve, retype, dismiss, view, receivedText, ownerRoutedText, platformOf, expenseOf, DOC_KINDS, docKindOf, findDuplicates, sameSupplier };

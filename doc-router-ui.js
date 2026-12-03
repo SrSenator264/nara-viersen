@@ -49,6 +49,7 @@
     askBank: { de: '{n} neue Buchungen übernehmen? (werden als offen importiert, Abgleich danach)', ar: 'نستورد {n} حركة جديدة؟ (بتدخل مفتوحة، والمطابقة بعدين)', en: 'Import {n} new transactions? (as open, match afterwards)' },
     okInv: { de: 'Freigegeben ✅', ar: 'انعتمدت ✅', en: 'Approved ✅' }, okBank: { de: '{n} Buchungen importiert ✅', ar: 'انستوردت {n} حركة ✅', en: '{n} transactions imported ✅' },
     e_MISSING_FIELDS: { de: 'Es fehlt: {f} — bitte in «Rechnung prüfen» ergänzen', ar: 'ناقص: {f} — كمّلها بـ «مراجعة الفواتير»', en: 'Missing: {f} — complete it in invoice review' },
+    f_invoiceDate: { de: 'Rechnungsdatum', ar: 'تاريخ الفاتورة', en: 'invoice date' }, f_totalAmount: { de: 'Betrag', ar: 'المبلغ', en: 'amount' }, f_supplier: { de: 'Lieferant', ar: 'المورّد', en: 'supplier' },
     e_NET_VAT_MISMATCH: { de: 'Netto + MwSt ≠ Brutto — bitte prüfen', ar: 'الصافي + الضريبة ≠ الإجمالي — راجعها', en: 'Net + VAT ≠ gross — please check' },
     e_other: { de: 'Ging nicht ({c})', ar: 'ما زبط ({c})', en: 'Failed ({c})' },
     bankHead: { de: '{n} Buchungen · {k} neu', ar: '{n} حركة · {k} جديدة', en: '{n} transactions · {k} new' },
@@ -181,8 +182,8 @@
         r = await send(); j = await r.json().catch(() => ({}));
       }
       if (r.ok) say(k === 'BANK_PREVIEW' ? t('okBank', { n: j.imported || 0 }) : j.stock ? t('okInv') + ' · ' + stockText(j.stock) : j.purchase ? t('okInv') + ' · ' + purchaseText(j.purchase) : t('okInv'));
-      else say(j.error === 'MISSING_FIELDS' ? t('e_MISSING_FIELDS', { f: (j.fields || []).join(', ') }) : j.error === 'NET_VAT_MISMATCH' ? t('e_NET_VAT_MISMATCH') : t('e_other', { c: j.code || j.error || r.status }));
-    } catch (e) { say(t('fail')); }
+      else { const m = j.error === 'MISSING_FIELDS' ? t('e_MISSING_FIELDS', { f: (j.fields || []).map(f => t('f_' + f)).join(', ') }) : j.error === 'NET_VAT_MISMATCH' ? t('e_NET_VAT_MISMATCH') : t('e_other', { c: j.code || j.error || r.status }); say(m); alert((x.filename || '') + '\n\n' + m); } // Meldung oben im Kasten sieht man bei langer Liste nicht
+    } catch (e) { say(t('fail')); alert(t('fail')); }
     load();
   }
   const b64 = f => new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(String(r.result)); r.onerror = no; r.readAsDataURL(f); });

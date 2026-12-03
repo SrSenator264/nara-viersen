@@ -89,3 +89,21 @@ test('nicht geteilt → Grund steht am Eingang (splitCheck), auch in der Ansicht
     const r = E.data.documentInbox[0]; assert.match(r.splitCheck, re); assert.match(DR.view(r).splitCheck, re); assert.equal(r.status, 'ROUTED');
   }
 });
+test('Datum: deutsche Schreibweisen werden JJJJ-MM-TT; unplausible Jahre → leer (Inhaber prüft)', () => {
+  const D = DR.isoDay;
+  assert.deepEqual(['02.11.2026', '02-11-2026', '2/11/26', '2026-11-05', '2026.11.21', '13.11.2026 10:00', '31.02.2026', 'quatsch', ''].map(D),
+    ['2026-11-02', '2026-11-02', '2026-11-02', '2026-11-05', '2026-11-21', '2026-11-13', '', '', '']);
+  const P = v => DR.plausibleDay(D(v), '2026-12-03T01:00:00Z');
+  assert.deepEqual(['25-11-2026', '2025-11-25', '2021.11.20', '2027-03-01', '01.10.2026'].map(P), ['2026-11-25', '', '', '', '2026-10-01']);
+});
+
+test('Freigabe klappt mit deutschem Datum; alte Entwürfe ohne Datum werden beim Freigeben nachgetragen', async () => {
+  const E = env(async () => null);
+  E.deps.extractInvoice = async () => inv('500314515', { invoiceDate: '25-11-2026' });
+  E.deps.now = () => '2026-12-03T01:00:00.000Z';
+  DR.accept([{ filename: 'm.pdf', buffer: await pdfWith(1) }], { source: 'UPLOAD', role: 'OWNER' }, E.deps); await DR.kick(E.deps);
+  assert.equal(E.data.invoices[0].invoiceDate, '2026-11-25');
+  E.data.invoices[0].invoiceDate = ''; // so wie vor der Korrektur gespeichert
+  assert.equal((await DR.approve(E.data.documentInbox[0].id, 'Chef', E.deps)).status, 200);
+  assert.deepEqual([E.data.invoices[0].status, E.data.invoices[0].invoiceDate], ['APPROVED', '2026-11-25']);
+});
