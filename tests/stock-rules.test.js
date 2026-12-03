@@ -50,3 +50,12 @@ test('Vorschau: zeigt passende Menü-Einträge und Optionen', () => {
   const d = mk([], { products: [{ id: 'p1', name: '3 für 2 Angebot – Cheese Chicken Burger' }, { id: 'p2', name: '3 für 2 Angebot – Hot Dogs Classic' }, { id: 'p3', name: 'Cola' }], optionCatalog: [{ name: 'Mit Cheesesauce' }, { name: 'Mit Chilli Cheese Sauce' }] });
   assert.deepEqual(SR.preview(d, RULES[0]), ['3 für 2 Angebot – Cheese Chicken Burger']); assert.deepEqual(SR.preview(d, RULES[1]), ['Mit Cheesesauce']);
 });
+
+test('Marke: Regel mit brand gilt nur für diese Marke (IU-Gene-«Ketchup»/«Wings» nicht vom Loco-Lager)', () => {
+  const R = [{ id: 'r_k', label: 'Loco Ketchup', target: 'both', match: 'classic cheese|ketchup', perUnit: 0.01, inventoryItemId: 'i_cheese', brand: 'loco|moco|koco' }];
+  const d = mk([ord('loco', [{ name: 'Best of Bundle', quantity: 1, options: [{ name: 'Classic Cheese Burger', quantity: 2 }] }], { brand: 'Loco Chicken', source: 'SIDES' }),
+    ord('iu', [{ name: 'Ketchup', quantity: 5 }], { brand: 'IU GENE', source: 'UBER_EATS' }), ord('ohne', [{ name: 'Ketchup', quantity: 1 }], { source: 'LIEFERANDO' })], { consumptionRules: R });
+  SR.run(d, base());
+  assert.equal(stock(d, 'i_cheese'), 49.98, 'nur die Loco-Bestellung: 2 × 0,01');
+  assert.ok(SR.brandOk({ brand: '' }, { brand: 'IU GENE' }), 'ohne brand = alle Marken');
+});

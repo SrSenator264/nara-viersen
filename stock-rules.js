@@ -15,8 +15,13 @@ function ruleMatches(rule, name) { const m = words(rule.match); if (!m.length ||
 const optionNames = line => [].concat(line.options || [], line.selectedOptions || []).map(o => (typeof o === 'string' ? { name: o, quantity: 1 } : { name: str(o && (o.name || o.label)), quantity: Number(o && o.quantity) > 0 ? Number(o.quantity) : 1 })).filter(o => o.name);
 
 // Menge je Regel für eine Bestellung (Summe über alle Positionen + Optionen)
+// Nur für eine Marke? (brand = «loco|moco» → nur Bestellungen dieser Marken; leer = alle Marken, z. B. Loco-Brötchen in eigenen Burgern)
+const brandOf = o => [o && o.brand, o && o.brandName, o && o.restaurantName].filter(Boolean).join(' ');
+const brandOk = (rule, order) => { const b = words(rule.brand); return !b.length || hit(b, brandOf(order)); };
+
 function consumptionOf(order, rules) {
   const out = new Map();
+  rules = rules.filter(r => brandOk(r, order));
   const add = (rule, q) => { if (q > 0) out.set(rule.id, (out.get(rule.id) || 0) + q * (Number(rule.perUnit) || 0)); };
   for (const line of Array.isArray(order && order.cart) ? order.cart : []) {
     const qty = Number(line.quantity) > 0 ? Number(line.quantity) : 0; if (!qty) continue;
@@ -90,4 +95,4 @@ function preview(d, rule) {
   return [...names].sort().slice(0, 40);
 }
 
-module.exports = { norm, ruleMatches, consumptionOf, pendingOrders, reversalOrders, reverse, hasWork, run, preview, activeRules };
+module.exports = { norm, ruleMatches, brandOk, consumptionOf, pendingOrders, reversalOrders, reverse, hasWork, run, preview, activeRules };
