@@ -285,7 +285,7 @@ async function processOne(id, deps) {
         const waits = Array.isArray(deps.retryDelays) ? deps.retryDelays : [3000, 10000];
         for (let k = 0; ; k++) {
           try { ai = normalizeAi(await classifyAI(buf.toString('base64'), rec.mime, rec.filename)); aiError = null; break; }
-          catch (e) { ai = null; aiError = str(e && (e.code || e.name || e.message)).slice(0, 60) || 'AI_FAILED'; if (k >= waits.length) break; await new Promise(r => setTimeout(r, waits[k])); }
+          catch (e) { ai = null; aiError = str(e && (e.code || e.name || e.message)).slice(0, 60) || 'AI_FAILED'; if (k >= waits.length || /_(400|401|403|404)$/.test(aiError)) break; // dauerhafte Fehler (z. B. kein Guthaben) nicht wiederholen await new Promise(r => setTimeout(r, waits[k])); }
         }
       }
       cls = decide(rules, ai);

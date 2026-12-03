@@ -73,6 +73,9 @@ async function requestWithKeys(model,body,keys,now=Date.now){
 const isContinuation=p=>!!p&&(!Array.isArray(p.lines)||!p.lines.length)&&Number(p.pageNumber)>1&&!!String(p.invoiceNumber||'').trim()&&p.grossAmount!=null&&p.grossAmount!==''&&Number.isFinite(Number(p.grossAmount))&&Number(p.grossAmount)>0;
 // Reihenfolge: bisherige Kette (Gemini bzw. Claude, je nach .env). Scheitert sie, liest GLM-4.6V-Flash (Z.ai, kostenlos) als Reserve,
 // sofern GLM_API_KEY gesetzt ist. NARA_INVOICE_PROVIDER=glm macht GLM zum ersten Leser (zum Ausprobieren).
+// Rechnungen lesen: Gemini zuerst (Gratis-Schlüssel 1–3, dann bezahlter _4 …). Claude nur, wenn NARA_INVOICE_PROVIDER=claude
+// oder gar kein Gemini-Schlüssel da ist (Wunsch des Inhabers: «erst Gemini gratis, zuletzt bezahlt, kein Claude»).
+const useClaudeForInvoices=()=>{const p=String(process.env.NARA_INVOICE_PROVIDER||'').toLowerCase();return p==='claude'||(p!=='gemini'&&p!=='glm'&&!String(process.env.GEMINI_API_KEY||'').trim())};
 const glmKey=()=>String(process.env.GLM_API_KEY||process.env.ZAI_API_KEY||'').trim();
 const usableResult=p=>!!p&&((Array.isArray(p.lines)&&p.lines.length>0)||isContinuation(p));
 async function extract(args){
@@ -115,7 +118,7 @@ async function extractGlm({files=[],mimeTypes=[]},fetchImpl=fetch){
 async function extractChain({files=[],mimeTypes=[]}){
   const totalStarted=Date.now(),prepStarted=Date.now();
   let claudeError=null,claudeEmpty=null;
-  if(process.env.ANTHROPIC_API_KEY&&String(process.env.NARA_INVOICE_PROVIDER||'').toLowerCase()!=='gemini'){
+  if(process.env.ANTHROPIC_API_KEY&&useClaudeForInvoices()){
     try{const parsed=await withRetry(()=>extractClaude({files,mimeTypes}));if((Array.isArray(parsed.lines)&&parsed.lines.length)||isContinuation(parsed))return parsed;claudeEmpty=parsed;console.warn('[NARA][CLAUDE_INVOICE] keine Positionen, Fallback Gemini')}catch(error){claudeError=error;console.warn('[NARA][CLAUDE_INVOICE] Fehler, Fallback Gemini:',error.code||error.message);if(!process.env.GEMINI_API_KEY)throw claudeFail(error)}
   }
   // Gemini nur als Reserve: scheitert sie auch, zählt der Claude-Fehler (sonst stünde irreführend «GEMINI_UNAVAILABLE» da)
