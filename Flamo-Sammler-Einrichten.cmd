@@ -1,15 +1,13 @@
 @echo off
-REM Plant den Abrechnungs-Sammler (LANCH usw.) woechentlich im Windows-Aufgabenplaner: montags 09:00. Einmal ausfuehren.
-REM Vorher: platform-collector.config.json anlegen (Vorlage: platform-collector.config.example.json) und die Sitzung einmal speichern.
-if not exist "%~dp0platform-collector.config.json" (
-  echo FEHLER: platform-collector.config.json fehlt. Vorlage kopieren: platform-collector.config.example.json
-  pause
-  exit /b 1
-)
-schtasks /create /tn "Flamo Sammler" /tr "\"%~dp0scripts\run-collector.cmd\"" /sc weekly /d MON /st 09:00 /f
-if errorlevel 1 (
-  echo FEHLER: Aufgabe wurde NICHT angelegt.
-) else (
-  echo Fertig. Test jetzt mit: schtasks /run /tn "Flamo Sammler"   ^(Protokoll: test-results\collector.log^)
-)
-pause
+REM LANCH-Rechnungen automatisch: einmal pro PC ausfuehren (Ladenrechner UND Laptop).
+REM  1) Aufgabe "Flamo LANCH" im Aufgabenplaner: montags 09:00 (verpasst? -> laeuft beim naechsten Start nach)
+REM  2) Desktop-Verknuepfung "LANCH Rechnungen holen" = jederzeit von Hand
+REM  3) LANCH-Anmeldung (NARA-LANCH-Login.cmd)
+setlocal
+cd /d "%~dp0"
+powershell -NoProfile -ExecutionPolicy Bypass -Command "$a=New-ScheduledTaskAction -Execute '%~dp0NARA-LANCH-Jetzt.cmd' -Argument '/quiet' -WorkingDirectory '%~dp0'; $t=New-ScheduledTaskTrigger -Weekly -DaysOfWeek Monday -At 09:00; $s=New-ScheduledTaskSettingsSet -StartWhenAvailable -RunOnlyIfNetworkAvailable -ExecutionTimeLimit (New-TimeSpan -Minutes 30); Register-ScheduledTask -TaskName 'Flamo LANCH' -Action $a -Trigger $t -Settings $s -Force | Out-Null; Unregister-ScheduledTask -TaskName 'Flamo Sammler' -Confirm:$false -ErrorAction SilentlyContinue"
+if errorlevel 1 (echo FEHLER: Aufgabe wurde NICHT angelegt.) else (echo OK: Aufgabe "Flamo LANCH" - montags 09:00.)
+powershell -NoProfile -ExecutionPolicy Bypass -Command "$d=[Environment]::GetFolderPath('Desktop'); $s=(New-Object -ComObject WScript.Shell).CreateShortcut($d+'\LANCH Rechnungen holen.lnk'); $s.TargetPath='%~dp0NARA-LANCH-Jetzt.cmd'; $s.WorkingDirectory='%~dp0'; $s.IconLocation='%SystemRoot%\System32\shell32.dll,122'; $s.Save()"
+echo OK: Desktop-Verknuepfung "LANCH Rechnungen holen".
+echo.
+call "%~dp0NARA-LANCH-Login.cmd"
