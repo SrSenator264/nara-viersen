@@ -313,6 +313,32 @@ function requestStage(data, orderId, stage, user, now = Date.now()) {
   return { stage: to, from, pushed };
 }
 
+// تسليم تلقائي: كل طلب منصة لسا مفتوح من قبل الـ 03:30 (توقيت ألمانيا) بيصير «خلص» (DONE) لحالو.
+// «يوم الـ 03:30» = نفس فكرة يوم الشغل بس القطع 03:30 → طلب من يوم أقدم ولسا مفتوح = بينسكّر.
+// Lieferando بينبعتلو «delivered» عالجسر (متل كبسة التابلت). Uber/Sides المنتظرين عندنا بس (المنصة قبلتهم لحالها) بينسكّروا كمان؛
+// Lieferando المنتظر موافقة ما منلمسو (ما انقبل عالمنصة). المحذوف/الملغى ما بيتغيّر. بس آخر 3 أيام.
+const AUTO_CLOSE_HOUR = 3.5;
+function autoCloseDue(data, now = Date.now(), h = AUTO_CLOSE_HOUR) {
+  const cur = bizDay.day(now, h);
+  return ((data && data.orders) || []).filter(o => {
+    if (!o || o.isTest || !PLATFORM_RE.test(str(o.source || o.platform))) return false;
+    const placed = Date.parse(o.placedAt || o.createdAt || '') || 0;
+    if (!placed || now - placed > 3 * 24 * 60 * MIN || bizDay.day(placed, h) >= cur) return false;
+    const stage = stageOf(o);
+    return stage !== 'DONE' && (stage !== 'WAIT' || isInternalSource(o));
+  });
+}
+function autoClose(data, now = Date.now(), h = AUTO_CLOSE_HOUR) {
+  const closed = [];
+  for (const o of autoCloseDue(data, now, h)) {
+    if (stageOf(o) === 'WAIT') { dropQueued(o.id); o.acceptState = 'ACCEPTED'; o.acceptedAt = o.acceptedAt || iso(now); }
+    requestStage(data, o.id, 'DONE', 'AUTO', now);
+    o.autoClosedAt = iso(now);
+    closed.push(str(o.displayCode || o.id));
+  }
+  return closed;
+}
+
 // لوحة التابلت: كل مراحل الطلب. WAIT من pending()، والباقي من الطلبات المقبولة.
 const PLATFORM_RE = /^(LIEFERANDO|UBER|WOLT|LANCH|SIDES)/i;
 function board(data, now, deps) {
@@ -364,4 +390,4 @@ function qrHoldMs(o, now) {
   return Math.max(0, o.qrHoldUntil - now);
 }
 
-module.exports = { QR_HOLD_MS, markQrHold, qrHoldMs, stageOf, board, setTimes, requestStage, printJobs, isWaiting, lieferandoNeedsAccept, onImport, requestAccept, claim, complete, sweep, pending, suggest, reset, TIMEOUT_MS };
+module.exports = { autoClose, autoCloseDue, AUTO_CLOSE_HOUR, QR_HOLD_MS, markQrHold, qrHoldMs, stageOf, board, setTimes, requestStage, printJobs, isWaiting, lieferandoNeedsAccept, onImport, requestAccept, claim, complete, sweep, pending, suggest, reset, TIMEOUT_MS };
