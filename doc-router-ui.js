@@ -48,6 +48,10 @@
     autoFail: { de: 'Nicht automatisch gebucht ({r}) — bitte selbst prüfen', ar: 'ما انحجزت أوتوماتيك ({r}) — راجعها إنت', en: 'Not auto-booked ({r}) — please check yourself' },
     markReviewed: { de: 'Selbst geprüft', ar: 'فحصتها بنفسي', en: 'I checked it' },
     collector: { de: 'Sammler', ar: 'جامع', en: 'collector' },
+    lanchNow: { de: 'LANCH-Rechnungen jetzt holen', ar: 'اسحب فواتير LANCH هلأ', en: 'Fetch LANCH invoices now' },
+    lanchRun: { de: 'LANCH wird abgefragt …', ar: 'عم نسحب من LANCH …', en: 'Fetching from LANCH …' },
+    lanchDone: { de: 'LANCH fertig: {r}', ar: 'خلص LANCH: {r}', en: 'LANCH done: {r}' },
+    lanchFail: { de: 'LANCH ging nicht ({r}) — Protokoll: logs/lanch.log', ar: 'LANCH ما زبط ({r}) — السجل: logs/lanch.log', en: 'LANCH failed ({r}) — log: logs/lanch.log' },
     askDup: { de: 'Achtung, möglicherweise doppelt:\n{l}\n\nTrotzdem freigeben?', ar: 'انتبه، ممكن تكون مكررة:\n{l}\n\nبدك تعتمدها رغم هيك؟', en: 'Careful, possibly a duplicate:\n{l}\n\nApprove anyway?' },
     approve: { de: 'Freigeben', ar: 'اعتمد', en: 'Approve' }, open: { de: 'Öffnen', ar: 'افتح', en: 'Open' }, retype: { de: 'Art ändern', ar: 'غيّر النوع', en: 'Change type' }, apply: { de: 'Übernehmen', ar: 'طبّق', en: 'Apply' },
     review: { de: 'In «Rechnung prüfen» öffnen (Lesen fehlgeschlagen oder Positionen prüfen)', ar: 'افتحها بـ «مراجعة الفواتير» (القراءة ناقصة أو لازم تراجع البنود)', en: 'Open in invoice review (reading incomplete or lines to check)' },
@@ -84,6 +88,7 @@
   }
   host.innerHTML = '<h2>📥 <span id="dr-title"></span></h2><p class="dr-mute" id="dr-help"></p><p class="dr-mute" id="dr-nokey" hidden></p>'
     + '<label class="dr-drop" id="dr-drop"><span style="font-size:1.6rem">📄</span><b id="dr-pick"></b><input id="dr-files" type="file" multiple accept=".pdf,application/pdf,image/png,image/jpeg,.csv,text/csv"></label>'
+    + '<div class="dr-act" style="margin-top:8px"><button type="button" id="dr-lanch"></button><span class="dr-mute" id="dr-lanch-st" role="status"></span></div>'
     + '<p id="dr-msg" class="dr-mute" role="status"></p><h3 id="dr-list-h"></h3><div id="dr-list"></div><button type="button" id="dr-more" hidden></button>';
   const $ = id => document.getElementById(id);
   let S = { items: [], aiReady: true, maxFiles: 10, busy: 0 }, all = false, timer = null, open = {}, forbidden = false;
@@ -91,8 +96,26 @@
   function labels() {
     $('dr-title').textContent = t('title'); $('dr-help').textContent = t('help'); $('dr-pick').textContent = t('pick', { n: S.maxFiles });
     $('dr-nokey').textContent = t('noKey'); $('dr-nokey').hidden = !!S.aiReady; $('dr-list-h').textContent = t('list');
+    $('dr-lanch').textContent = '🔄 ' + t('lanchNow');
   }
   const say = s => { $('dr-msg').textContent = s; };
+  // LANCH jetzt abholen (läuft auf dem Ladenrechner, lanch-bridge.mjs); Ergebnis = letzte «[LANCH] …»-Zeile
+  let lanchTimer = null;
+  function lanchShow(st) {
+    const btn = $('dr-lanch'), out = $('dr-lanch-st'); btn.disabled = !!st.running;
+    if (st.running) { out.textContent = ' ' + t('lanchRun'); clearTimeout(lanchTimer); lanchTimer = setTimeout(lanchPoll, 4000); return; }
+    if (!st.finishedAt) { out.textContent = ''; return; }
+    const line = (String(st.last || '').match(/\[LANCH\][^\n]*/g) || []).pop() || ('Code ' + st.code);
+    out.textContent = ' ' + (st.code === 0 ? t('lanchDone', { r: line.replace('[LANCH] ', '') }) : t('lanchFail', { r: line.replace('[LANCH] ', '') }));
+  }
+  async function lanchPoll() {
+    try { const r = await fetch('/api/doc-router/collect-lanch?ts=' + Date.now()); if (!r.ok) return; const st = await r.json(); const was = $('dr-lanch').disabled; lanchShow(st); if (was && !st.running) load(); } catch (e) { /* offline */ }
+  }
+  $('dr-lanch').onclick = async () => {
+    $('dr-lanch').disabled = true;
+    try { const r = await fetch('/api/doc-router/collect-lanch', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }); lanchShow(await r.json().catch(() => ({}))); } catch (e) { say(t('fail')); $('dr-lanch').disabled = false; }
+  };
+  lanchPoll();
   async function load() {
     clearTimeout(timer);
     try { const r = await fetch('/api/doc-router/inbox?ts=' + Date.now()); if (r.status === 403 || r.status === 401) { forbidden = true; host.hidden = true; return; } if (r.ok) S = await r.json(); } catch (e) { /* offline */ }

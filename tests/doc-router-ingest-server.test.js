@@ -27,8 +27,10 @@ test('Sammler → /api/doc-router/ingest → automatisch gebucht mit KI-Markieru
   fs.cpSync(root, tmp, { recursive: true, filter: s => !SKIP.has(path.basename(s)) && !/\.(backup|mvp-backup)/.test(s) });
   fs.mkdirSync(path.join(tmp, 'data'));
   fs.writeFileSync(path.join(tmp, '.env'), 'SECRET_KEY=topsecret\n');
+  const fakeLanch = path.join(tmp, 'fake-lanch.js');
+  fs.writeFileSync(fakeLanch, "setTimeout(()=>{console.log('Server '+process.env.NARA_BASE_URL);console.log('[LANCH] OK · gesendet 0 · gefunden 0')},600)");
   const port = 6700 + Math.floor(Math.random() * 250), base = `http://127.0.0.1:${port}`;
-  const proc = spawn(process.execPath, ['server.js'], { cwd: tmp, env: { ...process.env, PORT: String(port), HOST: '127.0.0.1', NARA_SERVICE_KEY: 'svc-test-key', NARA_MANAGER_KEY: '', GEMINI_API_KEY: '', QONTO_LOGIN: '', QONTO_SECRET: '', NARA_INVOICE_PROVIDER: '', NARA_NO_MONITOR: '1',
+  const proc = spawn(process.execPath, ['server.js'], { cwd: tmp, env: { ...process.env, PORT: String(port), HOST: '127.0.0.1', NARA_SERVICE_KEY: 'svc-test-key', NARA_MANAGER_KEY: '', GEMINI_API_KEY: '', QONTO_LOGIN: '', QONTO_SECRET: '', NARA_INVOICE_PROVIDER: '', NARA_NO_MONITOR: '1', NARA_LANCH_SCRIPT: fakeLanch,
     TELEGRAM_BOT_TOKEN: '', ANTHROPIC_API_KEY: 'test-key', ANTHROPIC_BASE_URL: 'http://127.0.0.1:' + ai.address().port }, stdio: 'ignore' });
   t.after(() => stopServer(proc, tmp));
   for (let i = 0; i < 60; i++) { try { await fetch(base + '/api/auth/me'); break; } catch { await new Promise(r => setTimeout(r, 150)); } }
@@ -60,4 +62,14 @@ test('Sammler → /api/doc-router/ingest → automatisch gebucht mit KI-Markieru
   assert.equal(rv.status, 200, JSON.stringify(rv.json));
   item = (await call('GET', '/api/doc-router/inbox', null, owner)).json.items.find(x => x.id === id);
   assert.equal(item.autoBook.reviewedBy, 'Chef');
+
+  // Knopf «LANCH jetzt holen»: nur Inhaber, nur ein Lauf gleichzeitig, Ergebnis + Protokoll
+  assert.equal((await call('POST', '/api/doc-router/collect-lanch', {}, svc)).status, 401, 'Service darf nicht starten');
+  const st = await call('POST', '/api/doc-router/collect-lanch', {}, owner);
+  assert.equal(st.status, 202, JSON.stringify(st.json)); assert.equal(st.json.running, true);
+  assert.equal((await call('POST', '/api/doc-router/collect-lanch', {}, owner)).status, 409, 'läuft schon');
+  let run;
+  for (let i = 0; i < 60; i++) { run = (await call('GET', '/api/doc-router/collect-lanch', null, owner)).json; if (!run.running) break; await new Promise(r => setTimeout(r, 150)); }
+  assert.equal(run.code, 0); assert.match(run.last, /\[LANCH\] OK · gesendet 0/); assert.match(run.last, /127\.0\.0\.1:\d+/, 'Ladenrechner schickt an sich selbst');
+  assert.match(fs.readFileSync(path.join(tmp, 'logs', 'lanch.log'), 'utf8'), /Knopf Chef/);
 });

@@ -92,14 +92,18 @@ export function lanchJobs(list, { files = ['invoice_general', 'credit_note', 'in
   }
   return out.sort((a, b) => periodKey(a.period).localeCompare(periodKey(b.period)));
 }
-export async function collectLanch(browser, p, { postDoc, alert, state, maxPerRun = 5, dryRun = false, log = () => {} }) {
+// context: fertiges (dauerhaftes) Browser-Profil wie bei den Brücken — sonst frischer Kontext aus p.session (storageState).
+// relogin: optional; wird bei abgelaufener Anmeldung EINMAL gerufen (Auto-Login mit DPAPI-Zugangsdaten), danach neuer Versuch.
+export async function collectLanch(browser, p, { postDoc, alert, state, maxPerRun = 5, dryRun = false, log = () => {}, context = null, relogin = null }) {
   const id = String(p.id || 'LANCH').toUpperCase(), api = String(p.apiBase || 'https://api.lanch.com').replace(/\/$/, '');
-  if (!p.session || !fs.existsSync(p.session)) { await alert(id, 'NO_SESSION'); return { id, status: 'NO_SESSION', sent: 0 }; }
-  const ctx = await browser.newContext({ storageState: p.session });
+  if (!context && (!p.session || !fs.existsSync(p.session))) { await alert(id, 'NO_SESSION'); return { id, status: 'NO_SESSION', sent: 0 }; }
+  const ctx = context || await browser.newContext({ storageState: p.session });
   try {
     const get = u => ctx.request.get(u, { timeout: 60000, headers: { accept: 'application/json' } });
-    const lr = await get(api + '/v1/store_invoices/?limit=100');
-    if ([401, 403].includes(lr.status()) || !/json/i.test(String(lr.headers()['content-type'] || ''))) { await alert(id, 'SESSION_EXPIRED'); return { id, status: 'SESSION_EXPIRED', sent: 0 }; }
+    const listOk = r => ![401, 403].includes(r.status()) && /json/i.test(String(r.headers()['content-type'] || ''));
+    let lr = await get(api + '/v1/store_invoices/?limit=100');
+    if (!listOk(lr) && relogin && await relogin()) lr = await get(api + '/v1/store_invoices/?limit=100');
+    if (!listOk(lr)) { await alert(id, 'SESSION_EXPIRED'); return { id, status: 'SESSION_EXPIRED', sent: 0 }; }
     if (!lr.ok()) throw new Error('Liste HTTP ' + lr.status());
     const jobs = lanchJobs(((await lr.json()) || {}).data, { files: p.files, fromPeriod: p.fromPeriod, autoBookFiles: p.autoBookFiles });
     let sent = 0, skipped = 0;
@@ -125,7 +129,7 @@ export async function collectLanch(browser, p, { postDoc, alert, state, maxPerRu
   } catch (e) {
     await alert(id, 'ERROR');
     return { id, status: 'ERROR', sent: 0, error: String(e && e.message).slice(0, 200) };
-  } finally { await ctx.close().catch(() => {}); }
+  } finally { if (!context) await ctx.close().catch(() => {}); }
 }
 
 export async function runCollector(cfg, { browser, fetchImpl = fetch, log = console.log, dryRun = false, serviceKey = process.env.NARA_SERVICE_KEY || '' } = {}) {
