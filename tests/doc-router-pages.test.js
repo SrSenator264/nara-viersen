@@ -123,3 +123,9 @@ test('KI fällt aus, Dateiname ohne Hinweis → bleibt «Art wählen» (nichts g
   const r = await E.up('scan_123.pdf', page1());
   assert.equal(r.status, 'NEEDS_TYPE'); assert.equal(r.classification.aiError, 'Error');
 });
+test('Erkennung: dauerhafter Fehler (400, z. B. kein Guthaben) wird nicht wiederholt', async () => {
+  const E = env(); let calls = 0; E.deps.retryDelays = [1, 1];
+  E.deps.classifyAI = async () => { calls++; throw Object.assign(new Error('Claude HTTP 400'), { code: 'CLASSIFY_HTTP_400' }); };
+  await E.up('Rechnung_x.pdf', page1());
+  assert.equal(calls, 1);
+});
