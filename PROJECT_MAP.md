@@ -1,8 +1,8 @@
 # PROJECT_MAP — Flamo (automatisch erzeugt)
 
-Stand: 2026-11-30. Neu erzeugen: `node scripts/project-map.mjs`. Nicht von Hand bearbeiten.
+Stand: 2026-12-03. Neu erzeugen: `node scripts/project-map.mjs`. Nicht von Hand bearbeiten.
 
-## Seiten (HTML) (37)
+## Seiten (HTML) (39)
 
 - `accounting-agent.html` — Flamo · KI-Buchhalter
 - `accounting-home.html` — Flamo · Buchhaltung
@@ -20,6 +20,7 @@ Stand: 2026-11-30. Neu erzeugen: `node scripts/project-map.mjs`. Nicht von Hand 
 - `driver.html` — Flamo · Fahrer
 - `index.html` — Flamo
 - `inventory-foundation.html` — Flamo · Lager
+- `invoice-archive.html` — Flamo · Rechnungs-Archiv
 - `join.html` — Flamo · Fahrer-Konto
 - `kasse-settlement.html` — Flamo · Tagesabschluss
 - `kasse.html` — Flamo · Kasse
@@ -35,6 +36,7 @@ Stand: 2026-11-30. Neu erzeugen: `node scripts/project-map.mjs`. Nicht von Hand 
 - `sales.html` — Flamo · Verkäufe
 - `staff.html`
 - `status.html` — Flamo · Status
+- `stock-rules.html` — Flamo · Verbrauch & Bestand
 - `team.html` — Flamo · Team
 - `update.html` — Flamo · Update
 - `web-prototype/c-classic.html` — Halle in Farbe
@@ -42,7 +44,7 @@ Stand: 2026-11-30. Neu erzeugen: `node scripts/project-map.mjs`. Nicht von Hand 
 - `web-prototype/datenschutz.html` — Datenschutzerklärung – Flamo Viersen
 - `web-prototype/impressum.html` — Impressum – Flamo Viersen
 
-## Code (Server & Frontend) (181)
+## Code (Server & Frontend) (190)
 
 - `accounting-agent.js` — المحاسب الذكي: وكيل مخصص للحسابات بس. · benutzt von: manager-agent.js, server.js
 - `accounting-anomalies.js` — "شي مو طبيعي" بالحسابات. قراءة بس، كل نتيجة = تنبيه مع سبب، والقرار عند عمر. · benutzt von: accounting-agent.js, accounting-weekly.js, server.js
@@ -96,6 +98,7 @@ Stand: 2026-11-30. Neu erzeugen: `node scripts/project-map.mjs`. Nicht von Hand 
 - `dispatch-engine.js` — عقل التوزيع: هدفه الوحيد إنو كل طلب يوصل بأسرع وقت. · benutzt von: delivery-quote.js, dispatch-service.js, platform-trips.js, server.js
 - `dispatch-learning.js` — البرنامج بيتعلّم من التوصيلات الحقيقية. · benutzt von: dispatch-service.js, platform-trips.js
 - `dispatch-service.js` — بيجهّز معطيات عقل التوزيع من بيانات NARA: · benutzt von: customer-db.js, delivery-quote.js, platform-trips.js, server.js
+- `doc-archive.js` — Freigegebene Rechnungen zusätzlich nach Rechnungsdatum ablegen: · benutzt von: doc-router.js, server.js
 - `doc-router-ui.js` — Gemeinsamer Beleg-Eingang (accounting-home, banking, inventory-foundation): Dateien rein → KI sortiert → Entwurf am richtigen Ort. · benutzt von: accounting-home.html, banking.html, inventory-foundation.html
 - `doc-router.js` — Ein Eingang für alle Belege (Web-Upload + Telegram): erkennen → an die richtige Stelle als Entwurf. · benutzt von: server.js, telegram-accounting.js
 - `driver-tracker.js` · benutzt von: server.js
@@ -109,8 +112,11 @@ Stand: 2026-11-30. Neu erzeugen: `node scripts/project-map.mjs`. Nicht von Hand 
 - `flamo-nav.js` — EIN Navigations-System für alle internen Flamo-Seiten (Seitenleiste, Zurück-Knopf, Suche, Status).
 - `flamo-night.js` · benutzt von: accounting-agent.html, accounting-home.html, accounting.html, banking.html, driver.html
 - `flamo-t.js` — kleine Übersetzungshilfe für Seiten mit eigenem Wörterbuch (de · ar · en). · benutzt von: accounting-agent.html, accounting-home.html, accounting.html, admin-foundation.html, banking.html
+- `goods-receipt-auto.js` — Beim Freigeben einer Einkaufsrechnung (Beleg-Eingang) den Wareneingang automatisch buchen, · benutzt von: doc-router.js
 - `inventory-foundation.js` · benutzt von: inventory-foundation.html
-- `invoice-extraction-provider.js` — Belegart: Lieferscheine/Bestellnachweise sind keine Rechnungen (kein Vorsteuerabzug) — Sammelrechnungen nennen die enthaltenen Lieferscheine · benutzt von: deepseek-benchmark.js, server.js
+- `invoice-archive-ui.js` — Rechnungs-Archiv (invoice-archive.html): Firmen mit Logo → Rechnungen je Monat → PDF öffnen. Nur Lesen. · benutzt von: invoice-archive.html
+- `invoice-archive.js` — «Rechnungs-Archiv»: freigegebene Rechnungen je Lieferant (mit Logo), darin nach Monat. · benutzt von: server.js
+- `invoice-extraction-provider.js` — Belegart: Lieferscheine/Bestellnachweise sind keine Rechnungen (kein Vorsteuerabzug) — Sammelrechnungen nennen die enthaltenen Lieferscheine · benutzt von: deepseek-benchmark.js, doc-router.js, server.js
 - `invoice-review-model.js`
 - `kasse-agent-suite.js` · benutzt von: kasse.html
 - `kasse-customer-directory.js` · benutzt von: kasse.html
@@ -181,6 +187,7 @@ Stand: 2026-11-30. Neu erzeugen: `node scripts/project-map.mjs`. Nicht von Hand 
 - `order-archive.js` — أرشفة أسبوعية: الطلبات القديمة بتنتقل من nara-admin.json لملفات data/archive/YYYY-MM.json (ملف لكل شهر). · benutzt von: server.js
 - `order-correction.js` — Storno nach Zahlung + Korrekturbestellung ("✏️ تصحيح"). Reine Logik ohne I/O (wie payment-logic.js). · benutzt von: server.js
 - `payment-logic.js` — الدفع بالكاشير: خصم للزبون (٪ أو €)، خصم موظف (بكود)، تقسيم الفاتورة، كاش + كرت. · benutzt von: server.js
+- `pdf-split.js` — Eine gescannte PDF mit MEHREREN Belegen (Scanner-Stapel) in einzelne PDFs schneiden. · benutzt von: doc-router.js
 - `platform-accept.js` — استلام طلبات المنصات من تابلت واحد. · benutzt von: server.js
 - `platform-ingest.js` — Schritt 2: Plattform-Abrechnungen kommen automatisch an (Sammler oder Upload) und werden erst nach · benutzt von: server.js
 - `platform-statement.js` — كشوف المنصات (Lieferando / Uber Eats / Sides-Loco / Lanch): Claude بيقرا الكشف أو فاتورة العمولة، · benutzt von: accounting-agent.js, platform-ingest.js, server.js
@@ -198,6 +205,7 @@ Stand: 2026-11-30. Neu erzeugen: `node scripts/project-map.mjs`. Nicht von Hand 
 - `project-change-worker.js` — NARA change worker: approval gate only. It never executes arbitrary code.
 - `project-map.js` — خريطة المشروع: كل ملف شو بيعمل (من أول تعليق فيه)، شو API بيعرّف، ومين بيستعملو. · benutzt von: manager-agent.js
 - `purchase-categories.js` — المشتريات حسب النوع (لحمة، خبز، خضرة…) من بنود الفواتير. قراءة بس. · benutzt von: accounting-agent.js, server.js
+- `purchase-lines.js` — Beim Freigeben einer Einkaufsrechnung die Positionen als «Einkauf» festhalten · benutzt von: doc-router.js, invoice-archive.js
 - `push.js` — Web Push (RFC 8030 + RFC 8291 aes128gcm + VAPID RFC 8292) ohne Fremdbibliothek, nur node:crypto. · benutzt von: server.js
 - `qonto-sync.js` — liest Buchungen von Qonto (Business API, nur Lesen) und legt sie als bankTransactions ab. · benutzt von: server.js
 - `reminders.js` — تذكيرات يومية (خبز + Loco) على تلغرام وبوب-أب بالكاشير. · benutzt von: server.js
@@ -213,11 +221,14 @@ Stand: 2026-11-30. Neu erzeugen: `node scripts/project-map.mjs`. Nicht von Hand 
 - `sides-bridge.mjs` — جسر Loco Chicken: بيقرا طلبات Sides (SimplyPOS) وبيسجّلها بـ NARA.
 - `sides-normalize.mjs` — بيحوّل طلب Sides (SimplyPOS: showSingleOrderdata) لشكل طلب NARA.
 - `staff.js` — اللغة (قسم الإدارة): DE / ع / EN · benutzt von: staff.html
+- `stock-rules-ui.js` — Verbrauch (stock-rules.html): Regeln «Position/Option enthält X → Lagerartikel −Menge», Inventur, Aktivieren. Dreisprachig. · benutzt von: stock-rules.html
+- `stock-rules.js` — Verbrauch nach Regeln: «Verkaufte Position oder gewählte Option enthält X» → Lagerartikel −Menge. · benutzt von: server.js
 - `sw.js` — بس كي ينزل NARA كتطبيق عالتلفون. ما في تخزين (كل شي دايماً من السيرفر، كي ما تشوف بيانات قديمة).
 - `system-update.js` — "حدّث النظام" (للمالك): النسخة الحالية، هل في جديد على GitHub، وإطلاق مهمة Flamo-Update. · benutzt von: server.js
 - `telegram-accounting.js` — المحاسبة من التلغرام: · benutzt von: server.js
 - `telegram-actions.js` — بيستقبل ضغطات الأزرار من رسائل التلغرام (long polling: السيرفر هو اللي بيسأل تلغرام، ما بيحتاج رابط عام). · benutzt von: server.js
 - `telegram-documents.js` — طلب ملفات الفواتير والكشوف من التلغرام ("ابعتلي فواتير Lieferando شهر 11"، "فاتورة MELEDI"). · benutzt von: server.js, telegram-accounting.js
+- `test-invoices.js` — Testrechnungen aus Archiv und Buchhaltung nehmen (einmalig beim Serverstart). · benutzt von: server.js
 - `tse-service.js` — الربط بين الكاشير والـ TSE (KassenSichV). واجهة وحدة، والـ "سائق" قابل للتبديل: · benutzt von: server.js
 - `tse-sim.js` — محاكي TSE (نفس واجهة tse-swissbit.js) لحتى نبني ونختبر الربط قبل ما توصل مكتبة Swissbit. · benutzt von: tse-service.js
 - `tse-swissbit.js` — الـ Swissbit USB-TSE الحقيقي (نفس واجهة tse-sim.js). مبني على WormAPI.dll من Swissbit SDK 6.0.1 عبر koffi. · benutzt von: tse-service.js
@@ -231,7 +242,7 @@ Stand: 2026-11-30. Neu erzeugen: `node scripts/project-map.mjs`. Nicht von Hand 
 - `web-prototype/builder/builder.js` — ───────────────────────── KERN (rein, testbar) ─────────────────────────
 - `web-prototype/builder/layers.json`
 
-## Skripte & Startdateien (60)
+## Skripte & Startdateien (63)
 
 - `Create-Desktop-Shortcut.cmd`
 - `Flamo-Autostart-Einrichten.cmd` — Startet NARA-Autostart-Komplett.ps1 mit Administrator-Rechten (Windows fragt einmal nach: "Ja" klicken).
@@ -239,6 +250,7 @@ Stand: 2026-11-30. Neu erzeugen: `node scripts/project-map.mjs`. Nicht von Hand 
 - `Flamo-Fehlende-Lieferando.cmd` — Einmalig: 6 Lieferando-Bestellungen vom 20.10. nachtragen (Backup, Duplikat-Schutz, Rueckfrage j/n).
 - `Flamo-Git-Installieren.cmd`
 - `Flamo-Nightly-Tests-Einrichten.cmd` — Plant die naechtlichen Tests (03:30) im Windows-Aufgabenplaner. Einmal ausfuehren.
+- `Flamo-Sammler-Einrichten.cmd` — Plant den Abrechnungs-Sammler (LANCH usw.) woechentlich im Windows-Aufgabenplaner: montags 09:00. Einmal ausfuehren.
 - `Flamo-Tunnel-Aktivieren.cmd`
 - `Flamo-Tunnel-Einrichten.cmd`
 - `Flamo-Tunnel-Einrichten.ps1` — Flamo Shop-PC: Cloudflare-Tunnel vorbereiten (NICHT starten). Admin noetig.
@@ -280,7 +292,9 @@ Stand: 2026-11-30. Neu erzeugen: `node scripts/project-map.mjs`. Nicht von Hand 
 - `scripts/reset-cashier-sales.mjs` — Flamo: مسح مبيعات الكاشير (طلبات + دفعات + إيصالات + سجلات TSE التجريبية) قبل اليوم.
 - `scripts/reset-owner-pin.cjs` — reset-owner-pin.cjs — PIN vom Inhaber/Manager neu setzen, wenn er vergessen wurde.
 - `scripts/restore-owner.cjs` — restore-owner.cjs — حساب مدير بيرجع "صاحب المحل" (يشتغل محلياً على جهاز المحل والسيرفر مطفي).
+- `scripts/run-collector.cmd` — Startet den Abrechnungs-Sammler (LANCH usw.), wird woechentlich vom Aufgabenplaner aufgerufen.
 - `scripts/run-nightly.cmd` — Startet die naechtlichen Tests (wird vom Aufgabenplaner aufgerufen).
+- `scripts/save-collector-session.mjs` — scripts/save-collector-session.mjs — Sitzung für den Abrechnungs-Sammler EINMAL von Hand speichern.
 - `scripts/simulate-orders.mjs` — محاكي طلبات واقعية لتجربة المطبخ / Live Orders / التوزيع / الشاشات.
 - `scripts/tse-check.mjs` — scripts/tse-check.mjs — فحص للقراءة فقط للـ Swissbit TSE (بدون setup وبدون معاملات وبدون أي تغيير على الـ USB).
 - `scripts/tse-setup.mjs` — scripts/tse-setup.mjs — التهيئة الأولى للـ Swissbit TSE (مرة وحدة بالعمر!).
@@ -294,7 +308,7 @@ Stand: 2026-11-30. Neu erzeugen: `node scripts/project-map.mjs`. Nicht von Hand 
 - `start-nara.cmd`
 - `Tunnel-Config-Aktualisieren.ps1` — Tunnel-Config-Aktualisieren.ps1
 
-## Dokumente & Pläne (46)
+## Dokumente & Pläne (47)
 
 - `ACCOUNTING_AGENT_SYSTEM.md` — NARA Accounting Agent System
 - `AI_AGENT_SYSTEM.md` — NARA · AI Orchestrator Behavior
@@ -328,6 +342,7 @@ Stand: 2026-11-30. Neu erzeugen: `node scripts/project-map.mjs`. Nicht von Hand 
 - `plans/PLAN_MARKETING_VIDEO.md` — خطة فيديوهات التسويق (للتنفيذ لما نبدأ قسم التسويق)
 - `plans/PLAN_ORDER_CORRECTION.md` — Plan: Order correction ("✏️ تصحيح") from the Sales page
 - `plans/PLAN_PLAYWRIGHT.md` — خطة: Playwright لفحص Flamo + استكشاف المواقع
+- `plans/PLAN_RATINGS.md` — خطة: قسم التقييمات ⭐
 - `plans/PLAN_SERVERLESS.md` — خطة: Serverless لاستقبال طلبات الموقع لما ينقطع نت المحل (Flamo)
 - `plans/PLAN_STAFF_SHIFTS.md` — PLAN_STAFF_SHIFTS — دوام الموظفين والسواقين (المرحلة 1)
 - `plans/PLAN_TOOLS_SUMMARY.md` — ملخص: كل الأدوات والأفكار اللي ممكن نستعملها (تحديث 2026-11-01)
@@ -343,7 +358,7 @@ Stand: 2026-11-30. Neu erzeugen: `node scripts/project-map.mjs`. Nicht von Hand 
 - `README.md` — NARA – Restaurant Operations Platform
 - `web-prototype/README.md` — Website-Prototyp (Kunden-Seite)
 
-## Tests (141)
+## Tests (159)
 
 - `tests/accounting-agent.test.js`
 - `tests/accounting-books.test.js`
@@ -386,9 +401,17 @@ Stand: 2026-11-30. Neu erzeugen: `node scripts/project-map.mjs`. Nicht von Hand 
 - `tests/dispatch-manual.test.js`
 - `tests/dispatch-scenarios.test.js`
 - `tests/dispatch-service.test.js`
+- `tests/doc-archive.test.js`
+- `tests/doc-classify-gemini.test.js`
+- `tests/doc-router-autobook.test.js`
+- `tests/doc-router-dismiss.test.js`
+- `tests/doc-router-ingest-server.test.js`
 - `tests/doc-router-kinds.test.js`
+- `tests/doc-router-pages.test.js`
+- `tests/doc-router-receipts.test.js`
 - `tests/doc-router-server.test.js`
 - `tests/doc-router.test.js`
+- `tests/doc-split.test.js`
 - `tests/documents-archive-copy.test.js`
 - `tests/door-pay-server.test.js`
 - `tests/driver-claim-server.test.js`
@@ -411,11 +434,16 @@ Stand: 2026-11-30. Neu erzeugen: `node scripts/project-map.mjs`. Nicht von Hand 
 - `tests/fcm.test.js`
 - `tests/fixtures/admin-menu-sample.json`
 - `tests/flamo-ai.test.js`
+- `tests/gemini-key-rotation.test.js`
+- `tests/goods-receipt-auto.test.js`
 - `tests/guv-period.test.js`
 - `tests/helpers/free-port.js`
 - `tests/helpers/stop-server.js`
 - `tests/i18n-pages.test.js`
 - `tests/invoice-approve.test.js`
+- `tests/invoice-archive.test.js`
+- `tests/invoice-claude-retry.test.js`
+- `tests/invoice-glm.test.js`
 - `tests/kasse-category-order.test.js`
 - `tests/kasse-extra-attach.test.js`
 - `tests/kasse-gate.test.js`
@@ -423,6 +451,7 @@ Stand: 2026-11-30. Neu erzeugen: `node scripts/project-map.mjs`. Nicht von Hand 
 - `tests/kasse-open-orders.test.js`
 - `tests/kasse-window.test.js`
 - `tests/kitchen.test.js`
+- `tests/lanch-collector.test.js`
 - `tests/learning.test.js`
 - `tests/legal-pages.test.js`
 - `tests/live-orders-kasse-actions.test.js`
@@ -440,6 +469,7 @@ Stand: 2026-11-30. Neu erzeugen: `node scripts/project-map.mjs`. Nicht von Hand 
 - `tests/order-correction.test.js`
 - `tests/payment.test.js`
 - `tests/platform-accept.test.js`
+- `tests/platform-autoclose.test.js`
 - `tests/platform-collector.test.js`
 - `tests/platform-ingest.test.js`
 - `tests/platform-print-switch.test.js`
@@ -452,6 +482,7 @@ Stand: 2026-11-30. Neu erzeugen: `node scripts/project-map.mjs`. Nicht von Hand 
 - `tests/printer-panel-accept-switch.test.js`
 - `tests/programming-log-server.test.js`
 - `tests/programming-log.test.js`
+- `tests/purchase-lines.test.js`
 - `tests/push.test.js`
 - `tests/qonto-sync-server.test.js`
 - `tests/qonto-sync.test.js`
@@ -474,10 +505,12 @@ Stand: 2026-11-30. Neu erzeugen: `node scripts/project-map.mjs`. Nicht von Hand 
 - `tests/sprint-accounting.test.js`
 - `tests/sprint-agents.test.js`
 - `tests/sprint-kitchen-kasse.test.js`
+- `tests/stock-rules.test.js`
 - `tests/system-update.test.js`
 - `tests/telegram-accounting.test.js`
 - `tests/telegram-actions.test.js`
 - `tests/telegram-documents.test.js`
+- `tests/test-invoices.test.js`
 - `tests/tse-swissbit.test.js`
 - `tests/tse.test.js`
 - `tests/tunnel-config.test.js`

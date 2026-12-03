@@ -5,6 +5,19 @@
   "maxPerRun": 5,
   "platforms": [
     {
+      "id": "LANCH",
+      "enabled": false,
+      "mode": "LANCH_API",
+      "_hinweis": "Geprüft 2026-12-03 am echten Portal (partner.lanch.com/invoices → api.lanch.com). Sitzung einmal selbst speichern: node scripts/save-collector-session.mjs LANCH https://partner.lanch.com/invoices D:/NARA-Playwright/sessions/lanch-invoices.json. Nur invoice_general wird nach 3 Prüfungen automatisch gebucht; Gutschrift/Zutatenlieferungen bleiben im Eingang.",
+      "session": "D:/NARA-Playwright/sessions/lanch-invoices.json",
+      "apiBase": "https://api.lanch.com",
+      "fromPeriod": "26-11-1",
+      "files": ["invoice_general", "credit_note", "ingredient_delivery_attempts"],
+      "autoBookFiles": ["invoice_general"],
+      "autoBook": true,
+      "maxPerRun": 12
+    },
+    {
       "id": "LIEFERANDO",
       "enabled": false,
       "session": "D:/NARA-Playwright/sessions/lieferando-statements.json",

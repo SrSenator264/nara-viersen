@@ -25,7 +25,7 @@ const platformOf = text => { const t = low(text); for (const [p, re] of PLATFORM
 const EXPENSE_RE = [
   ['RENT', /miete|mietvertrag|vermiet|hausverwalt|nebenkosten/], ['ENERGY', /strom|energie|\bgas\b|erdgas|stadtwerke|\bewe\b|wasser(werk|versorg)|abschlag/],
   ['TELECOM', /telekom|vodafone|\bo2\b|1&1|internet|mobilfunk|dsl/], ['INSURANCE', /versicherung|berufsgenossenschaft|\bbgn\b|\bihk\b|rundfunk|\bgez\b/],
-  ['FEES', /geb(u|ü)hrenbescheid|\bbescheid\b|finanzamt|ordnungsamt|gewerbeamt|\bgemeinde\b|\bstadt\b|kreisverwaltung|amtsgericht/], ['EQUIPMENT_SMALL', /wartung|reparatur|service ?rechnung|kundendienst|techniker|instandhalt/], ['VEHICLE', /tankstelle|\bkfz\b|werkstatt/],
+  ['FEES', /geb(u|ü)hrenbescheid|\bbescheid\b|finanzamt|ordnungsamt|gewerbeamt|\bgemeinde\b|\bstadt\b|kreisverwaltung|amtsgericht/], ['EQUIPMENT_SMALL', /wartung|reparatur|service ?rechnung|kundendienst|techniker|instandhalt/], ['VEHICLE', /tankstelle|\bkfz\b|werkstatt|\bjet\b|\bshell\b|\baral\b|\besso\b|circle ?k|totalenergies|\bavia\b|kraftstoff|diesel|super ?e10/],
 ];
 const expenseOf = text => { const t = low(text); for (const [c, re] of EXPENSE_RE) if (re.test(t)) return c; return null; };
 const BANK_NAME_RE = /kontoauszug|account ?statement|bank ?statement|\bqonto\b|\bwise\b|sparkasse|volksbank|commerzbank|deutsche ?bank|\bn26\b|umsatzliste|umsätze|umsaetze/;
@@ -60,8 +60,11 @@ function normalizeAi(a) {
   const conf = Math.max(0, Math.min(1, Number(a.confidence)));
   return { type, platform: PLATFORMS.includes(str(a.platform).toUpperCase()) ? str(a.platform).toUpperCase() : null,
     category: EXPENSE_CATS.includes(str(a.expenseCategory).toUpperCase()) ? str(a.expenseCategory).toUpperCase() : null,
-    supplierName: str(a.supplierName).slice(0, 120) || null, confidence: Number.isFinite(conf) ? conf : 0, by: 'AI', reason: str(a.reason).slice(0, 160) || null };
+    supplierName: str(a.supplierName).slice(0, 120) || null, confidence: Number.isFinite(conf) ? conf : 0, by: 'AI', reason: str(a.reason).slice(0, 160) || null,
+    ...(Number(a.receiptCount) >= 2 ? { receiptCount: Math.min(20, Math.round(Number(a.receiptCount))) } : {}) };
 }
+// Mehrere Kassenbons auf einer Seite? (KI-Zählung, sonst Name wie «Kaufland / Erciyes Markt» oder «Multiple (…)»)
+const multiReceipt = cls => !!cls && (Number(cls.receiptCount) >= 2 || /\s\/\s|\bmultiple\b|\bmehrere\b/i.test(str(cls.supplierName)));
 
 // Regeln + KI zusammenführen; unter MIN_CONFIDENCE → UNKNOWN (Inhaber wählt)
 function decide(rules, ai) {
@@ -77,6 +80,7 @@ function decide(rules, ai) {
   if (c.type === 'PLATFORM_STATEMENT') out.platform = c.platform || (ai && ai.platform) || null;
   if (c.type === 'EXPENSE') out.category = c.category || (ai && ai.category) || expenseOf(ai && ai.supplierName) || 'OTHER';
   if (ai && ai.supplierName) out.supplierName = ai.supplierName;
+  if (ai && ai.receiptCount) out.receiptCount = ai.receiptCount;
   return out;
 }
 
@@ -266,6 +270,8 @@ function accept(files, meta, { updateData, readData, docsDir, newId, now = () =>
     fs.writeFileSync(path.join(docsDir, file), p.buf);
     const rec = { id, sha256: p.hash, filename: p.filename, mime: p.mime, file, source: meta.source || 'UPLOAD', uploadedBy: meta.uploadedBy || null, role: meta.role || 'OWNER', caption: str(meta.caption).slice(0, 300) || null, status: 'QUEUED', classification: null, target: null, error: null, createdAt: at };
     if (meta.forceType && TYPES.includes(meta.forceType)) rec.forced = { type: meta.forceType, category: meta.category || null, platform: meta.platform || null };
+    // vom Sammler (z. B. LANCH-Portal): Herkunft + ob nach 3 Prüfungen automatisch gebucht werden darf
+    if (meta.source === 'COLLECTOR') rec.collector = { platform: str(meta.platform).toUpperCase().replace(/[^A-Z_]/g, '').slice(0, 20) || null, docType: str(meta.docType).slice(0, 40) || null, autoBook: meta.autoBook === true };
     recs.push(rec); known.set(p.hash, rec); out.push({ id, filename: p.filename, duplicate: false, status: 'QUEUED' });
   }
   if (recs.length) updateData(d => {
@@ -305,7 +311,8 @@ async function processOne(id, deps) {
   let cls = null;
   try {
     const buf = fs.readFileSync(path.join(docsDir, rec.file)), isCsv = rec.mime === 'text/csv';
-    if (rec.forced) cls = { ...rec.forced, confidence: 1, by: 'OWNER', reason: 'CHOSEN' };
+    if (rec.forced) cls = { ...rec.forced, confidence: 1, by: rec.collector ? 'COLLECTOR' : 'OWNER', reason: 'CHOSEN' };
+    else if (rec.presetCls) cls = { ...rec.presetCls }; // Bon aus einer geteilten Seite / «neu lesen»: Art steht schon fest, kein zweiter KI-Aufruf
     else {
       const rules = classifyByRules({ filename: rec.filename, csvText: isCsv ? buf.toString('utf8') : null, parsePlatformCsv: deps.parsePlatformCsv });
       let ai = null;
@@ -324,6 +331,8 @@ async function processOne(id, deps) {
     await routeTo(id, rec, buf, cls, deps);
   }
   catch (e) { patch(deps, id, r => { Object.assign(r, { status: 'FAILED', classification: cls, error: str(e && (e.code || e.message)).slice(0, 120) || 'ROUTE_FAILED', routedAt: now() }); }); }
+  const routed = (readData().documentInbox || []).find(r => r.id === id);
+  if (routed && routed.collector && routed.collector.autoBook) { try { await autoBook(id, deps); } catch (e) { patch(deps, id, r => { r.autoBook = { ok: false, reason: 'ERROR', at: now() }; }); } }
   const done = (readData().documentInbox || []).find(r => r.id === id);
   if (done && deps.onRouted) { try { await deps.onRouted(done); } catch (e) { /* Telegram optional */ } }
 }
@@ -361,6 +370,65 @@ async function trySplit(id, rec, buf, cls, deps) {
   });
   return true;
 }
+// ---------- Mehrere Kassenbons auf EINER Seite ----------
+// Scanner legt oft 2–3 kleine Bons nebeneinander auf eine Seite. Der normale Leser sieht darin «eine Rechnung» und läuft
+// ins Zeitlimit oder liest einen falschen Gesamtbetrag. Hier: ein Aufruf liest jeden Bon für sich; je Bon entsteht ein
+// eigener Eingang (gleiche Datei, eigener Entwurf). Original-Eingang → SPLIT. Nichts wird gelöscht.
+async function readReceipts(id, rec, b64, cls, deps) {
+  if (rec.receiptOf || rec.noSplit || typeof deps.extractReceipts !== 'function' || !multiReceipt(cls)) return null;
+  try { return await deps.extractReceipts({ files: [b64], mimeTypes: [rec.mime] }); }
+  catch (e) { patch(deps, id, r => { r.splitCheck = 'RECEIPTS_FAILED ' + str(e && (e.code || e.status || e.message)).slice(0, 60); }); return null; }
+}
+function receiptCls(cls, ex) {
+  if (ex.receiptKind === 'FUEL') return { type: 'EXPENSE', category: 'VEHICLE', confidence: cls.confidence || 0.9, by: 'AI', reason: 'RECEIPT_FUEL', supplierName: str(ex.supplierName) || null };
+  return { type: cls.type === 'EXPENSE' && ex.receiptKind !== 'GOODS' ? 'EXPENSE' : 'PURCHASE_INVOICE', ...(cls.type === 'EXPENSE' && ex.receiptKind !== 'GOODS' ? { category: cls.category || 'OTHER' } : {}),
+    confidence: cls.confidence || 0.9, by: 'AI', reason: 'RECEIPT_SPLIT', supplierName: str(ex.supplierName) || null };
+}
+function splitReceipts(id, rec, buf, cls, receipts, deps) {
+  const { updateData, newId, docsDir, now = () => new Date().toISOString() } = deps, at = now(), base = path.basename(rec.filename, path.extname(rec.filename)), ext = path.extname(rec.file);
+  const kids = receipts.map((ex, i) => {
+    const cid = newId('din'), file = 'inbox/' + cid + ext;
+    fs.writeFileSync(path.join(docsDir, file), buf);
+    // eigener Fingerabdruck je Bon: sonst hielte der Eingang den zweiten Bon für «dieselbe Datei»
+    return { id: cid, sha256: sha256(buf) + ':bon' + (i + 1), filename: `${base}_Bon${i + 1}von${receipts.length}${path.extname(rec.filename)}`, mime: rec.mime, file, source: rec.source, uploadedBy: rec.uploadedBy || null, role: rec.role, caption: rec.caption || null,
+      status: 'QUEUED', classification: null, target: null, error: null, createdAt: at, receiptOf: id, receiptIndex: i + 1, preExtracted: ex, presetCls: receiptCls(cls, ex) };
+  });
+  updateData(d => {
+    d.documentInbox = [...(d.documentInbox || []), ...kids].slice(-KEEP);
+    const r = d.documentInbox.find(x => x.id === id);
+    if (r) Object.assign(r, { status: 'SPLIT', classification: cls, routedAt: at, error: null, target: { kind: 'SPLIT', ids: kids.map(k => k.id) },
+      summary: { parts: kids.length, receipts: receipts.map(x => ({ supplierName: str(x.supplierName) || null, invoiceDate: isoDay(x.invoiceDate) || null, totalAmount: toEuro(x.grossAmount) })) } });
+    (d.auditEvents ??= []).push({ id: newId('audit'), type: 'DOCUMENT_RECEIPTS_SPLIT', entityId: id, createdAt: at, details: { filename: rec.filename, parts: kids.map(k => ({ id: k.id, supplierName: str(k.preExtracted.supplierName) || null, total: toEuro(k.preExtracted.grossAmount) })) } });
+  });
+}
+
+// ---------- Neu lesen (z. B. nach Zeitlimit): gleiche Art, alter Entwurf storniert (nie gelöscht) ----------
+function reread(id, by, deps) {
+  const { updateData, newId, now = () => new Date().toISOString() } = deps;
+  let out = null;
+  updateData(d => {
+    const x = (d.documentInbox || []).find(q => q.id === id);
+    if (!x) { out = { status: 404, body: { error: 'NOT_FOUND', code: 'NOT_FOUND' } }; return; }
+    if (x.status === 'APPROVED') { out = { status: 409, body: { error: 'ALREADY_APPROVED', code: 'ALREADY_APPROVED' } }; return; }
+    if (['QUEUED', 'ROUTING'].includes(x.status)) { out = { status: 409, body: { error: 'STILL_ROUTING', code: 'STILL_ROUTING' } }; return; }
+    if (['SPLIT', 'MERGED', 'DISMISSED'].includes(x.status)) { out = { status: 409, body: { error: x.status, code: x.status } }; return; }
+    if (x.preExtracted) { out = { status: 409, body: { error: 'RECEIPT_PART', code: 'RECEIPT_PART' } }; return; } // Teil einer Bon-Seite: Seite ist schon gelesen
+    const t = x.target, at = now();
+    if (t && !['INVOICE', 'DOCUMENT'].includes(t.kind)) { out = { status: 409, body: { error: 'NOT_AN_INVOICE', code: 'NOT_AN_INVOICE' } }; return; } // Kontoauszug / Plattform: «Art ändern» benutzen
+    if (t && t.kind === 'INVOICE') {
+      const inv = (d.invoices || []).find(q => q.id === t.id);
+      if (inv && !['DRAFT', 'CANCELLED'].includes(str(inv.status).toUpperCase())) { out = { status: 409, body: { error: 'INVOICE_NOT_DRAFT', code: 'INVOICE_NOT_DRAFT' } }; return; }
+      if (inv && str(inv.status).toUpperCase() === 'DRAFT') Object.assign(inv, { status: 'CANCELLED', cancelReason: 'REREAD', cancelledAt: at, updatedAt: at });
+    }
+    if (t) { const doc = (d.documents || []).find(q => q.id === (t.documentId || t.id)); if (doc) Object.assign(doc, { superseded: true, supersededAt: at }); }
+    const c = x.classification;
+    x.presetCls = c && (c.type === 'PURCHASE_INVOICE' || c.type === 'EXPENSE') ? (({ documentKind, ...rest }) => rest)(c) : undefined;
+    Object.assign(x, { status: 'QUEUED', target: null, summary: null, error: null, splitCheck: undefined, rereadAt: at });
+    (d.auditEvents ??= []).push({ id: newId('audit'), type: 'DOCUMENT_REREAD', entityId: id, createdAt: at, details: { by, filename: x.filename } });
+    out = { status: 200, body: { ok: true, id } };
+  });
+  return out;
+}
 const SEGMENT_SCHEMA = { type: 'object', properties: { documents: { type: 'array', items: { type: 'object', properties: {
   pages: { type: 'array', items: { type: 'integer' } }, documentKind: { type: 'string', nullable: true }, supplierName: { type: 'string', nullable: true }, documentNumber: { type: 'string', nullable: true } }, required: ['pages'] } } }, required: ['documents'] };
 const segmentPrompt = n => `Diese PDF enthält ${n} gescannte Seiten (Seite 1 = erste Seite der Datei). Oft liegen MEHRERE Belege in einer Datei (mehrere Rechnungen, Lieferscheine, Bescheide, Briefe).\n`
@@ -381,14 +449,29 @@ async function routeTo(id, rec, buf, cls0, deps) {
 
   if (cls.type === 'PURCHASE_INVOICE' || cls.type === 'EXPENSE') {
     // Scanner-Stapel: mehrere Rechnungen in EINER PDF → in einzelne Dateien schneiden, jede wird für sich gelesen
-    if (await trySplit(id, rec, buf, cls, deps)) return;
-    let ex = null, err = null;
-    try { ex = await deps.extractInvoice({ files: [b64], mimeTypes: [rec.mime] }); }
-    catch (e) {
-      err = (str(e && (e.code || e.message)) + (e && e.detail ? ' (' + str(e.detail) + ')' : '')).slice(0, 120);
-      // Leser hat etwas erkannt, aber Summen passen nicht / Gegenprüfung fiel aus → Daten behalten, Warnung bleibt sichtbar (Inhaber prüft)
-      if (e && e.candidate && typeof e.candidate === 'object') ex = e.candidate;
+    let ex = rec.preExtracted || null, err = null;
+    if (!ex) {
+      if (await trySplit(id, rec, buf, cls, deps)) return;
+      // mehrere Kassenbons auf einer gescannten Seite → je Bon ein eigener Eingang; ein einzelner Bon wird direkt übernommen
+      const receipts = await readReceipts(id, rec, b64, cls, deps);
+      if (receipts && receipts.length >= 2) { splitReceipts(id, rec, buf, cls, receipts, deps); return; }
+      if (receipts && receipts.length === 1) ex = receipts[0];
     }
+    if (!ex) {
+      const waits = Array.isArray(deps.timeoutRetryDelays) ? deps.timeoutRetryDelays : [15000];
+      for (let k = 0; ; k++) {
+        try { ex = await deps.extractInvoice({ files: [b64], mimeTypes: [rec.mime] }); err = null; break; }
+        catch (e) {
+          err = (str(e && (e.code || e.message)) + (e && e.detail ? ' (' + str(e.detail) + ')' : '')).slice(0, 120);
+          // Leser hat etwas erkannt, aber Summen passen nicht / Gegenprüfung fiel aus → Daten behalten, Warnung bleibt sichtbar (Inhaber prüft)
+          if (e && e.candidate && typeof e.candidate === 'object') { ex = e.candidate; break; }
+          // Zeitlimit: einmal nach kurzer Pause nochmal (Gemini ist oft nur kurz langsam)
+          if (k >= waits.length || !/TIMEOUT/.test(err)) break;
+          await new Promise(r => setTimeout(r, waits[k]));
+        }
+      }
+    }
+    if (ex && ex.receiptKind === 'FUEL' && cls.by !== 'OWNER') cls = { ...cls, type: 'EXPENSE', category: 'VEHICLE', reason: 'RECEIPT_FUEL' };
     cls = refineInvoiceType(cls, ex);
     if (cls.type === 'PLATFORM_STATEMENT') return routeTo(id, rec, buf, cls, deps);
     const kind = ex ? docKindOf(ex) : null;
@@ -549,6 +632,62 @@ async function approve(id, by, deps, opts = {}) {
   return out;
 }
 
+// ---------- Automatisch buchen (nur Sammler-Belege, Wunsch des Inhabers 2026-12-03) ----------
+// Gebucht wird nur, wenn ALLE drei Prüfungen bestehen:
+//   1) Rechnungsleser (2 Modelle + eigene Plausibilität) ohne Warnung,
+//   2) zweite, unabhängige Lesung derselben Datei: Rechnungsnummer, Datum und Brutto gleich,
+//   3) dieselben Regeln wie beim Klick «Freigeben» (Pflichtfelder, Netto+MwSt=Brutto, keine Doppelte, keine fehlende Seite).
+// Sonst bleibt der Beleg wie immer im Eingang (mit Grund). Gebuchte Rechnungen tragen «KI-geprüft, persönliche Prüfung offen».
+const AUTO_CHECKS = ['READER_TWO_MODELS', 'SECOND_READ_MATCH', 'APPROVAL_RULES'];
+async function autoBook(id, deps) {
+  const { readData, updateData, newId, docsDir, now = () => new Date().toISOString() } = deps;
+  const rec = (readData().documentInbox || []).find(r => r.id === id); if (!rec) return { ok: false, reason: 'NOT_FOUND' };
+  const fail = reason => { patch(deps, id, r => { r.autoBook = { ok: false, reason, at: now() }; }); return { ok: false, reason }; };
+  if (rec.status !== 'ROUTED' || !rec.target || rec.target.kind !== 'INVOICE') return fail('NOT_AN_INVOICE');
+  if (rec.error) return fail('READ_WARNING');
+  const inv = (readData().invoices || []).find(q => q.id === rec.target.id);
+  if (!inv || str(inv.status).toUpperCase() !== 'DRAFT') return fail('NO_DRAFT');
+  if (!(Number(inv.totalAmount) > 0)) return fail('NO_POSITIVE_TOTAL');
+  let ex2 = null;
+  try { ex2 = await deps.extractInvoice({ files: [fs.readFileSync(path.join(docsDir, rec.file)).toString('base64')], mimeTypes: [rec.mime] }); }
+  catch (e) { return fail('SECOND_READ_FAILED'); }
+  const ref = rec.routedAt || rec.createdAt, day2 = ex2 ? plausibleDay(isoDay(ex2.invoiceDate), ref) || plausibleDay(isoDay(ex2.deliveryDate), ref) : null;
+  const diff = !ex2 ? ['all'] : [
+    normNo(ex2.invoiceNumber) !== normNo(inv.invoiceNumber) && 'invoiceNumber',
+    day2 !== (inv.invoiceDate || null) && 'invoiceDate',
+    Math.round(Number(toEuro(ex2.grossAmount)) * 100) !== Math.round(Number(inv.totalAmount) * 100) && 'totalAmount'].filter(Boolean);
+  if (diff.length) return fail('SECOND_READ_MISMATCH:' + diff.join(','));
+  const by = 'KI · Sammler ' + ((rec.collector && rec.collector.platform) || '?');
+  const r = await approve(id, by, deps);
+  if (!r || r.status !== 200) return fail('RULES:' + ((r && r.body && (r.body.code || r.body.error)) || 'FAILED'));
+  const at = now();
+  updateData(d => {
+    const i = (d.invoices || []).find(q => q.id === rec.target.id);
+    if (i) i.aiReview = { status: 'AI_CHECKED', personalReview: false, checks: AUTO_CHECKS, checkedAt: at, by };
+    const x = (d.documentInbox || []).find(q => q.id === id);
+    if (x) x.autoBook = { ok: true, at, invoiceId: rec.target.id, checks: AUTO_CHECKS };
+    (d.auditEvents ??= []).push({ id: newId('audit'), type: 'INVOICE_AUTO_BOOKED', entityId: rec.target.id, createdAt: at, details: { by, inboxId: id, checks: AUTO_CHECKS, invoiceNumber: inv.invoiceNumber || null, totalAmount: Number(inv.totalAmount) } });
+  });
+  return { ok: true };
+}
+
+// Inhaber hat eine automatisch gebuchte Rechnung selbst angeschaut → Hinweis «persönliche Prüfung offen» weg
+function markReviewed(invoiceId, by, deps) {
+  const { updateData, newId, now = () => new Date().toISOString() } = deps;
+  let out = { status: 404, body: { error: 'NOT_FOUND', code: 'NOT_FOUND' } };
+  updateData(d => {
+    const inv = (d.invoices || []).find(q => q.id === invoiceId); if (!inv) return;
+    if (!inv.aiReview) { out = { status: 409, body: { error: 'NOT_AUTO_BOOKED', code: 'NOT_AUTO_BOOKED' } }; return; }
+    if (inv.aiReview.personalReview) { out = { status: 200, body: { ok: true, already: true } }; return; }
+    const at = now();
+    Object.assign(inv.aiReview, { personalReview: true, reviewedAt: at, reviewedBy: by });
+    for (const x of d.documentInbox || []) if (x.autoBook && x.autoBook.invoiceId === invoiceId) Object.assign(x.autoBook, { reviewedAt: at, reviewedBy: by });
+    (d.auditEvents ??= []).push({ id: newId('audit'), type: 'INVOICE_PERSONALLY_REVIEWED', entityId: invoiceId, createdAt: at, details: { by } });
+    out = { status: 200, body: { ok: true } };
+  });
+  return out;
+}
+
 // ---------- Typ ändern (vorheriger Entwurf wird storniert, nie gelöscht) ----------
 function retype(id, choice, by, deps) {
   const { updateData, newId, now = () => new Date().toISOString() } = deps;
@@ -605,7 +744,7 @@ function dismiss(id, by, deps) {
   return out;
 }
 
-const view = r => ({ id: r.id, filename: r.filename, source: r.source, role: r.role, uploadedBy: r.uploadedBy ? r.uploadedBy.name || null : null, status: r.status, classification: r.classification, target: r.target, error: r.error, summary: r.summary || null, splitCheck: r.splitCheck || undefined, createdAt: r.createdAt, routedAt: r.routedAt || null, approvedAt: r.approvedAt || null,
+const view = r => ({ id: r.id, filename: r.filename, source: r.source, role: r.role, uploadedBy: r.uploadedBy ? r.uploadedBy.name || null : null, status: r.status, classification: r.classification, target: r.target, error: r.error, summary: r.summary || null, splitCheck: r.splitCheck || undefined, createdAt: r.createdAt, routedAt: r.routedAt || null, approvedAt: r.approvedAt || null, collector: r.collector || undefined, autoBook: r.autoBook || undefined, receiptIndex: r.receiptIndex || undefined,
   bank: r.bank ? { bankName: r.bank.bankName, periodFrom: r.bank.periodFrom, periodTo: r.bank.periodTo, balanceCheck: r.bank.balanceCheck, transactions: (r.bank.transactions || []).slice(0, 200) } : undefined });
 
 // Telegram-Texte: Partner bekommt NIE Details (nur «angekommen»), Inhaber bekommt Typ/Ziel
@@ -618,9 +757,12 @@ function receivedText(role, ids) {
 function ownerRoutedText(rec) {
   const c = rec.classification || {}, who = rec.uploadedBy && rec.uploadedBy.name ? ' من ' + rec.uploadedBy.name : '';
   const head = `🧾 مستند${who}: ${rec.filename}`;
+  if (rec.autoBook && rec.autoBook.ok) { const s = rec.summary || {}; return `${head}\n🤖 انحجزت أوتوماتيك بعد 3 فحوصات (${[s.supplierName, s.invoiceNumber, s.totalAmount != null ? s.totalAmount + ' €' : ''].filter(Boolean).join(' · ')}).\n👀 لسا بدها فحص شخصي منك — بتلاقيها بالمحاسبة عليها إشارة 🤖.`; }
+  if (rec.autoBook && !rec.autoBook.ok) return `${head}\n⚠️ ما انحجزت أوتوماتيك (${rec.autoBook.reason}) — بانتظارك بـ «المستندات الواردة».`;
   if (rec.status === 'NEEDS_TYPE') return `${head}\n❓ ما عرفت نوعو — افتح «المستندات الواردة» بالمحاسبة واختار النوع.`;
   if (rec.status === 'FAILED') return `${head}\n⚠️ ما زبطت القراءة (${rec.error || '?'}) — الملف محفوظ بـ «المستندات الواردة».`;
   if (rec.status === 'DUPLICATE') return `${head}\n↩️ هالكشف محفوظ من قبل.`;
+  if (rec.status === 'SPLIT' && rec.summary && Array.isArray(rec.summary.receipts)) return `${head}\n✂️ عالورقة ${rec.summary.receipts.length} إيصالات: ${rec.summary.receipts.map(x => [x.supplierName, x.totalAmount != null ? x.totalAmount + ' €' : ''].filter(Boolean).join(' ')).join(' · ')} — كل واحد صار مسودة لحالو.`;
   if (rec.status === 'SPLIT') return `${head}\n✂️ فيه ${(rec.summary && rec.summary.parts) || 'كذا'} مستندات بنفس الملف — انقسم لملفات منفصلة، وكل وحدة عم تنقرا لحالها.`;
   if (rec.status === 'MERGED') { const p = (rec.summary && rec.summary.pages) || {}; return `${head}\n🔗 صفحة تابعة لفاتورة موجودة — انضمّت إلها${p.count ? ` (${p.files} من ${p.count} صفحات)` : ''}.`; }
   if (rec.status === 'FILED') { const s = rec.summary || {}; return `${head}\n📎 ${s.documentKind === 'ORDER_CONFIRMATION' ? 'إشعار طلب' : 'ورقة توصيل (Lieferschein)'} — انحفظت كمرجع بس، مش فاتورة، فما بتدخل بالمصاريف${s.linkedInvoiceNumber ? `\n🔗 تابعة للفاتورة المجمّعة ${s.linkedInvoiceNumber}` : ''}.`; }
@@ -633,18 +775,19 @@ function ownerRoutedText(rec) {
 const CLASSIFY_SCHEMA = { type: 'object', properties: {
   docType: { type: 'string', enum: [...TYPES, 'OTHER'] }, platform: { type: ['string', 'null'], enum: [...PLATFORMS, null] },
   expenseCategory: { type: ['string', 'null'], enum: [...EXPENSE_CATS, null] }, supplierName: { type: ['string', 'null'] },
-  confidence: { type: 'number' }, reason: { type: ['string', 'null'] } }, required: ['docType', 'confidence'] };
+  confidence: { type: 'number' }, reason: { type: ['string', 'null'] }, receiptCount: { type: ['integer', 'null'] } }, required: ['docType', 'confidence'] };
 const CLASSIFY_PROMPT = 'Du sortierst Belege eines Restaurants in Deutschland. Bestimme NUR die Art des Dokuments:\n'
   + 'PURCHASE_INVOICE = Einkaufsrechnung für Waren (Lebensmittel, Getränke, Verpackung, Reinigung) von einem Lieferanten — auch Sammelrechnung, Lieferschein oder Bestellnachweis eines Großhändlers. Artikel mit Markennamen (z. B. «LANCH», «Loco Chicken») auf einem Großhändler-Beleg (z. B. The Pool / Chefs Culinar) sind Wareneinkauf, KEINE Plattform-Abrechnung.\n'
   + 'EXPENSE = Rechnung für Betriebskosten: Miete, Strom, Gas, Wasser, Internet/Telefon, Versicherung, Wartung/Reparatur, Werbung, Fahrzeug, Bankgebühren — auch Gebühren-/Abgabenbescheide von Behörden (Stadt, Gemeinde, Finanzamt, Gewerbeamt, Ordnungsamt): dann expenseCategory = FEES.\n'
   + 'PLATFORM_STATEMENT = Abrechnung/Auszahlung/Provisionsrechnung eines Lieferportals (Lieferando/Takeaway, Uber Eats, Wolt, Sides/Loco, Lanch, Just Virtual).\n'
   + 'BANK_STATEMENT = Kontoauszug / Umsatzliste einer Bank.\nOTHER = etwas anderes, z. B. private Briefe, Genehmigungen/Bescheide ohne Zahlungsaufforderung, Werbung, Verträge.\n'
+  + 'receiptCount = Anzahl getrennter Belege/Kassenbons auf dem Dokument (z. B. 3, wenn drei Kassenzettel verschiedener Geschäfte nebeneinander gescannt sind; sonst 1). Bei mehreren Bons supplierName = alle Geschäfte mit « / » getrennt.\n'
   + 'confidence 0..1 ehrlich angeben. Erfinde nichts. Rufe das Tool classify_document genau einmal auf.';
 // Belegart mit Gemini (gleiche Schlüssel-Reihenfolge wie beim Lesen: gratis zuerst, bezahlt zuletzt). Gemini-Schema kennt kein «null» im enum → nullable.
 const GEMINI_CLASSIFY_SCHEMA = { type: 'object', properties: {
   docType: { type: 'string', enum: [...TYPES, 'OTHER'] }, platform: { type: 'string', nullable: true, enum: [...PLATFORMS] },
   expenseCategory: { type: 'string', nullable: true, enum: [...EXPENSE_CATS] }, supplierName: { type: 'string', nullable: true },
-  confidence: { type: 'number' }, reason: { type: 'string', nullable: true } }, required: ['docType', 'confidence'] };
+  confidence: { type: 'number' }, reason: { type: 'string', nullable: true }, receiptCount: { type: 'integer', nullable: true } }, required: ['docType', 'confidence'] };
 async function classifyWithGemini(b64, mime, filename, { gemini = require('./invoice-extraction-provider.js').geminiJson } = {}) {
   try {
     return await gemini({ prompt: CLASSIFY_PROMPT.replace('Rufe das Tool classify_document genau einmal auf.', 'Antworte nur mit JSON gemäß Schema.') + '\nDateiname: ' + str(filename).slice(0, 120),
@@ -669,4 +812,4 @@ async function classifyWithClaude(b64, mime, filename, { env = process.env, fetc
   } finally { clearTimeout(timer); }
 }
 
-module.exports = { isoDay, plausibleDay, repairDraftDates, pdfPageCount,segmentWithGemini, pageInfoFor,findPageMate, classifyWithClaude, classifyWithGemini, classifyAuto, TYPES, EXPENSE_CATS, PLATFORMS, MAX_FILES, MIN_CONFIDENCE, classifyByRules, normalizeAi, decide, refineInvoiceType, parseBankCsv, draftInvoice, approveInvoiceDraft, accept, kick, processOne, approve, retype, dismiss, view, receivedText, ownerRoutedText, platformOf, expenseOf, DOC_KINDS, docKindOf, findDuplicates, sameSupplier };
+module.exports = { isoDay, plausibleDay, repairDraftDates, pdfPageCount,segmentWithGemini, pageInfoFor,findPageMate, classifyWithClaude, classifyWithGemini, classifyAuto, TYPES, EXPENSE_CATS, PLATFORMS, MAX_FILES, MIN_CONFIDENCE, classifyByRules, normalizeAi, decide, refineInvoiceType, parseBankCsv, draftInvoice, approveInvoiceDraft, accept, kick, processOne, approve, autoBook, markReviewed, AUTO_CHECKS, retype, reread, multiReceipt, receiptCls, dismiss, view, receivedText, ownerRoutedText, platformOf, expenseOf, DOC_KINDS, docKindOf, findDuplicates, sameSupplier };

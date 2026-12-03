@@ -75,7 +75,7 @@ function render(){
   $('#invoices-list').innerHTML=visibleInvoices.map(x=>{
     const s=state.suppliers.find(y=>y.id===x.supplierId);
     const total=Number(x.totalAmount??(Number(x.totalCents||0)/100));
-    return `<tr><td>${x.invoiceNumber}</td><td>${s?.name|| (x.source==='MANAGER_DEMO'?'Flamo Manager · تجريبية':'')}</td><td>${x.invoiceDate||x.createdAt?.slice(0,10)||''}</td><td>${x.deliveryDate||''}</td><td>${total.toFixed(2)} €</td><td>${x.status==='POSTED'?'Gebucht':x.status==='APPROVED'?'✅ معتمدة للمحاسبة':'Entwurf'}</td><td>${x.source==='MANAGER_DEMO'?'فاتورة مدير':(x.status==='POSTED'?'—':`${x.status==='DRAFT'||!x.status?`<button data-approve="${x.id}">اعتمد للمحاسبة</button> `:''}<button data-post="${x.id}">Wareneingang buchen</button>`)}</td></tr>`
+    return `<tr><td>${x.invoiceNumber}</td><td>${s?.name|| (x.source==='MANAGER_DEMO'?'Flamo Manager · تجريبية':'')}</td><td>${x.invoiceDate||x.createdAt?.slice(0,10)||''}</td><td>${x.deliveryDate||''}</td><td>${total.toFixed(2)} €</td><td>${x.status==='POSTED'?'Gebucht':x.status==='APPROVED'?'✅ معتمدة للمحاسبة':'Entwurf'}${x.aiReview?(x.aiReview.personalReview?`<br><small>👀 انفحصت شخصياً (${x.aiReview.reviewedBy||'—'})</small>`:`<br><small title="${x.aiReview.by||''}">🤖 انفحصت بالـ AI — بدها فحص شخصي</small> <button data-reviewed="${x.id}">فحصتها بنفسي</button>`):''}</td><td>${x.source==='MANAGER_DEMO'?'فاتورة مدير':(x.status==='POSTED'?'—':`${x.status==='DRAFT'||!x.status?`<button data-approve="${x.id}">اعتمد للمحاسبة</button> `:''}<button data-post="${x.id}">Wareneingang buchen</button>`)}</td></tr>`
   }).join('')||'<tr><td colspan="7">لا توجد فواتير في العرض الحالي.</td></tr>';
   $('#movements-list').innerHTML=state.stockMovements.map(x=>`<tr><td>${x.createdAt||''}</td><td>${state.inventoryItems.find(y=>y.id===x.inventoryItemId)?.name||''}</td><td>${x.type}</td><td>${x.quantity||0} ${x.unit||''}</td><td>${x.referenceId||''}</td><td>${x.notes||''}</td></tr>`).join('');
   $('#summary').textContent=`${state.inventoryItems.length} Zutaten · ${state.suppliers.length} Lieferanten · ${state.invoices.length} Rechnungen · ${state.stockMovements.length} Bewegungen`
@@ -169,6 +169,13 @@ $('#invoice-form').onsubmit=async e=>{
 };
 document.body.onclick=async e=>{
   // Für die Buchhaltung freigeben (ohne Lagerbuchung) → zählt in GuV/EÜR
+  // automatisch gebuchte Rechnung (Sammler) selbst angeschaut → Hinweis «persönliche Prüfung offen» weg
+  const rv=e.target.closest('[data-reviewed]');
+  if(rv){
+    const r=await fetch('/api/doc-router/'+encodeURIComponent(rv.dataset.reviewed)+'/reviewed',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'});
+    $('#status').textContent=r.ok?'👀 تسجّل إنك فحصتها':'⚠️ ما زبط ('+r.status+')';
+    return load()
+  }
   const ap=e.target.closest('[data-approve]');
   if(ap){
     const r=await fetch('/api/accounting/invoices/approve',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({invoiceId:ap.dataset.approve})});
