@@ -148,9 +148,17 @@ const isoDay = v => (/^\d{4}-\d{2}-\d{2}/.test(str(v)) ? str(v).slice(0, 10) : '
 const pageNo = v => { const n = Math.round(Number(v)); return Number.isFinite(n) && n > 0 ? n : null; };
 const sameNo = (a, b) => !!a && !!b && (a === b || (!!coreNo(a) && coreNo(a) === coreNo(b)));
 const docOf = (d, inv) => (d.documents || []).find(x => (inv.documentId && x.id === inv.documentId) || x.invoiceId === inv.id);
-// wie viele Seiten liegen schon da, wie viele sollten es sein
+// Seiten in EINER Datei: Scanner legen oft alle Seiten einer Rechnung in ein PDF (sonst Fehlalarm «1 von 2 Seiten»)
+function pdfPageCount(buf) {
+  if (!buf || buf.length < 5 || buf.toString('latin1', 0, 5) !== '%PDF-') return 1;
+  const s = buf.toString('latin1'), pages = (s.match(/\/Type\s*\/Page(?![s\w])/g) || []).length;
+  const counts = (s.match(/\/Count\s+(\d+)/g) || []).map(x => Number(x.replace(/\D+/g, ''))).filter(n => n > 0 && n < 500);
+  return Math.max(1, pages || (counts.length ? Math.max(...counts) : 1));
+}
+// wie viele Seiten liegen schon da (Seiten in den Dateien, nicht Anzahl Dateien), wie viele sollten es sein
 function pageInfoFor(d, inv) {
-  const doc = docOf(d, inv), files = doc ? (doc.pageMeta || doc.pageFiles || []).length || 1 : 1, count = pageNo(inv.pageCount);
+  const doc = docOf(d, inv), count = pageNo(inv.pageCount);
+  const files = doc ? (doc.pageMeta ? doc.pageMeta.reduce((s, m) => s + (pageNo(m.pages) || 1), 0) : (doc.pageFiles || []).length) || 1 : 1;
   return { files, count: count > 1 ? count : null, missing: !!(count > 1 && files < count), numbers: doc && doc.pageMeta ? doc.pageMeta.map(m => m.n).filter(Boolean) : [] };
 }
 // bestehender, noch nicht freigegebener Entwurf derselben Rechnung (gleicher Lieferant + Nummer), zu dem diese Seite passt
@@ -178,7 +186,7 @@ function mergePage(d, mate, ex, rec, pageFile, at) {
   if (!inv.deliveryDate && isoDay(ex.deliveryDate)) inv.deliveryDate = isoDay(ex.deliveryDate);
   if (pageNo(ex.pageCount) > (pageNo(inv.pageCount) || 0)) inv.pageCount = pageNo(ex.pageCount);
   const meta = doc.pageMeta || (doc.pageFiles || []).map((f, i) => ({ file: f, n: i === 0 ? pageNo(mate.rec.summary && mate.rec.summary.pageNumber) : null, name: (doc.originalFilenames || [])[i] || '' }));
-  meta.push({ file: pageFile, n: pageNo(ex.pageNumber), name: rec.filename });
+  meta.push({ file: pageFile, n: pageNo(ex.pageNumber), name: rec.filename, pages: rec.pdfPages > 1 ? rec.pdfPages : undefined });
   meta.sort((a, b) => (a.n || 99) - (b.n || 99));
   doc.pageMeta = meta; doc.pageFiles = meta.map(m => m.file); doc.originalFilenames = meta.map(m => m.name);
   inv.updatedAt = at;
@@ -318,7 +326,8 @@ async function routeTo(id, rec, buf, cls0, deps) {
     cls = refineInvoiceType(cls, ex);
     if (cls.type === 'PLATFORM_STATEMENT') return routeTo(id, rec, buf, cls, deps);
     const kind = ex ? docKindOf(ex) : null;
-    const docId = newId('doc'), pageFile = docId + '_001' + path.extname(rec.file);
+    const docId = newId('doc'), pageFile = docId + '_001' + path.extname(rec.file), pdfPages = pdfPageCount(buf);
+    rec = { ...rec, pdfPages };
     fs.copyFileSync(path.join(docsDir, rec.file), path.join(docsDir, pageFile));
     const base = { id: docId, originalFilenames: [rec.filename], pageFiles: [pageFile], createdAt: at, capturedAt: at, source: rec.source === 'TELEGRAM' ? 'TELEGRAM' : 'UPLOAD', routedFrom: id, notes: rec.caption || '' };
     // Lieferschein / Bestellnachweis: nur als Nachweis ablegen (keine Rechnung). Wählt der Inhaber selbst «Einkauf», wird trotzdem ein Entwurf angelegt.
@@ -346,7 +355,7 @@ async function routeTo(id, rec, buf, cls0, deps) {
         (d.auditEvents ??= []).push({ id: newId('audit'), type: 'DOCUMENT_PAGE_MERGED', entityId: id, createdAt: at, details: { into: mate.rec.id, invoiceId: mate.inv.id, documentId: mate.doc.id, pageNumber: pageNo(ex.pageNumber), pages: info.files, of: info.count } });
         return;
       }
-      const doc = { ...base, type: cls.type === 'EXPENSE' ? 'EXPENSE_INVOICE' : 'SUPPLIER_INVOICE', accountingType: cls.type === 'EXPENSE' ? 'EXPENSE' : 'PURCHASE', supplierId: null, invoiceId: null, extractionStatus: ex ? 'EXTRACTED' : 'NOT_RUN', pageMeta: [{ file: pageFile, n: ex ? pageNo(ex.pageNumber) : null, name: rec.filename }] };
+      const doc = { ...base, type: cls.type === 'EXPENSE' ? 'EXPENSE_INVOICE' : 'SUPPLIER_INVOICE', accountingType: cls.type === 'EXPENSE' ? 'EXPENSE' : 'PURCHASE', supplierId: null, invoiceId: null, extractionStatus: ex ? 'EXTRACTED' : 'NOT_RUN', pageMeta: [{ file: pageFile, n: ex ? pageNo(ex.pageNumber) : null, name: rec.filename, pages: pdfPages > 1 ? pdfPages : undefined }] };
       (d.documents ??= []).push(doc);
       let dups = [], linked = 0, dupOf = null;
       if (ex) {
@@ -366,7 +375,7 @@ async function routeTo(id, rec, buf, cls0, deps) {
       Object.assign(r, { status: dupOf ? 'DUPLICATE' : 'ROUTED', classification: kind ? { ...cls, documentKind: kind } : cls, routedAt: at, error: ex && !err ? null : (err || 'READ_FAILED'), target: invoiceId ? { kind: 'INVOICE', id: invoiceId, documentId: docId } : { kind: 'DOCUMENT', id: docId },
         summary: ex ? { supplierName: str(ex.supplierName) || null, invoiceNumber: str(ex.invoiceNumber) || null, invoiceDate: str(ex.invoiceDate).slice(0, 10) || null, totalAmount: toEuro(ex.grossAmount), documentKind: kind,
           includedDeliveryNotes: relatedOf(ex).length || null, linkedDeliveryNotes: linked || null, duplicates: dups.length ? dups : null, duplicateOf: dupOf,
-          pageNumber: pageNo(ex.pageNumber), pages: pageNo(ex.pageCount) > 1 ? { files: 1, count: pageNo(ex.pageCount) } : null } : null });
+          pageNumber: pageNo(ex.pageNumber), pages: pageNo(ex.pageCount) > 1 ? { files: pdfPages, count: pageNo(ex.pageCount) } : null } : null });
       (d.auditEvents ??= []).push({ id: newId('audit'), type: 'DOCUMENT_ROUTED', entityId: id, createdAt: at, details: { type: cls.type, category: cls.category || null, by: cls.by, confidence: cls.confidence, invoiceId, documentId: docId, documentKind: kind, possibleDuplicates: dups.length, duplicateOf: dupOf ? dupOf.invoiceId : undefined } });
     });
     return;

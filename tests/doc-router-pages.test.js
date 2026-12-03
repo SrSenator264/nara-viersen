@@ -163,3 +163,12 @@ test('Gebührenbescheid einer Behörde → Ausgabe, Kategorie FEES (Erkennung + 
   const c2 = DR.decide(null, DR.normalizeAi({ docType: 'EXPENSE', supplierName: 'Finanzamt Viersen', confidence: 0.9 }));
   assert.equal(c2.category, 'FEES');
 });
+test('Scanner legt beide Seiten in EIN PDF → kein Fehlalarm «1 von 2», Freigabe ohne Rückfrage', async () => {
+  const E = env(), two = Buffer.from('%PDF-1.4\n1 0 obj <</Type /Pages /Kids [2 0 R 3 0 R] /Count 2>>\n2 0 obj <</Type /Page>>\n3 0 obj <</Type/Page>>\n').toString('base64');
+  E.deps.extractInvoice = async () => ({ ...page1(), ...page2(), pageNumber: 1, pageCount: 2, lines: [line(1)] });
+  DR.accept([{ filename: 'Rechnung_20261201_0001.pdf', data: two }], { source: 'UPLOAD', role: 'OWNER' }, E.deps); await DR.kick(E.deps);
+  const a = E.data.documentInbox[0];
+  assert.deepEqual(a.summary.pages, { files: 2, count: 2 });
+  assert.equal(DR.pageInfoFor(E.data, E.data.invoices[0]).missing, false);
+  assert.equal((await DR.approve(a.id, 'Chef', E.deps)).status, 200);
+});
