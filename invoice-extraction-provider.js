@@ -119,7 +119,7 @@ async function extractChain({files=[],mimeTypes=[]}){
     try{const parsed=await withRetry(()=>extractClaude({files,mimeTypes}));if((Array.isArray(parsed.lines)&&parsed.lines.length)||isContinuation(parsed))return parsed;claudeEmpty=parsed;console.warn('[NARA][CLAUDE_INVOICE] keine Positionen, Fallback Gemini')}catch(error){claudeError=error;console.warn('[NARA][CLAUDE_INVOICE] Fehler, Fallback Gemini:',error.code||error.message);if(!process.env.GEMINI_API_KEY)throw claudeFail(error)}
   }
   // Gemini nur als Reserve: scheitert sie auch, zählt der Claude-Fehler (sonst stünde irreführend «GEMINI_UNAVAILABLE» da)
-  if(claudeError||claudeEmpty){try{return await extractGemini({files,mimeTypes,totalStarted,prepStarted})}catch(gemErr){if(claudeError)throw claudeFail(claudeError);
+  if(claudeError||claudeEmpty){try{return await extractGemini({files,mimeTypes,totalStarted,prepStarted})}catch(gemErr){if(claudeError)throw claudeFail(claudeError,gemErr);
     // Folgeseite ohne Positionen (nur Kopf/Summen, «Seite 2» nicht erkannt): Claudes Teil-Ergebnis behalten → Doc-Router hängt sie über die Rechnungsnummer an Seite 1
     if(String(claudeEmpty.invoiceNumber||'').trim()){console.warn('[NARA][CLAUDE_INVOICE] ohne Positionen übernommen (Folgeseite?)');return claudeEmpty}
     const e=Object.assign(new Error('Keine Positionen erkannt.'),{code:'CLAUDE_NO_LINES',cause:gemErr});throw e}}
@@ -129,7 +129,8 @@ async function extractChain({files=[],mimeTypes=[]}){
 const RETRY={delays:[5000,20000]};
 const transient=e=>!!e&&([408,409,429,500,502,503,504,529].includes(Number(e.status))||e.code==='CLAUDE_TIMEOUT'||e.code==='CLAUDE_EMPTY'||e.code==='GLM_TIMEOUT'||/fetch failed|ECONNRESET|ETIMEDOUT|ENOTFOUND/i.test(String(e.message||'')));
 async function withRetry(fn){for(let k=0;;k++){try{return await fn()}catch(e){if(!transient(e)||k>=RETRY.delays.length)throw e;const wait=Math.min(60000,Math.max(RETRY.delays[k],(Number(e.retryAfter)||0)*1000));console.warn('[NARA][CLAUDE_INVOICE] '+(e.code||e.status)+' → Wiederholung in '+Math.round(wait/1000)+' s');await new Promise(r=>setTimeout(r,wait))}}}
-const claudeFail=error=>Object.assign(new Error('AI invoice reading is temporarily unavailable. Your invoice data has not been changed. Please try again shortly.'),{code:error&&error.status?'CLAUDE_HTTP_'+error.status:(error&&error.code)||'CLAUDE_UNAVAILABLE',cause:error});
+// Fehlercode für die Inbox: Claude-Code + kurzer Grund (z. B. «credit balance is too low») + Gemini-Code, damit man sieht, woran es liegt
+const claudeFail=(error,gemErr)=>{const c=error&&error.status?'CLAUDE_HTTP_'+error.status:(error&&error.code)||'CLAUDE_UNAVAILABLE',why=String((error&&error.message)||'').replace(/^Claude HTTP \d+:?\s*/,'').replace(/\s+/g,' ').slice(0,60),g=gemErr?(gemErr.code||(gemErr.status?'GEMINI_HTTP_'+gemErr.status:'GEMINI_FAILED')):'';return Object.assign(new Error('AI invoice reading is temporarily unavailable. Your invoice data has not been changed. Please try again shortly.'),{code:c+(why?' ('+why+')':'')+(g?' | '+g:''),cause:error})};
 async function extractGemini({files=[],mimeTypes=[],totalStarted=Date.now(),prepStarted=Date.now()}){
   const keys=geminiKeys();
   if(!keys.length)throw Object.assign(new Error('Gemini API ist noch nicht konfiguriert.'),{code:'MISSING_KEY'});

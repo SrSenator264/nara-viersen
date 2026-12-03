@@ -22,13 +22,13 @@ test('529 zweimal, dann Erfolg → Rechnung gelesen', withEnv(async () => {
 
 test('dauerhaft 429, keine Gemini → Fehlercode CLAUDE_HTTP_429', withEnv(async () => {
   let calls = 0; global.fetch = async () => { calls++; return bad(429); };
-  await assert.rejects(P.extract({ files: ['AA=='], mimeTypes: ['application/pdf'] }), e => e.code === 'CLAUDE_HTTP_429');
+  await assert.rejects(P.extract({ files: ['AA=='], mimeTypes: ['application/pdf'] }), e => e.code.startsWith('CLAUDE_HTTP_429'));
   assert.equal(calls, 3);
 }));
 
 test('400 (kein vorübergehender Fehler) → keine Wiederholung', withEnv(async () => {
   let calls = 0; global.fetch = async () => { calls++; return bad(400); };
-  await assert.rejects(P.extract({ files: ['AA=='], mimeTypes: ['application/pdf'] }), e => e.code === 'CLAUDE_HTTP_400');
+  await assert.rejects(P.extract({ files: ['AA=='], mimeTypes: ['application/pdf'] }), e => e.code.startsWith('CLAUDE_HTTP_400'));
   assert.equal(calls, 1);
 }));
 
@@ -43,5 +43,5 @@ test('Folgeseite: Claude liest Nummer ohne Positionen, Gemini fällt aus → Tei
 test('Claude kaputt, Gemini auch → Claude-Fehler wird gemeldet, nicht GEMINI_UNAVAILABLE', withEnv(async () => {
   process.env.GEMINI_API_KEY = 'g';
   global.fetch = async url => String(url).includes('anthropic') || String(url).includes('/v1/messages') ? bad(529) : bad(503);
-  await assert.rejects(P.extract({ files: ['AA=='], mimeTypes: ['application/pdf'] }), e => e.code === 'CLAUDE_HTTP_529');
+  await assert.rejects(P.extract({ files: ['AA=='], mimeTypes: ['application/pdf'] }), e => e.code.startsWith('CLAUDE_HTTP_529') && e.code.includes('| GEMINI_UNAVAILABLE') && e.code.includes('(Overloaded)'));
 }));
