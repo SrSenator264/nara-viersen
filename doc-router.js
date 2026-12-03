@@ -234,7 +234,8 @@ function approveInvoiceDraft(d, invoiceId, by, now, newId) {
   const gross = Number(inv.totalAmount), net = inv.netAmount == null || inv.netAmount === '' ? null : Number(inv.netAmount), vat = inv.vatAmount == null || inv.vatAmount === '' ? null : Number(inv.vatAmount);
   const missing = [!inv.supplierId && !inv.supplierName && 'supplier', !/^\d{4}-\d{2}-\d{2}$/.test(str(inv.invoiceDate)) && 'invoiceDate', !(Number.isFinite(gross) && gross > 0) && 'totalAmount'].filter(Boolean);
   if (missing.length) return { status: 422, body: { error: 'MISSING_FIELDS', fields: missing } };
-  if (net != null && vat != null && Math.abs(Math.round((net + vat) * 100) - Math.round(gross * 100)) > 2) return { status: 422, body: { error: 'NET_VAT_MISMATCH', netAmount: net, vatAmount: vat, totalAmount: gross } };
+  // bis 5 Cent: Rundung des Lieferanten je Position (z. B. Meledi 712,59 + 72,21 ≠ 784,84 auf dem Beleg)
+  if (net != null && vat != null && Math.abs(Math.round((net + vat) * 100) - Math.round(gross * 100)) > 5) return { status: 422, body: { error: 'NET_VAT_MISMATCH', netAmount: net, vatAmount: vat, totalAmount: gross } };
   Object.assign(inv, { status: 'APPROVED', approvedAt: now, approvedBy: by, updatedAt: now });
   (d.auditEvents ??= []).push({ id: newId('audit'), type: 'INVOICE_APPROVED', entityId: inv.id, createdAt: now, details: { by, invoiceNumber: inv.invoiceNumber || null, supplierId: inv.supplierId || null, totalAmount: gross, via: 'DOC_ROUTER' } });
   return { status: 200, body: { ok: true, invoiceId: inv.id } };
