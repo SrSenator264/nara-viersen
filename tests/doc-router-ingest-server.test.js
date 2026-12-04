@@ -29,8 +29,16 @@ test('Sammler → /api/doc-router/ingest → automatisch gebucht mit KI-Markieru
   fs.writeFileSync(path.join(tmp, '.env'), 'SECRET_KEY=topsecret\n');
   const fakeLanch = path.join(tmp, 'fake-lanch.js');
   fs.writeFileSync(fakeLanch, "setTimeout(()=>{console.log('Server '+process.env.NARA_BASE_URL);console.log('[LANCH] OK · gesendet 0 · gefunden 0')},600)");
+  // gefälschtes schtasks: Aufgabe gibt es nur, wenn task-exists da ist; /run schreibt (wie NARA-LANCH-Jetzt.cmd /quiet) Marken ins Protokoll
+  const fakeTasks = path.join(tmp, 'fake-schtasks.js');
+  fs.writeFileSync(fakeTasks, `const fs=require('fs'),p=require('path'),a=process.argv.slice(2),flag=p.join(${JSON.stringify(tmp)},'task-exists');
+if(!fs.existsSync(flag))process.exit(1);
+fs.appendFileSync(p.join(${JSON.stringify(tmp)},'calls.txt'),a.join(' ')+'\\n');
+if(a[0]==='/run'){fs.mkdirSync(p.join(${JSON.stringify(tmp)},'logs'),{recursive:true});const L=p.join(${JSON.stringify(tmp)},'logs','lanch.log');fs.appendFileSync(L,'### LANCH Start\\n');
+ setTimeout(()=>{},0);require('child_process').spawn(process.execPath,['-e',"setTimeout(()=>require('fs').appendFileSync(process.argv[1],'2026-12-04 10:00:00 Profil belegt oder Browser fehlt: x\\\\n### LANCH Ende code=3\\\\n'),800)",L],{detached:true,stdio:'ignore'}).unref()}
+process.exit(0);`);
   const port = 6700 + Math.floor(Math.random() * 250), base = `http://127.0.0.1:${port}`;
-  const proc = spawn(process.execPath, ['server.js'], { cwd: tmp, env: { ...process.env, PORT: String(port), HOST: '127.0.0.1', NARA_SERVICE_KEY: 'svc-test-key', NARA_MANAGER_KEY: '', GEMINI_API_KEY: '', QONTO_LOGIN: '', QONTO_SECRET: '', NARA_INVOICE_PROVIDER: '', NARA_NO_MONITOR: '1', NARA_LANCH_SCRIPT: fakeLanch,
+  const proc = spawn(process.execPath, ['server.js'], { cwd: tmp, env: { ...process.env, PORT: String(port), HOST: '127.0.0.1', NARA_SERVICE_KEY: 'svc-test-key', NARA_MANAGER_KEY: '', GEMINI_API_KEY: '', QONTO_LOGIN: '', QONTO_SECRET: '', NARA_INVOICE_PROVIDER: '', NARA_NO_MONITOR: '1', NARA_LANCH_SCRIPT: fakeLanch, NARA_LANCH_SCHTASKS: fakeTasks,
     TELEGRAM_BOT_TOKEN: '', ANTHROPIC_API_KEY: 'test-key', ANTHROPIC_BASE_URL: 'http://127.0.0.1:' + ai.address().port }, stdio: 'ignore' });
   t.after(() => stopServer(proc, tmp));
   for (let i = 0; i < 60; i++) { try { await fetch(base + '/api/auth/me'); break; } catch { await new Promise(r => setTimeout(r, 150)); } }
@@ -70,6 +78,14 @@ test('Sammler → /api/doc-router/ingest → automatisch gebucht mit KI-Markieru
   assert.equal((await call('POST', '/api/doc-router/collect-lanch', {}, owner)).status, 409, 'läuft schon');
   let run;
   for (let i = 0; i < 60; i++) { run = (await call('GET', '/api/doc-router/collect-lanch', null, owner)).json; if (!run.running) break; await new Promise(r => setTimeout(r, 150)); }
-  assert.equal(run.code, 0); assert.match(run.last, /\[LANCH\] OK · gesendet 0/); assert.match(run.last, /127\.0\.0\.1:\d+/, 'Ladenrechner schickt an sich selbst');
+  assert.equal(run.code, 0); assert.equal(run.mode, 'DIRECT', 'ohne Aufgabe direkt'); assert.match(run.last, /\[LANCH\] OK · gesendet 0/); assert.match(run.last, /127\.0\.0\.1:\d+/, 'Ladenrechner schickt an sich selbst');
   assert.match(fs.readFileSync(path.join(tmp, 'logs', 'lanch.log'), 'utf8'), /Knopf Chef/);
+
+  // mit Aufgabe «Flamo LANCH»: Knopf startet die Aufgabe (Konto des Inhabers) und liest Ende/Code aus dem Protokoll
+  fs.writeFileSync(path.join(tmp, 'task-exists'), '1');
+  const st2 = await call('POST', '/api/doc-router/collect-lanch', {}, owner);
+  assert.equal(st2.status, 202); assert.equal(st2.json.mode, 'TASK');
+  for (let i = 0; i < 60; i++) { run = (await call('GET', '/api/doc-router/collect-lanch', null, owner)).json; if (!run.running) break; await new Promise(r => setTimeout(r, 200)); }
+  assert.equal(run.code, 3); assert.match(run.last, /Profil belegt/); assert.doesNotMatch(run.last, /Knopf Chef/, 'nur der neue Lauf');
+  assert.match(fs.readFileSync(path.join(tmp, 'calls.txt'), 'utf8'), /\/query \/tn Flamo LANCH\n\/run \/tn Flamo LANCH/);
 });

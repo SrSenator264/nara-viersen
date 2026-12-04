@@ -119,4 +119,7 @@ test('Passwort nie im Code/Repo: nur DPAPI-Datei außerhalb, Speicher-Skript lie
   assert.doesNotMatch(br, /console\.log\([^)]*pass/i, 'Passwort nie loggen');
   const setup = fs.readFileSync(path.join(root, 'Flamo-Sammler-Einrichten.cmd'), 'utf8');
   assert.match(setup, /Flamo LANCH/); assert.match(setup, /NARA-LANCH-Jetzt\.cmd/); assert.match(setup, /LANCH Rechnungen holen\.lnk/);
+  // Knopf in Flamo liest diese Marken; Umleitung VOR echo, sonst wird «code=1>>» als Handle gelesen
+  const jetzt = fs.readFileSync(path.join(root, 'NARA-LANCH-Jetzt.cmd'), 'utf8');
+  assert.match(jetzt, /^>> logs\\lanch\.log echo ### LANCH Start/m); assert.match(jetzt, /^>> logs\\lanch\.log echo ### LANCH Ende code=%RC%/m);
 });

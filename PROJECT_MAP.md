@@ -1,6 +1,6 @@
 # PROJECT_MAP — Flamo (automatisch erzeugt)
 
-Stand: 2026-12-03. Neu erzeugen: `node scripts/project-map.mjs`. Nicht von Hand bearbeiten.
+Stand: 2026-12-04. Neu erzeugen: `node scripts/project-map.mjs`. Nicht von Hand bearbeiten.
 
 ## Seiten (HTML) (39)
 
@@ -263,7 +263,7 @@ Stand: 2026-12-03. Neu erzeugen: `node scripts/project-map.mjs`. Nicht von Hand 
 - `NARA-Autostart-Komplett.ps1` — NARA-Autostart-Komplett.ps1  (Flamo Shop-PC: alles startet von selbst)
 - `NARA-Demo-Loeschen.cmd`
 - `NARA-Demo.cmd` — Demo-Bestellungen fuer Kueche/Live Orders/Fahrer. "NARA-Demo.cmd clear" loescht sie wieder (storniert).
-- `NARA-LANCH-Jetzt.cmd` — LANCH-Rechnungen jetzt abholen und an Flamo schicken (Belege-Eingang). Woechentlich vom Aufgabenplaner mit /quiet.
+- `NARA-LANCH-Jetzt.cmd` — LANCH-Rechnungen jetzt abholen und an Flamo schicken (Belege-Eingang).
 - `NARA-LANCH-Login.cmd` — LANCH einmal pro PC einrichten: 1) optional Zugangsdaten verschluesselt speichern (Auto-Login)  2) Fenster: selbst anmelden, dann schliessen.
 - `NARA-Lieferando.cmd` — NARA Lieferando-Bridge: liest die Live-Bestellungen (Playwright) und schickt sie an die Kasse.
 - `NARA-Owner-Wiederherstellen.cmd` — Inhaber-Rolle zurueckholen (nur auf diesem PC).

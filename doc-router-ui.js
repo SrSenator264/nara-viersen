@@ -52,6 +52,7 @@
     lanchRun: { de: 'LANCH wird abgefragt …', ar: 'عم نسحب من LANCH …', en: 'Fetching from LANCH …' },
     lanchDone: { de: 'LANCH fertig: {r}', ar: 'خلص LANCH: {r}', en: 'LANCH done: {r}' },
     lanchFail: { de: 'LANCH ging nicht ({r}) — Protokoll: logs/lanch.log', ar: 'LANCH ما زبط ({r}) — السجل: logs/lanch.log', en: 'LANCH failed ({r}) — log: logs/lanch.log' },
+    lanchSetup: { de: 'Auf dem Ladenrechner einmal Flamo-Sammler-Einrichten.cmd starten.', ar: 'شغّل Flamo-Sammler-Einrichten.cmd مرة وحدة على جهاز المحل.', en: 'Run Flamo-Sammler-Einrichten.cmd once on the shop PC.' },
     askDup: { de: 'Achtung, möglicherweise doppelt:\n{l}\n\nTrotzdem freigeben?', ar: 'انتبه، ممكن تكون مكررة:\n{l}\n\nبدك تعتمدها رغم هيك؟', en: 'Careful, possibly a duplicate:\n{l}\n\nApprove anyway?' },
     approve: { de: 'Freigeben', ar: 'اعتمد', en: 'Approve' }, open: { de: 'Öffnen', ar: 'افتح', en: 'Open' }, retype: { de: 'Art ändern', ar: 'غيّر النوع', en: 'Change type' }, apply: { de: 'Übernehmen', ar: 'طبّق', en: 'Apply' },
     review: { de: 'In «Rechnung prüfen» öffnen (Lesen fehlgeschlagen oder Positionen prüfen)', ar: 'افتحها بـ «مراجعة الفواتير» (القراءة ناقصة أو لازم تراجع البنود)', en: 'Open in invoice review (reading incomplete or lines to check)' },
@@ -105,8 +106,10 @@
     const btn = $('dr-lanch'), out = $('dr-lanch-st'); btn.disabled = !!st.running;
     if (st.running) { out.textContent = ' ' + t('lanchRun'); clearTimeout(lanchTimer); lanchTimer = setTimeout(lanchPoll, 4000); return; }
     if (!st.finishedAt) { out.textContent = ''; return; }
-    const line = (String(st.last || '').match(/\[LANCH\][^\n]*/g) || []).pop() || ('Code ' + st.code);
-    out.textContent = ' ' + (st.code === 0 ? t('lanchDone', { r: line.replace('[LANCH] ', '') }) : t('lanchFail', { r: line.replace('[LANCH] ', '') }));
+    // Ergebnis: «[LANCH] …»-Zeile, sonst letzte echte Zeile (z. B. «Profil belegt …»), sonst Code
+    const lines = String(st.last || '').split(/\r?\n/).map(s => s.trim()).filter(s => s && !/^###/.test(s));
+    const line = (lines.filter(s => /\[LANCH\]/.test(s)).pop() || lines.pop() || ('Code ' + st.code)).replace(/^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d /, '').replace('[LANCH] ', '').slice(0, 220);
+    out.textContent = ' ' + (st.code === 0 ? t('lanchDone', { r: line }) : t('lanchFail', { r: line }) + (st.mode === 'DIRECT' ? ' ' + t('lanchSetup') : ''));
   }
   async function lanchPoll() {
     try { const r = await fetch('/api/doc-router/collect-lanch?ts=' + Date.now()); if (!r.ok) return; const st = await r.json(); const was = $('dr-lanch').disabled; lanchShow(st); if (was && !st.running) load(); } catch (e) { /* offline */ }
