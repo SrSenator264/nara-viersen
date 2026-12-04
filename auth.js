@@ -176,7 +176,7 @@ const FRONTEND_JS = new Set([
   'kasse-helpers.js', 'kasse-invoice-a4.js', 'kasse-lanch-file-preview.js', 'kasse-lanch-import.js', 'kasse-lieferando-bridge.js', 'kasse-live-orders-link.js',
   'kasse-monitor.js', 'kasse-open-orders.js', 'kasse-order-hub.js', 'kasse-payment.js', 'kasse-phone-lookup.js', 'kasse-phone.js', 'kasse-platform-sync.js', 'kasse-print-lifecycle.js',
   'kasse-print-sound.js', 'kasse-printer-panel.js', 'kasse-product-dialog.js', 'kasse-quick-extras.js', 'kasse-receipt.js',
-  'kasse-settlement.js', 'kasse-sync.js', 'kasse-touch.js', 'kasse-training.js', 'kasse.js',
+  'kasse-settlement.js', 'kasse-closing-wizard.js', 'kasse-sync.js', 'kasse-touch.js', 'kasse-training.js', 'kasse.js',
   'live-orders-trend.js', 'manager-pending-actions.js', 'menu-source.js', 'menu-surcharge.js', 'nara-3d-scene.js', 'nara-auth.js', 'nara-emoji.js', 'nara-i18n.js',
   'nara-lang.js', 'nara-receipt-core.mjs', 'nara-sidebar-chef.js', 'operations/core.js', 'reports.js', 'staff.js', 'sw.js',
   'vendor/qrcode.bundle.js', 'web-prototype/builder/builder.js',
@@ -206,7 +206,7 @@ const PAGE_ROLES = {
   'kasse.html': CASH, 'anleitung.html': STAFF, 'live-orders.html': KITCH, 'kitchen.html': KITCH, 'reception.html': KITCH, 'nara-app.html': STAFF,
   'driver.html': STAFF, 'dispatch.html': CASH, 'connect.html': CASH, 'delivery.html': STAFF,
   'staff.html': MANAGERS, 'customers.html': KITCH, 'customer-book.html': KITCH, 'reminders.html': KITCH, 'team.html': MANAGERS, 'admin-foundation.html': MANAGERS, 'menu-anleitung.html': MANAGERS, 'ai-control.html': MANAGERS, 'status.html': MANAGERS, 'inventory-foundation.html': MANAGERS,
-  'accounting.html': ACCT, 'accounting-home.html': ACCT, 'invoice-archive.html': ACCT, 'stock-rules.html': ACCT, 'accounting-agent.html': ACCT, 'banking.html': ACCT, 'reports.html': ACCT, 'sales.html': ACCT, 'kasse-settlement.html': ACCT,
+  'accounting.html': ACCT, 'accounting-home.html': ACCT, 'invoice-archive.html': ACCT, 'stock-rules.html': ACCT, 'accounting-agent.html': ACCT, 'banking.html': ACCT, 'reports.html': ACCT, 'sales.html': ACCT, 'kasse-settlement.html': ACCT, 'kasse-closing-wizard.html': ACCT,
   'update.html': MANAGERS, 'manager.html': MANAGERS,
 };
 
