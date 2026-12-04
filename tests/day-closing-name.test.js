@@ -26,7 +26,7 @@ test('القائمة: de/ar/en للتقفيلة، والمفتاح close ما ت
   const line = src.split('\n').find(l => l.includes("k: 'close'"));
   assert.ok(line, 'مفتاح close مفقود');
   assert.ok(line.includes("'Tagesabschluss'") && line.includes("'تقفيلة اليوم'") && line.includes("'Daily closing'"));
-  assert.ok(line.includes('kasse-settlement.html'));
+  assert.ok(line.includes('kasse-closing-wizard.html'), 'التقفيلة المعتمدة = المعالج خطوة بخطوة (التفاصيل من جوّاه)');
 });
 
 test('عنوان وعنوان رئيسي الصفحة بالعربي: تقفيلة اليوم، والألماني/الإنجليزي متل ما هنّ', () => {

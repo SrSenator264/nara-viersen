@@ -10,7 +10,7 @@
   if(!host){host=document.createElement('section');host.id='nara-kasse-monitor';host.className='nara-kasse-monitor';document.querySelector('.order-strip')?.after(host)}
   if(!host)return;
   const status=current?.status||'OPEN',source=String(current?.source||'NARA').toUpperCase(),isExternal=external.has(source);
-  host.innerHTML=`<strong>🛡️ ${t.title}</strong><span>● ${t.open}: ${(ST[lang()]||ST.de)[status]||status}</span><span>✓ ${t.audit}</span>${isExternal?`<em class="external-accounting">📊 ${t.external}</em>`:''}<a class="settlement-link" href="kasse-settlement.html">📊 ${t.settlement}</a>`;
+  host.innerHTML=`<strong>🛡️ ${t.title}</strong><span>● ${t.open}: ${(ST[lang()]||ST.de)[status]||status}</span><span>✓ ${t.audit}</span>${isExternal?`<em class="external-accounting">📊 ${t.external}</em>`:''}<a class="settlement-link" href="kasse-closing-wizard.html">📊 ${t.settlement}</a>`;
  };
  const wait=setInterval(()=>{if(window.NARA_LEGACY_KASSE_STATE){clearInterval(wait);render();}},50);
  window.addEventListener('storage',render);window.addEventListener('nara-language-changed',render);
