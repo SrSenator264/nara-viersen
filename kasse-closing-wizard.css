@@ -11,6 +11,12 @@ body.nara-training { background: repeating-linear-gradient(45deg, #fff7ed, #fff7
 
 .cw-btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 52px; padding: 10px 22px; border: 0; border-radius: 14px; background: var(--pri); color: #fff; font: inherit; font-size: 18px; font-weight: 700; cursor: pointer; text-decoration: none; }
 .cw-btn.go { background: var(--go); } .cw-btn.go:hover { background: var(--go2); }
+.cw-btn.stop { background: var(--bad); } .cw-btn.stop:hover { background: #b91c1c; }
+.cw-modal { position: fixed; inset: 0; background: #0009; display: flex; align-items: center; justify-content: center; padding: 16px; z-index: 50; }
+.cw-modal-box { background: #fff; border-radius: 20px; padding: 22px; max-width: 520px; width: 100%; border-top: 8px solid var(--bad); font-size: 18px; text-align: center; }
+.cw-modal-box.warn { border-top-color: var(--warn); }
+.cw-modal-box .ico { width: 56px; height: 56px; } .cw-modal-box.bad .ico { color: var(--bad); } .cw-modal-box.warn .ico { color: var(--warn); }
+.cw-modal-box h3 { justify-content: center; font-size: 22px; }
 .cw-btn.ghost { background: #fff; color: var(--ink); border: 2px solid var(--line); }
 .cw-btn.sm { min-height: 40px; padding: 6px 14px; font-size: 15px; }
 .cw-btn.big { min-height: 64px; font-size: 20px; padding: 12px 28px; }

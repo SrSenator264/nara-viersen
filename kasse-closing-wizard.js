@@ -88,7 +88,11 @@
    resBad: 'Die Kasse stimmt nicht', resExp: 'Soll', resCnt: 'Gezählt', resDiff: 'Differenz', over: 'zu viel', short: 'zu wenig', resWhy: 'Was ist passiert?', why: { 'wrong-change': 'Falsches Wechselgeld', unrecorded: 'Ausgabe nicht eingetragen', 'cash-as-card': 'Bar als Karte gebucht', 'card-as-cash': 'Karte als bar gebucht', 'terminal-error': 'Fehler am Terminal', unknown: 'Weiß ich nicht' },
    noteOpt: 'Notiz (optional)',
    flT: 'Wechselgeld für morgen', flHint: 'Lege dieses Geld zurück in die Kasse. Den Rest in den Umschlag.', flTarget: 'Betrag für morgen', flKeep: 'Bleibt in der Kasse', flDep: 'In den Umschlag', flNotExact: v => `Genau geht nicht – es bleiben ${v}.`,
-   cfT: 'Alles prüfen und abschließen', cfWarn: 'Nach dem Abschluss kann nichts mehr geändert werden.', sales: 'Umsatz', cash: 'Bar', card: 'Karte', close: '✅ Tag abschließen',
+   cfT: 'Alles prüfen und abschließen', cfWarn: 'Nach dem Abschluss kann nichts mehr geändert werden.', sales: 'Umsatz', cash: 'Bar', card: 'Karte', close: '🔒 Endgültig abschließen', closeDay: '✅ Übung abschließen',
+   real: '⚠️ Das ist ein echter Abschluss. Danach kann er nicht mehr geändert oder gelöscht werden.',
+   emptyWarn: '⚠️ An diesem Tag gibt es keine Umsätze. Wenn du nur testest: NICHT abschließen – schalte den Übungsmodus in der Kasse ein. Ein echter Abschluss kann nicht gelöscht werden.',
+   emptyYes: 'Ja, der Tag hatte wirklich keine Umsätze', no: 'Nein, zurück',
+   cfmT: 'Wirklich endgültig abschließen?', cfmBody: (d, s, c) => `Tag ${d} · Umsatz ${s} · Gezählt ${c}. Das kann nicht rückgängig gemacht werden.`, cfmYes: 'Ja, endgültig abschließen',
    doneT: 'Fertig! Der Tag ist abgeschlossen 🎉', doneTrain: 'Übung beendet – nichts gespeichert.', doneHint: 'Drucke beide Zettel: den Abschluss (Z-Bon) für die Ablage, den Kassenzettel lege in die Kasse.', prZ: '🧾 Tagesabschluss drucken', prDrawer: '🖨️ Kassenzettel drucken', printed: 'Gedruckt ✅', home: 'Zur Kasse',
    err: { ALREADY_CLOSED: 'Dieser Tag ist bereits abgeschlossen.', COUNT_REQUIRED: 'Gezählter Kassenbestand fehlt.', FUTURE_DAY: 'Der Tag liegt in der Zukunft.', FORBIDDEN: 'Keine Berechtigung.', DENOMINATIONS_MISMATCH: 'Stückelung passt nicht zum Betrag.', BAD_LEAVE: 'Ungültiger Betrag für morgen.', BAD_DENOMINATIONS: 'Ungültige Stückelung.', BAD_OPENING: 'Ungültiger Anfangsbestand.', TRAINING_NOT_SAVED: 'Übung wird nicht gespeichert.', PRINT_FAILED: 'Drucker antwortet nicht.', gen: 'Fehler – bitte nochmal versuchen.' },
   },
@@ -105,7 +109,11 @@
    resBad: 'الصندوق مو مظبوط', resExp: 'المطلوب', resCnt: 'المعدود', resDiff: 'الفرق', over: 'زيادة', short: 'ناقص', resWhy: 'شو صار؟', why: { 'wrong-change': 'عطيت فراطة غلط', unrecorded: 'مصروف ما انسجّل', 'cash-as-card': 'كاش انحسب بطاقة', 'card-as-cash': 'بطاقة انحسبت كاش', 'terminal-error': 'الجهاز عمل خطأ', unknown: 'ما بعرف' },
    noteOpt: 'ملاحظة (اختياري)',
    flT: 'فراطة لبكرا', flHint: 'رجّع هالمصاري عالصندوق. والباقي عالظرف.', flTarget: 'المبلغ لبكرا', flKeep: 'بيضل بالصندوق', flDep: 'عالظرف', flNotExact: v => `ما بيزبط بالضبط – بيضل ${v}.`,
-   cfT: 'راجع كل شي وسكّر', cfWarn: 'بعد التسكير ما في شي بيتعدّل.', sales: 'المبيعات', cash: 'كاش', card: 'بطاقة', close: '✅ سكّر اليوم',
+   cfT: 'راجع كل شي وسكّر', cfWarn: 'بعد التسكير ما في شي بيتعدّل.', sales: 'المبيعات', cash: 'كاش', card: 'بطاقة', close: '🔒 سكّر نهائياً', closeDay: '✅ خلّص التدريب',
+   real: '⚠️ هاد تسكير حقيقي. بعد ما تسكّر ما بيتعدّل ولا بينمسح.',
+   emptyWarn: '⚠️ هاليوم ما فيه مبيعات. إذا عم تجرّب: لا تسكّر – شغّل وضع التدريب بالكاشير. التسكير الحقيقي ما بينمسح.',
+   emptyYes: 'إيه، اليوم فعلاً بلا مبيعات', no: 'لأ، ارجع',
+   cfmT: 'أكيد بدك تسكّر نهائياً؟', cfmBody: (d, s, c) => `يوم ${d} · المبيعات ${s} · المعدود ${c}. ما في رجعة بعدها.`, cfmYes: 'إيه، سكّر نهائياً',
    doneT: 'خلصنا! اليوم تسكّر 🎉', doneTrain: 'خلص التدريب – ولا شي انحفظ.', doneHint: 'اطبع الورقتين: التقفيلة (Z-Bon) للملف، وورقة الصندوق حطها بالدرج.', prZ: '🧾 اطبع التقفيلة', prDrawer: '🖨️ اطبع ورقة الصندوق', printed: 'انطبعت ✅', home: 'عالكاشير',
    err: { ALREADY_CLOSED: 'هاليوم مسكّر من قبل.', COUNT_REQUIRED: 'لازم تعدّ الصندوق.', FUTURE_DAY: 'هاليوم لسا ما إجا.', FORBIDDEN: 'ما عندك صلاحية.', DENOMINATIONS_MISMATCH: 'العدّ ما بيطابق المبلغ.', BAD_LEAVE: 'مبلغ بكرا غلط.', BAD_DENOMINATIONS: 'العدّ غلط.', BAD_OPENING: 'رصيد البداية غلط.', TRAINING_NOT_SAVED: 'التدريب ما بينحفظ.', PRINT_FAILED: 'الطابعة ما عم تردّ.', gen: 'صار خطأ، جرّب كمان مرّة.' },
   },
@@ -122,7 +130,11 @@
    resBad: 'The till does not match', resExp: 'Expected', resCnt: 'Counted', resDiff: 'Difference', over: 'too much', short: 'too little', resWhy: 'What happened?', why: { 'wrong-change': 'Gave wrong change', unrecorded: 'Expense not recorded', 'cash-as-card': 'Cash booked as card', 'card-as-cash': 'Card booked as cash', 'terminal-error': 'Terminal error', unknown: 'I don’t know' },
    noteOpt: 'Note (optional)',
    flT: 'Change for tomorrow', flHint: 'Put this money back in the till. The rest goes in the envelope.', flTarget: 'Amount for tomorrow', flKeep: 'Stays in the till', flDep: 'Into the envelope', flNotExact: v => `Not possible exactly – ${v} stays.`,
-   cfT: 'Check everything and close', cfWarn: 'After closing nothing can be changed.', sales: 'Sales', cash: 'Cash', card: 'Card', close: '✅ Close the day',
+   cfT: 'Check everything and close', cfWarn: 'After closing nothing can be changed.', sales: 'Sales', cash: 'Cash', card: 'Card', close: '🔒 Close for good', closeDay: '✅ Finish practice',
+   real: '⚠️ This is a real closing. Afterwards it cannot be changed or deleted.',
+   emptyWarn: '⚠️ This day has no sales. If you are only testing: do NOT close – switch on practice mode in the till. A real closing cannot be deleted.',
+   emptyYes: 'Yes, the day really had no sales', no: 'No, go back',
+   cfmT: 'Really close for good?', cfmBody: (d, s, c) => `Day ${d} · Sales ${s} · Counted ${c}. This cannot be undone.`, cfmYes: 'Yes, close for good',
    doneT: 'Done! The day is closed 🎉', doneTrain: 'Practice finished – nothing saved.', doneHint: 'Print both slips: the closing (Z-Bon) for the file, put the till slip in the drawer.', prZ: '🧾 Print closing', prDrawer: '🖨️ Print till slip', printed: 'Printed ✅', home: 'To the till',
    err: { ALREADY_CLOSED: 'This day is already closed.', COUNT_REQUIRED: 'Counted cash is missing.', FUTURE_DAY: 'The day is in the future.', FORBIDDEN: 'No permission.', DENOMINATIONS_MISMATCH: 'Counting does not match the amount.', BAD_LEAVE: 'Invalid amount for tomorrow.', BAD_DENOMINATIONS: 'Invalid counting.', BAD_OPENING: 'Invalid opening float.', TRAINING_NOT_SAVED: 'Practice is not saved.', PRINT_FAILED: 'Printer not responding.', gen: 'Error – please try again.' },
   },
@@ -172,6 +184,8 @@
  const cardTerminal = () => toCents(S.card.input);
  const targetNow = () => S.target != null ? S.target : (S.report && S.report.cash.openingCents > 0 ? S.report.cash.openingCents : 15000);
  const split = () => splitFloat(S.counts, Math.min(targetNow(), counted()));
+ // يوم بلا مبيعات أو صندوق معدود صفر → تنبيه خاص (غالباً تجربة)
+ const emptyDay = () => !!S.report && (!(S.report.counts && S.report.counts.orders) || (S.step !== 'who' && counted() === 0));
 
  async function api(method, url, body) {
   try {
@@ -209,6 +223,7 @@
   b += `<p class="cw-hint">${tr('whoHint')}</p><div class="cw-langs" id="cw-lang"></div>`;
   b += row(tr('day'), esc(dmy(S.day)));
   if (S.training) b += bubble('warn', tr('training'));
+  else { b += `<div data-testid="cw-real">${bubble('bad', tr('real'))}</div>`; if (emptyDay()) b += `<div data-testid="cw-empty">${bubble('warn', tr('emptyWarn'))}</div>`; }
   if (u && !canClose() && !S.training) return b + bubble('bad', tr('noRight'));
   return b;
  }
@@ -269,7 +284,8 @@
   let b = `<h2>${I.ok} ${tr('cfT')}</h2>` + row(tr('day'), esc(dmy(S.day))) + row(tr('sales'), eur(R.net.grossCents), 'strong') + row(tr('cash'), eur(R.revenue.cashCents)) + row(tr('card'), eur(R.revenue.cardCents));
   b += row(tr('resExp'), eur(expected())) + row(tr('resCnt'), eur(counted()), 'strong') + row(tr('resDiff'), eur(counted() - expected())) + row(tr('flKeep'), eur(sp.keepTotal)) + row(tr('flDep'), eur(sp.depositTotal));
   b += `<label class="cw-field">${tr('noteOpt')}<textarea id="cw-note" maxlength="200">${esc(S.note)}</textarea></label>`;
-  return b + (S.training ? bubble('warn', tr('training')) : bubble('warn', tr('cfWarn'))) + `<div class="cw-actions">${btn('close', tr('close'), 'go big', S.busy ? ' disabled' : '')}</div>`;
+  if (S.training) return b + bubble('warn', tr('training')) + `<div class="cw-actions">${btn('close', tr('closeDay'), 'go big', S.busy ? ' disabled' : '')}</div>`;
+  return b + bubble('bad', tr('real')) + (emptyDay() ? bubble('warn', tr('emptyWarn')) : '') + `<div class="cw-actions">${btn('close', tr('close'), 'stop big', S.busy ? ' disabled' : '')}</div>`;
  }
  function viewDone() {
   const already = S.record && !S.justClosed;
@@ -293,6 +309,13 @@
    default: return false;
   }
  }
+ // نافذة التأكيد قبل التسكير الحقيقي: (يوم فاضي ←) تأكيد نهائي
+ function dialogHtml() {
+  if (!S.dialog || S.step !== 'confirm') return '';
+  const empty = S.dialog === 'empty';
+  const body = empty ? `${I.warn}<p>${tr('emptyWarn')}</p>` : `${I.lock}<h3>${tr('cfmT')}</h3><p>${esc(tr('cfmBody')(dmy(S.day), eur(S.report.net.grossCents), eur(counted())))}</p>`;
+  return `<div class="cw-modal" role="dialog" aria-modal="true" data-testid="cw-dialog-${S.dialog}"><div class="cw-modal-box ${empty ? 'warn' : 'bad'}">${body}<div class="cw-actions col">${btn('dlg-yes', empty ? tr('emptyYes') : tr('cfmYes'), empty ? 'big' : 'stop big')}${btn('dlg-no', tr('no'), 'ghost big')}</div></div></div>`;
+ }
  const VIEWS = { who: viewWho, open: viewOpen, out: viewOut, card: viewCard, count: viewCount, result: viewResult, float: viewFloat, confirm: viewConfirm, done: viewDone };
 
  function render() {
@@ -311,7 +334,7 @@
    const hideNext = S.step === 'result' && S.evalRes && S.evalRes.status === 'recount';
    nav = `<nav class="cw-nav">${i > 0 ? btn('prev', tr('prev'), 'ghost') : '<span></span>'}${hideNext ? '' : btn('next', nextLabel, 'go', canNext() ? '' : ' disabled')}</nav>`;
   } else if (S.step === 'confirm') nav = `<nav class="cw-nav">${btn('prev', tr('prev'), 'ghost')}<span></span></nav>`;
-  root.innerHTML = prog + msg + `<section class="cw-card" data-step="${S.step}" data-testid="cw-step-${S.step}">${VIEWS[S.step]()}</section>` + nav;
+  root.innerHTML = prog + msg + `<section class="cw-card" data-step="${S.step}" data-testid="cw-step-${S.step}">${VIEWS[S.step]()}</section>` + nav + dialogHtml();
   if (S.step === 'who' && window.NARA_LANG) window.NARA_LANG.mountSwitcher($('#cw-lang'), { reload: false });
  }
  function refreshCount() {
@@ -376,7 +399,9 @@
    else if (act === 'reason-card') { S.card.reason = a.dataset.id; render(); }
    else if (act === 'reason-cash') { S.cashReason = a.dataset.id; render(); }
    else if (act === 'recount') { S.attempt += 1; S.cashReason = ''; go('count'); }
-   else if (act === 'close') closeDay();
+   else if (act === 'close') { if (S.training) closeDay(); else { S.dialog = emptyDay() ? 'empty' : 'confirm'; render(); } }
+   else if (act === 'dlg-no') { S.dialog = null; render(); }
+   else if (act === 'dlg-yes') { if (S.dialog === 'empty') { S.dialog = 'confirm'; render(); } else { S.dialog = null; closeDay(); } }
    else if (act === 'print-z') printZ();
    else if (act === 'print-drawer') { printHtml(drawerSlip()); S.printedDrawer = true; render(); }
   });

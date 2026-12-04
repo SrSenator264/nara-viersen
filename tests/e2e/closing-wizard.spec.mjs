@@ -41,6 +41,7 @@ test('اللغة: الموظف بيختار عربي → RTL وكل النص ع�
   await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
   await expect(page.getByTestId('cw-step-who')).toContainText(W.T.ar.who);
   await expect(page.getByTestId('cw-next')).toHaveText(W.T.ar.start);
+  await expect(page.getByTestId('cw-real')).toContainText(W.T.ar.real);
   await page.locator('#cw-lang button', { hasText: 'EN' }).click();
   await expect(page.locator('html')).toHaveAttribute('dir', 'ltr');
   await expect(page.getByTestId('cw-step-who')).toContainText(W.T.en.who);
@@ -64,6 +65,8 @@ test('التقفيلة كاملة خطوة بخطوة: فاتورة مفتوحة
   const pending = await openOrder(call, 1300, day + 'T12:00:00Z');
 
   await page.goto('/kasse-closing-wizard.html?day=' + day);
+  await expect(page.getByTestId('cw-real')).toContainText(W.T.de.real);
+  await expect(page.getByTestId('cw-empty')).toContainText(W.T.de.emptyWarn);
   await expect(page.getByTestId('cw-next')).toBeEnabled();
   await next(page);
 
@@ -129,9 +132,26 @@ test('التقفيلة كاملة خطوة بخطوة: فاتورة مفتوحة
   await expect(page.getByTestId('cw-deposit')).toContainText(W.eur(sp.depositTotal));
   await next(page);
 
-  // 6) تأكيد وحفظ
-  await expect(page.getByTestId('cw-step-confirm')).toContainText(W.T.de.cfWarn);
+  // 6) تأكيد وحفظ: تنبيه "حقيقي" + يوم بلا مبيعات → نافذة صفرا ← تأكيد نهائي
+  await expect(page.getByTestId('cw-step-confirm')).toContainText(W.T.de.real);
+  await expect(page.getByTestId('cw-step-confirm')).toContainText(W.T.de.emptyWarn);
+  await expect(page.getByTestId('cw-close')).toHaveText(W.T.de.close);
+  // "لأ، ارجع" ما بيحفظ شي
   await page.getByTestId('cw-close').click();
+  await expect(page.getByTestId('cw-dialog-empty')).toBeVisible();
+  await page.getByTestId('cw-dlg-no').click();
+  await expect(page.getByTestId('cw-dialog-empty')).toHaveCount(0);
+  await page.getByTestId('cw-close').click();
+  await page.getByTestId('cw-dlg-yes').click();
+  await expect(page.getByTestId('cw-dialog-confirm')).toContainText(W.T.de.cfmT);
+  await page.getByTestId('cw-dlg-no').click();
+  const [, mid] = await call('GET', '/api/day-closing/preview?day=' + day);
+  expect(mid.status.closed, 'بدون "إيه" ما في تسكير').toBe(false);
+  // التسكير بس بعد "إيه" مرّتين
+  await page.getByTestId('cw-close').click();
+  await page.getByTestId('cw-dlg-yes').click();
+  await expect(page.getByTestId('cw-dialog-confirm')).toBeVisible();
+  await page.getByTestId('cw-dlg-yes').click();
   await expect(page.getByTestId('cw-done')).toContainText(W.T.de.doneT);
 
   // انحفظت بالسيرفر: العدّ والفئات والباقي والملاحظة بالألماني
