@@ -322,7 +322,7 @@ async function processOne(id, deps) {
         const waits = Array.isArray(deps.retryDelays) ? deps.retryDelays : [3000, 10000];
         for (let k = 0; ; k++) {
           try { ai = normalizeAi(await classifyAI(buf.toString('base64'), rec.mime, rec.filename)); aiError = null; break; }
-          catch (e) { ai = null; aiError = str(e && (e.code || e.name || e.message)).slice(0, 60) || 'AI_FAILED'; if (k >= waits.length || /_(400|401|403|404)$/.test(aiError)) break; /* dauerhafte Fehler (z. B. kein Guthaben) nicht wiederholen */ await new Promise(r => setTimeout(r, waits[k])); }
+          catch (e) { ai = null; aiError = str(e && (e.code || e.name || e.message)).slice(0, 60) || 'AI_FAILED'; if (k >= waits.length || /_(400|401|403|404)$/.test(aiError) || /TIMEOUT/.test(aiError)) break; /* Zeitlimit: Budget ist schon verbraucht → nicht nochmal warten */ /* dauerhafte Fehler (z. B. kein Guthaben) nicht wiederholen */ await new Promise(r => setTimeout(r, waits[k])); }
         }
       }
       cls = decide(rules, ai);
@@ -377,7 +377,11 @@ async function trySplit(id, rec, buf, cls, deps) {
 async function readReceipts(id, rec, b64, cls, deps) {
   if (rec.receiptOf || rec.noSplit || typeof deps.extractReceipts !== 'function' || !multiReceipt(cls)) return null;
   try { return await deps.extractReceipts({ files: [b64], mimeTypes: [rec.mime] }); }
-  catch (e) { patch(deps, id, r => { r.splitCheck = 'RECEIPTS_FAILED ' + str(e && (e.code || e.status || e.message)).slice(0, 60); }); return null; }
+  catch (e) {
+    const code = str(e && (e.code || e.status || e.message)).slice(0, 60);
+    patch(deps, id, r => { r.splitCheck = 'RECEIPTS_FAILED ' + code; });
+    return /TIMEOUT/.test(code) ? { timeout: 'GEMINI_UNAVAILABLE (GEMINI_TIMEOUT)' } : null;
+  }
 }
 function receiptCls(cls, ex) {
   if (ex.receiptKind === 'FUEL') return { type: 'EXPENSE', category: 'VEHICLE', confidence: cls.confidence || 0.9, by: 'AI', reason: 'RECEIPT_FUEL', supplierName: str(ex.supplierName) || null };
@@ -454,11 +458,13 @@ async function routeTo(id, rec, buf, cls0, deps) {
       if (await trySplit(id, rec, buf, cls, deps)) return;
       // mehrere Kassenbons auf einer gescannten Seite → je Bon ein eigener Eingang; ein einzelner Bon wird direkt übernommen
       const receipts = await readReceipts(id, rec, b64, cls, deps);
-      if (receipts && receipts.length >= 2) { splitReceipts(id, rec, buf, cls, receipts, deps); return; }
-      if (receipts && receipts.length === 1) ex = receipts[0];
+      if (receipts && receipts.timeout) err = receipts.timeout; // Zeit für diese Seite verbraucht → nicht noch den langsamen Voll-Leser hinterher
+      else if (receipts && receipts.length >= 2) { splitReceipts(id, rec, buf, cls, receipts, deps); return; }
+      else if (receipts && receipts.length === 1) ex = receipts[0];
     }
-    if (!ex) {
-      const waits = Array.isArray(deps.timeoutRetryDelays) ? deps.timeoutRetryDelays : [15000];
+    if (!ex && !err) {
+      // Wiederholung nach Zeitlimit nur, wenn ausdrücklich eingestellt: der Leser probiert schon den bezahlten Schlüssel (Zeitbudget je Beleg)
+      const waits = Array.isArray(deps.timeoutRetryDelays) ? deps.timeoutRetryDelays : (Number(process.env.NARA_TIMEOUT_RETRY_MS) > 0 ? [Number(process.env.NARA_TIMEOUT_RETRY_MS)] : []);
       for (let k = 0; ; k++) {
         try { ex = await deps.extractInvoice({ files: [b64], mimeTypes: [rec.mime] }); err = null; break; }
         catch (e) {

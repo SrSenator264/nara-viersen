@@ -11,10 +11,15 @@ function validateExtraction(parsed){
 }
 // Mehrseitige PDFs und gescannte Kassenbon-Seiten brauchen bei Gemini oft über 60 s → Standard 120 s (NARA_GEMINI_TIMEOUT_MS)
 const GEMINI_TIMEOUT_MS=()=>Math.max(5000,Number(process.env.NARA_GEMINI_TIMEOUT_MS)||120000);
-async function requestModel(model,body,key,attempt){
+// Gesamtzeit je Beleg (alle Schlüssel + beide Modelle zusammen). Ohne Grenze lief ein hängender Beleg 4 Schlüssel × 2 Modelle × 120 s
+// und alle anderen warteten dahinter. Lesen 180 s + Einstufung 60 s ≈ höchstens 4 Minuten je Datei.
+const INVOICE_BUDGET_MS=()=>Math.max(10000,Number(process.env.NARA_INVOICE_BUDGET_MS)||180000);
+const JSON_BUDGET_MS=()=>Math.max(5000,Number(process.env.NARA_GEMINI_JSON_BUDGET_MS)||60000);
+const budgetTimeout=()=>Object.assign(new Error('Zeitbudget für diesen Beleg aufgebraucht.'),{code:'GEMINI_TIMEOUT',budget:true,transient:false});
+async function requestModel(model,body,key,attempt,timeoutMs=GEMINI_TIMEOUT_MS()){
   const started=Date.now(),bodyBytes=Buffer.byteLength(JSON.stringify(body));
-  console.log('[NARA][INVOICE_TIMING] gemini_attempt_start model='+model+' attempt='+attempt+' bodyBytes='+bodyBytes);
-  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),GEMINI_TIMEOUT_MS());
+  console.log('[NARA][INVOICE_TIMING] gemini_attempt_start model='+model+' attempt='+attempt+' bodyBytes='+bodyBytes+' timeoutMs='+timeoutMs);
+  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),timeoutMs);
   try{
     const r=await fetch('https://generativelanguage.googleapis.com/v1beta/models/'+encodeURIComponent(model)+':generateContent',{method:'POST',headers:{'Content-Type':'application/json','x-goog-api-key':key},body:JSON.stringify(body),signal:controller.signal});
     let payload=null;try{payload=await r.json()}catch{}
@@ -22,7 +27,7 @@ async function requestModel(model,body,key,attempt){
     console.log('[NARA][INVOICE_TIMING] gemini_attempt_end model='+model+' attempt='+attempt+' status='+r.status+' ms='+(Date.now()-started));
     return payload;
   }catch(error){
-    if(error.name==='AbortError'){console.log('[NARA][INVOICE_TIMING] gemini_attempt_timeout model='+model+' attempt='+attempt+' ms='+(Date.now()-started));throw Object.assign(new Error('Gemini-Anfrage Timeout nach '+Math.round(GEMINI_TIMEOUT_MS()/1000)+' Sekunden.'),{code:'GEMINI_TIMEOUT',transient:false})}
+    if(error.name==='AbortError'){console.log('[NARA][INVOICE_TIMING] gemini_attempt_timeout model='+model+' attempt='+attempt+' ms='+(Date.now()-started));throw Object.assign(new Error('Gemini-Anfrage Timeout nach '+Math.round(timeoutMs/1000)+' Sekunden.'),{code:'GEMINI_TIMEOUT',transient:false})}
     if(Number.isInteger(error?.status)){
       console.info('[NARA][GEMINI_PROVIDER_STATUS]',{model,attempt,status:error.status,ms:Date.now()-started});
       throw error;
@@ -33,10 +38,11 @@ async function requestModel(model,body,key,attempt){
     error.code=error.code||'GEMINI_NETWORK';error.transient=true;throw error;
   }finally{clearTimeout(timer)}
 }
-async function requestWithRetry(model,body,key,maxAttempts=2){
+async function requestWithRetry(model,body,key,maxAttempts=2,deadline=Infinity,clock=Date.now){
   let last;
   for(let attempt=0;attempt<maxAttempts;attempt++){
-    try{return await requestModel(model,body,key,attempt+1)}catch(error){last=error;const retryableStatus=error.status===503||(error.status>=500&&error.status<=599);if(!error.transient||error.status===429||(!retryableStatus&&error.code!=='GEMINI_NETWORK')||attempt===maxAttempts-1)throw error;const delay=250+Math.floor(Math.random()*500);console.log('[NARA][INVOICE_TIMING] retry model='+model+' nextAttempt='+(attempt+2)+' delayMs='+delay);await sleep(delay)}
+    const left=deadline-clock();if(left<5000)throw budgetTimeout();
+    try{return await requestModel(model,body,key,attempt+1,Math.min(GEMINI_TIMEOUT_MS(),left))}catch(error){last=error;const retryableStatus=error.status===503||(error.status>=500&&error.status<=599);if(!error.transient||error.status===429||(!retryableStatus&&error.code!=='GEMINI_NETWORK')||attempt===maxAttempts-1)throw error;const delay=250+Math.floor(Math.random()*500);console.log('[NARA][INVOICE_TIMING] retry model='+model+' nextAttempt='+(attempt+2)+' delayMs='+delay);await sleep(delay)}
   }
   throw last;
 }
@@ -50,16 +56,22 @@ function geminiKeys(env=process.env){
   const out=[first];for(let i=2;i<=9;i++){const k=String(env['GEMINI_API_KEY_'+i]||'').trim();if(k&&!out.includes(k))out.push(k)}
   return out;
 }
-async function requestWithKeys(model,body,keys,now=Date.now){
-  let last=null,tried=0;
+async function requestWithKeys(model,body,keys,now=Date.now,deadline=Infinity,send=requestWithRetry){
+  let last=null,tried=0,jumped=false;
   for(let i=0;i<keys.length;i++){
+    if(deadline-now()<5000)throw last&&last.code==='GEMINI_TIMEOUT'?last:budgetTimeout();
     // Limits gelten bei Gemini je Modell: Pause gilt für (Modell, Schlüssel), damit das Eskalationsmodell den Schlüssel noch nutzen kann.
     const key=keys[i],slot=model+'|'+key,until=Math.max(keyCooldown.get(slot)||0,keyCooldown.get('*|'+key)||0);
     if(until>now()){console.log('[NARA][GEMINI_KEYS] skip key#'+(i+1)+' (pausiert noch '+Math.ceil((until-now())/60000)+' min)');continue}
     tried++;
-    try{const res=await requestWithRetry(model,body,key);if(i>0)console.log('[NARA][GEMINI_KEYS] ok key#'+(i+1)+' model='+model);return res}
+    try{const res=await send(model,body,key,2,deadline,now);if(i>0)console.log('[NARA][GEMINI_KEYS] ok key#'+(i+1)+' model='+model);return res}
     catch(error){
       const pause=KEY_COOLDOWN_MS[error?.status];
+      // Zeitlimit: nicht jeden Schlüssel durchprobieren (jeder wartet wieder bis zum Limit) — einmal direkt zum letzten (bezahlten) Schlüssel, dann aufgeben
+      if(error?.code==='GEMINI_TIMEOUT'){
+        if(error.budget||jumped||i>=keys.length-1)throw error;
+        jumped=true;last=error;console.log('[NARA][GEMINI_KEYS] key#'+(i+1)+' GEMINI_TIMEOUT -> einmal key#'+keys.length);i=keys.length-2;continue;
+      }
       // 503/5xx, Zeitlimit, Netz: Schlüssel NICHT pausieren, aber den nächsten (z. B. bezahlten) Schlüssel probieren, statt sofort aufzugeben
       const passOn=!pause&&(Number(error?.status)>=500||error?.code==='GEMINI_TIMEOUT'||error?.code==='GEMINI_NETWORK');
       if(passOn&&i<keys.length-1){last=error;console.log('[NARA][GEMINI_KEYS] key#'+(i+1)+' '+(error.status||error.code)+' -> nächster Schlüssel');continue}
@@ -148,7 +160,8 @@ async function extractGemini({files=[],mimeTypes=[],totalStarted=Date.now(),prep
   const parseResponse=response=>{const txt=response?.candidates?.[0]?.content?.parts?.map(x=>x.text||'').join('')||'';const parseStarted=Date.now();try{const parsed=JSON.parse(txt);Object.defineProperty(parsed,'__validation',{value:validateExtraction(parsed),enumerable:false});console.info('[NARA][GEMINI_ITEMS_COUNT]',Array.isArray(parsed?.lines)?parsed.lines.length:0);console.log('[NARA][INVOICE_TIMING] parsing='+(Date.now()-parseStarted)+'ms');return parsed}catch{console.log('[NARA][INVOICE_TIMING] parsing='+(Date.now()-parseStarted)+'ms error=json');return null}};
   const usable=parsed=>isContinuation(parsed)||(Array.isArray(parsed?.lines)&&parsed.lines.length>0&&parsed.lines.every(line=>line&&typeof line==='object'));
   let parsed=null,fastError=null,primaryCandidate=null;
-  try{parsed=parseResponse(await requestWithKeys(primary,body,keys));}catch(error){fastError=error}
+  const deadline=totalStarted+INVOICE_BUDGET_MS();
+  try{parsed=parseResponse(await requestWithKeys(primary,body,keys,Date.now,deadline));}catch(error){fastError=error}
   primaryCandidate=parsed;
   console.info('[NARA][GEMINI_CANDIDATE]',{stage:'PRIMARY',model:primary,rows:Array.isArray(parsed?.lines)?parsed.lines.length:0,validation:parsed?.__validation?.suspicious?'SUSPICIOUS':parsed?'VALID':'UNAVAILABLE',reasons:parsed?.__validation?.reasons||[]});
   // The free lightweight model can extract all rows correctly while totals
@@ -156,7 +169,7 @@ async function extractGemini({files=[],mimeTypes=[],totalStarted=Date.now(),prep
   // to a less-available model and turning a successful extraction into 503.
   if(usable(parsed)){console.log('[NARA][INVOICE_TIMING] primary='+primary+' total='+(Date.now()-totalStarted)+'ms reviewRequired='+(parsed.__validation.suspicious?'true':'false'));return parsed}
   console.log('[NARA][INVOICE_TIMING] escalation primary='+primary+' model='+escalation+' reason='+(fastError?.status===429?'HTTP_429':fastError?.code||(!parsed?'PRIMARY_FAILED':parsed?.__validation?.suspicious?'VALIDATION_SUSPICIOUS':'INVALID_OR_INCOMPLETE_JSON')));
-  try{parsed=parseResponse(await requestWithKeys(escalation,body,keys));}catch(error){throw Object.assign(new Error('AI invoice reading is temporarily unavailable. Your invoice data has not been changed. Please try again shortly.'),{code:'GEMINI_UNAVAILABLE',cause:error,detail:error&&(error.code||(error.status?'HTTP '+error.status:''))||'',candidate:primaryCandidate&&(primaryCandidate.invoiceNumber||(primaryCandidate.lines||[]).length)?primaryCandidate:null})}
+  try{parsed=parseResponse(await requestWithKeys(escalation,body,keys,Date.now,deadline));}catch(error){throw Object.assign(new Error('AI invoice reading is temporarily unavailable. Your invoice data has not been changed. Please try again shortly.'),{code:'GEMINI_UNAVAILABLE',cause:error,detail:error&&(error.code||(error.status?'HTTP '+error.status:''))||'',candidate:primaryCandidate&&(primaryCandidate.invoiceNumber||(primaryCandidate.lines||[]).length)?primaryCandidate:null})}
   const fallbackRows=Array.isArray(parsed?.lines)?parsed.lines.length:0,primaryRows=Array.isArray(primaryCandidate?.lines)?primaryCandidate.lines.length:0;
   const drasticDrop=primaryRows>=8&&fallbackRows<primaryRows&&fallbackRows/primaryRows<0.75;
   const fallbackUnsafe=!usable(parsed)||(parsed.__validation?.suspicious&&!isContinuation(parsed))||drasticDrop;
@@ -219,7 +232,7 @@ async function geminiJson({model,prompt,files=[],mimeTypes=[],schema:responseSch
   const keys=geminiKeys();if(!keys.length)throw Object.assign(new Error('Gemini API ist noch nicht konfiguriert.'),{code:'MISSING_KEY'});
   const parts=[{text:prompt}];files.forEach((data,i)=>parts.push({inline_data:{mime_type:mimeTypes[i],data}}));
   const body={contents:[{role:'user',parts}],generationConfig:{responseMimeType:'application/json',...(responseSchema?{responseSchema}:{})}};
-  const payload=await requestWithKeys(model||process.env.GEMINI_FAST_MODEL||'gemini-flash-lite-latest',body,keys);
+  const payload=await requestWithKeys(model||process.env.GEMINI_FAST_MODEL||'gemini-flash-lite-latest',body,keys,Date.now,Date.now()+JSON_BUDGET_MS());
   const txt=payload?.candidates?.[0]?.content?.parts?.map(x=>x.text||'').join('')||'';
   try{return JSON.parse(txt)}catch{return jsonFromText(txt)}
 }
@@ -235,7 +248,7 @@ async function extractReceipts({files=[],mimeTypes=[]},{request=requestWithKeys,
   const parts=[{text:RECEIPTS_PROMPT}];files.forEach((data,i)=>parts.push({inline_data:{mime_type:mimeTypes[i],data}}));
   const body={contents:[{role:'user',parts}],generationConfig:{responseMimeType:'application/json',responseSchema:RECEIPTS_SCHEMA}};
   const model=process.env.GEMINI_RECEIPTS_MODEL||'gemini-flash-latest',started=Date.now();
-  const payload=await request(model,body,keys);
+  const payload=await request(model,body,keys,Date.now,started+INVOICE_BUDGET_MS());
   const txt=payload?.candidates?.[0]?.content?.parts?.map(x=>x.text||'').join('')||'';
   let parsed=null;try{parsed=JSON.parse(txt)}catch{parsed=jsonFromText(txt)}
   const list=(parsed&&Array.isArray(parsed.receipts)?parsed.receipts:[]).filter(r=>r&&typeof r==='object'&&(String(r.supplierName||'').trim()||Number(r.grossAmount)>0));
@@ -244,4 +257,4 @@ async function extractReceipts({files=[],mimeTypes=[]},{request=requestWithKeys,
     lines:(Array.isArray(r.lines)?r.lines:[]).filter(l=>l&&typeof l==='object').map(l=>({supplierArticleCode:null,originalDescription:l.originalDescription??null,suggestedInventoryName:null,quantity:l.quantity??null,packageUnit:null,packageContent:null,packageContentUnit:null,unitPrice:l.unitPrice??null,lineTotal:l.lineTotal??null,vatRate:l.vatRate??null}))};
     Object.defineProperty(ex,'__validation',{value:validateExtraction(ex),enumerable:false});return ex});
 }
-module.exports={extract,extractReceipts,geminiJson,extractGlm,jsonFromText,isContinuation,extractClaude,extractDeepSeek,validateExtraction,toClaudeSchema,geminiKeys,_keyCooldown:keyCooldown,_retry:RETRY};
+module.exports={extract,extractReceipts,requestWithKeys,geminiJson,extractGlm,jsonFromText,isContinuation,extractClaude,extractDeepSeek,validateExtraction,toClaudeSchema,geminiKeys,_keyCooldown:keyCooldown,_retry:RETRY};

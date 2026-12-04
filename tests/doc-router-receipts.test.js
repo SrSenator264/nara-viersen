@@ -61,10 +61,68 @@ test('ein normaler Beleg (keine Mehrfach-Bons) → Bon-Leser wird gar nicht gefr
   assert.deepEqual([r.status, E.calls.receipts, E.calls.extract, r.summary.totalAmount], ['ROUTED', 0, 1, 54.9]);
 });
 
-test('Bon-Leser fällt aus → normaler Leser als Reserve, Grund bleibt sichtbar', async () => {
+test('Bon-Leser fällt aus (Fehler, kein Zeitlimit) → normaler Leser als Reserve, Grund bleibt sichtbar', async () => {
+  const E = env({ cls: { docType: 'PURCHASE_INVOICE', confidence: 0.9, receiptCount: 2 }, receipts: Object.assign(new Error('x'), { code: 'GEMINI_HTTP_500' }), extract: [bon('Kaufland', 30)] });
+  const r = await E.up('scan.pdf');
+  assert.equal(r.status, 'ROUTED'); assert.equal(E.calls.extract, 1); assert.match(r.splitCheck, /^RECEIPTS_FAILED GEMINI_HTTP_500/);
+});
+
+test('Bon-Leser im Zeitlimit → KEIN zweiter langsamer Leser hinterher, Fehler sichtbar, nächster Beleg läuft', async () => {
   const E = env({ cls: { docType: 'PURCHASE_INVOICE', confidence: 0.9, receiptCount: 2 }, receipts: Object.assign(new Error('x'), { code: 'GEMINI_TIMEOUT' }), extract: [bon('Kaufland', 30)] });
   const r = await E.up('scan.pdf');
-  assert.equal(r.status, 'ROUTED'); assert.equal(E.calls.extract, 1); assert.match(r.splitCheck, /^RECEIPTS_FAILED GEMINI_TIMEOUT/);
+  assert.deepEqual([r.status, r.error, E.calls.extract], ['ROUTED', 'GEMINI_UNAVAILABLE (GEMINI_TIMEOUT)', 0]);
+  E.deps.extractReceipts = async () => null; // nächster Beleg: normaler Beleg
+  const r2 = await E.up('next.pdf');
+  assert.deepEqual([r2.status, r2.summary.totalAmount], ['ROUTED', 30]);
+});
+
+test('Einstufung im Zeitlimit → nicht wiederholt (sonst Wartezeit × 3)', async () => {
+  let n = 0;
+  const E = env({ extract: [bon('Kaufland', 9)] });
+  E.deps.retryDelays = [0, 0];
+  E.deps.classifyAI = async () => { n++; throw Object.assign(new Error('x'), { code: 'GEMINI_TIMEOUT' }); };
+  await E.up('Rechnung_x.pdf');
+  assert.equal(n, 1);
+});
+
+test('ohne Einstellung keine zusätzliche Wiederholung im Router nach Zeitlimit (Budget liegt im Leser)', async () => {
+  const E = env({ extract: [timeoutErr(), bon('ALDI SÜD', 1)] });
+  delete E.deps.timeoutRetryDelays;
+  const r = await E.up('a.pdf');
+  assert.deepEqual([r.error, E.calls.extract], ['GEMINI_UNAVAILABLE (GEMINI_TIMEOUT)', 1]);
+});
+
+test('Schlüssel-Kette: Zeitlimit → einmal direkt zum letzten (bezahlten) Schlüssel, nicht alle durch', async () => {
+  const tried = [];
+  const send = async (model, body, key) => { tried.push(key); throw Object.assign(new Error('t'), { code: 'GEMINI_TIMEOUT' }); };
+  await assert.rejects(P.requestWithKeys('m', {}, ['k1', 'k2', 'k3', 'k4'], Date.now, Infinity, send), e => e.code === 'GEMINI_TIMEOUT');
+  assert.deepEqual(tried, ['k1', 'k4']);
+  const ok = [];
+  const res = await P.requestWithKeys('m', {}, ['k1', 'k2', 'k3', 'k4'], Date.now, Infinity, async (m, b, key) => { ok.push(key); if (key === 'k1') throw Object.assign(new Error('t'), { code: 'GEMINI_TIMEOUT' }); return 'fine'; });
+  assert.deepEqual([res, ok], ['fine', ['k1', 'k4']]);
+});
+
+test('Schlüssel-Kette: Limit 429 wechselt weiter wie bisher; Zeitbudget leer → sofort Zeitlimit', async () => {
+  const tried = [];
+  const res = await P.requestWithKeys('m429', {}, ['a', 'b', 'c'], Date.now, Infinity, async (m, b, key) => { tried.push(key); if (key !== 'c') throw Object.assign(new Error('l'), { status: 429 }); return 'ok'; });
+  assert.deepEqual([res, tried], ['ok', ['a', 'b', 'c']]);
+  P._keyCooldown.clear();
+  let t = 0;
+  await assert.rejects(P.requestWithKeys('m', {}, ['a'], () => 1000, 3000, async () => { t++; return 'x'; }), e => e.code === 'GEMINI_TIMEOUT' && e.budget);
+  assert.equal(t, 0);
+});
+
+test('Zeitbudget über beide Modelle: hängender Beleg dauert höchstens das Budget', async () => {
+  const saved = { b: process.env.NARA_INVOICE_BUDGET_MS, t: process.env.NARA_GEMINI_TIMEOUT_MS, k: process.env.GEMINI_API_KEY };
+  process.env.NARA_INVOICE_BUDGET_MS = '10000'; process.env.NARA_GEMINI_TIMEOUT_MS = '6000'; process.env.GEMINI_API_KEY = 'kk';
+  const realFetch = global.fetch; let calls = 0;
+  global.fetch = (url, opt) => { calls++; return new Promise((_, rej) => opt.signal.addEventListener('abort', () => rej(Object.assign(new Error('aborted'), { name: 'AbortError' })))); };
+  const t0 = Date.now();
+  try { await assert.rejects(P.extract({ files: ['AAAA'], mimeTypes: ['application/pdf'] }), e => e.code === 'GEMINI_UNAVAILABLE'); }
+  finally { global.fetch = realFetch; for (const [k, v] of [['NARA_INVOICE_BUDGET_MS', saved.b], ['NARA_GEMINI_TIMEOUT_MS', saved.t], ['GEMINI_API_KEY', saved.k]]) { if (v == null) delete process.env[k]; else process.env[k] = v; } }
+  const ms = Date.now() - t0;
+  assert.ok(ms < 12000, 'dauerte ' + ms + ' ms');
+  assert.ok(calls <= 2, 'Aufrufe: ' + calls);
 });
 
 test('Zeitlimit beim Lesen → einmal wiederholen, dann klappt es', async () => {
