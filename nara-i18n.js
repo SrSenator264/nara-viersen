@@ -56,6 +56,14 @@
     'review.action':{de:'Aktion',ar:'الإجراء',en:'Action'},
     'review.supplierAction':{de:'Lieferant zuordnen',ar:'ربط المورد',en:'Assign supplier'},
     'review.newSupplier':{de:'+ Neuen Lieferanten anlegen',ar:'+ إضافة مورد جديد',en:'+ Add new supplier'},
+    'review.suppliersGroup':{de:'Lieferanten',ar:'الموردون',en:'Suppliers'},
+    'review.archiveGroup':{de:'Aus dem Rechnungs-Archiv · wird beim Speichern angelegt',ar:'من أرشيف الفواتير · يُضاف كمورد عند الحفظ',en:'From the invoice archive · created on save'},
+    'review.supplierNew':{de:'neu',ar:'جديد',en:'new'},
+    'review.supplierAuto':{de:'Automatisch zugeordnet:',ar:'تم الربط تلقائياً:',en:'Assigned automatically:'},
+    'review.supplierKept':{de:'Der ausgewählte Lieferant bleibt erhalten.',ar:'المورد المختار يبقى كما هو.',en:'The selected supplier is kept.'},
+    'review.supplierSuggestion':{de:'Bitte Lieferant auswählen. Auf der Rechnung steht:',ar:'يرجى اختيار المورد. على الفاتورة مكتوب:',en:'Please choose a supplier. The invoice says:'},
+    'review.supplierCreated':{de:'Lieferant angelegt:',ar:'تمت إضافة المورد:',en:'Supplier created:'},
+    'review.supplierCreateFailed':{de:'Lieferant konnte nicht angelegt werden',ar:'تعذّر إضافة المورد',en:'Supplier could not be created'},
     'invoice.net':{de:'Netto',ar:'الصافي',en:'Net'},
     'invoice.total':{de:'Gesamtbetrag',ar:'الإجمالي',en:'Total amount'}
   };
