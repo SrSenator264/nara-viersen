@@ -2,7 +2,7 @@
 
 Stand: 2026-12-05. Neu erzeugen: `node scripts/project-map.mjs`. Nicht von Hand bearbeiten.
 
-## Seiten (HTML) (41)
+## Seiten (HTML) (42)
 
 - `accounting-agent.html` — Flamo · KI-Buchhalter
 - `accounting-home.html` — Flamo · Buchhaltung
@@ -32,6 +32,7 @@ Stand: 2026-12-05. Neu erzeugen: `node scripts/project-map.mjs`. Nicht von Hand 
 - `menu-anleitung.html` — Flamo · Menü-Anleitung
 - `nara-app.html` — Flamo
 - `pay.html` — Zahlung
+- `ratings.html` — Flamo · Bewertungen
 - `reception.html` — Plattformen · Flamo
 - `reminders.html` — Flamo · Erinnerungen
 - `reports.html` — Flamo · GuV
@@ -46,7 +47,7 @@ Stand: 2026-12-05. Neu erzeugen: `node scripts/project-map.mjs`. Nicht von Hand 
 - `web-prototype/datenschutz.html` — Datenschutzerklärung – Flamo Viersen
 - `web-prototype/impressum.html` — Impressum – Flamo Viersen
 
-## Code (Server & Frontend) (196)
+## Code (Server & Frontend) (197)
 
 - `accounting-agent.js` — المحاسب الذكي: وكيل مخصص للحسابات بس. · benutzt von: manager-agent.js, server.js
 - `accounting-anomalies.js` — "شي مو طبيعي" بالحسابات. قراءة بس، كل نتيجة = تنبيه مع سبب، والقرار عند عمر. · benutzt von: accounting-agent.js, accounting-weekly.js, server.js
@@ -215,6 +216,7 @@ Stand: 2026-12-05. Neu erzeugen: `node scripts/project-map.mjs`. Nicht von Hand 
 - `purchase-lines.js` — Beim Freigeben einer Einkaufsrechnung die Positionen als «Einkauf» festhalten · benutzt von: doc-router.js, invoice-archive.js
 - `push.js` — Web Push (RFC 8030 + RFC 8291 aes128gcm + VAPID RFC 8292) ohne Fremdbibliothek, nur node:crypto. · benutzt von: server.js
 - `qonto-sync.js` — liest Buchungen von Qonto (Business API, nur Lesen) und legt sie als bankTransactions ab. · benutzt von: server.js
+- `ratings.js` — التقييمات ⭐ + رفع التقييمات (Lieferando / Uber Eats / Google / TripAdvisor). · benutzt von: server.js
 - `reminders.js` — تذكيرات يومية (خبز + Loco) على تلغرام وبوب-أب بالكاشير. · benutzt von: server.js
 - `reports.js` · benutzt von: reports.html
 - `review-suppliers.js` — Lieferanten-Auswahl in «Rechnung prüfen» (Browser + Node-Tests).
@@ -354,7 +356,7 @@ Stand: 2026-12-05. Neu erzeugen: `node scripts/project-map.mjs`. Nicht von Hand 
 - `plans/PLAN_MARKETING_VIDEO.md` — خطة فيديوهات التسويق (للتنفيذ لما نبدأ قسم التسويق)
 - `plans/PLAN_ORDER_CORRECTION.md` — Plan: Order correction ("✏️ تصحيح") from the Sales page
 - `plans/PLAN_PLAYWRIGHT.md` — خطة: Playwright لفحص Flamo + استكشاف المواقع
-- `plans/PLAN_RATINGS.md` — خطة: قسم التقييمات ⭐
+- `plans/PLAN_RATINGS.md` — خطة: قسم التقييمات ⭐ + رفع التقييمات
 - `plans/PLAN_SERVERLESS.md` — خطة: Serverless لاستقبال طلبات الموقع لما ينقطع نت المحل (Flamo)
 - `plans/PLAN_STAFF_SHIFTS.md` — PLAN_STAFF_SHIFTS — دوام الموظفين والسواقين (المرحلة 1)
 - `plans/PLAN_TOOLS_SUMMARY.md` — ملخص: كل الأدوات والأفكار اللي ممكن نستعملها (تحديث 2026-11-01)
@@ -370,7 +372,7 @@ Stand: 2026-12-05. Neu erzeugen: `node scripts/project-map.mjs`. Nicht von Hand 
 - `README.md` — NARA – Restaurant Operations Platform
 - `web-prototype/README.md` — Website-Prototyp (Kunden-Seite)
 
-## Tests (167)
+## Tests (170)
 
 - `tests/accounting-agent.test.js`
 - `tests/accounting-books.test.js`
@@ -442,6 +444,7 @@ Stand: 2026-12-05. Neu erzeugen: `node scripts/project-map.mjs`. Nicht von Hand 
 - `tests/e2e/order-flow.spec.mjs`
 - `tests/e2e/pages-audit-more.spec.mjs`
 - `tests/e2e/pages-audit.spec.mjs`
+- `tests/e2e/ratings.spec.mjs`
 - `tests/e2e/README.md`
 - `tests/e2e/receipt-flow.spec.mjs`
 - `tests/e2e/server-harness.mjs`
@@ -507,6 +510,8 @@ Stand: 2026-12-05. Neu erzeugen: `node scripts/project-map.mjs`. Nicht von Hand 
 - `tests/qonto-sync.test.js`
 - `tests/qr-print-hold.test.js`
 - `tests/qr-token-security.test.js`
+- `tests/ratings-server.test.js`
+- `tests/ratings.test.js`
 - `tests/receipt-branding.test.js`
 - `tests/receipt-qr-priority.test.js`
 - `tests/receipt-vat.test.js`
