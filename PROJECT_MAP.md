@@ -1,11 +1,12 @@
 # PROJECT_MAP — Flamo (automatisch erzeugt)
 
-Stand: 2026-12-04. Neu erzeugen: `node scripts/project-map.mjs`. Nicht von Hand bearbeiten.
+Stand: 2026-12-05. Neu erzeugen: `node scripts/project-map.mjs`. Nicht von Hand bearbeiten.
 
-## Seiten (HTML) (39)
+## Seiten (HTML) (41)
 
 - `accounting-agent.html` — Flamo · KI-Buchhalter
 - `accounting-home.html` — Flamo · Buchhaltung
+- `accounting-simple.html` — Flamo · Zahlen auf einen Blick
 - `accounting.html` — Flamo · Buchhaltung
 - `admin-foundation.html` — Flamo · Menüverwaltung
 - `ai-control.html` — Flamo · AI Manager
@@ -22,6 +23,7 @@ Stand: 2026-12-04. Neu erzeugen: `node scripts/project-map.mjs`. Nicht von Hand 
 - `inventory-foundation.html` — Flamo · Lager
 - `invoice-archive.html` — Flamo · Rechnungs-Archiv
 - `join.html` — Flamo · Fahrer-Konto
+- `kasse-closing-wizard.html` — Flamo · Tagesabschluss
 - `kasse-settlement.html` — Flamo · Tagesabschluss
 - `kasse.html` — Flamo · Kasse
 - `kitchen.html` — Flamo · المطبخ
@@ -44,12 +46,13 @@ Stand: 2026-12-04. Neu erzeugen: `node scripts/project-map.mjs`. Nicht von Hand 
 - `web-prototype/datenschutz.html` — Datenschutzerklärung – Flamo Viersen
 - `web-prototype/impressum.html` — Impressum – Flamo Viersen
 
-## Code (Server & Frontend) (191)
+## Code (Server & Frontend) (196)
 
 - `accounting-agent.js` — المحاسب الذكي: وكيل مخصص للحسابات بس. · benutzt von: manager-agent.js, server.js
 - `accounting-anomalies.js` — "شي مو طبيعي" بالحسابات. قراءة بس، كل نتيجة = تنبيه مع سبب، والقرار عند عمر. · benutzt von: accounting-agent.js, accounting-weekly.js, server.js
 - `accounting-export.js` — Export der gebuchten Journal-Einträge für den Steuerberater. · benutzt von: server.js
 - `accounting-health.js` — "مركز المحاسبة": صورة واحدة بسيطة عن وضع الدفاتر. · benutzt von: accounting-agent.js, accounting-weekly.js, server.js
+- `accounting-simple.js` — ───────── منطق بحت (بينفحص بـ node) ───────── · benutzt von: accounting-simple.html
 - `accounting-weekly.js` — ملخص المحاسبة الأسبوعي على Telegram، كل اثنين الساعة 09:00 (برلين) عن الأسبوع اللي فات (اثنين → أحد). · benutzt von: server.js
 - `accounting.js` — Buchhaltungszentrum (DE · AR · EN). Ein Skript, ein Wörterbuch; die Bereiche werden hier aufgebaut. · benutzt von: accounting.html
 - `admin-foundation.js` — Menüverwaltung: Karten statt Tabelle. Karten-Aktionen speichern sofort; Dialoge für Details. · benutzt von: admin-foundation.html
@@ -87,7 +90,7 @@ Stand: 2026-12-04. Neu erzeugen: `node scripts/project-map.mjs`. Nicht von Hand 
 - `customers-sync.js` — دمج دفتر الزبائن بين الأجهزة (السيرفر هو المرجع). كل شي بيتخزّن بملف بيانات السيرفر. · benutzt von: server.js
 - `daily-report.js` — تقرير آخر اليوم على Telegram (قراءة بس، ما بيغيّر أي بيانات). · benutzt von: server.js
 - `data-guard.js` — Datei-Schutz für das Geschäfts-PC-Setup (Strom weg, Platte voll, halb geschriebene Datei): · benutzt von: server.js
-- `day-closing-print.js` — مؤقتاً: الورقة بتنطبع باسم المحل القانوني الحالي (IU GENE) لحد ما نغيّر الفورمة رسمياً. لتغييره: بدّل PRINT_NAME بس. · benutzt von: kasse-settlement.html, print-service.js
+- `day-closing-print.js` — مؤقتاً: الورقة بتنطبع باسم المحل القانوني الحالي (IU GENE) لحد ما نغيّر الفورمة رسمياً. لتغييره: بدّل PRINT_NAME بس. · benutzt von: kasse-closing-wizard.html, kasse-settlement.html, print-service.js
 - `day-closing-routes.js` — مسارات /api/day-closing/* (التقفيلة). السيرفر بيمرّر ctx؛ الصلاحيات بـ auth.js (GET = ACCT، POST = OWNER/MANAGER). · benutzt von: server.js, tests/day-closing-routes.test.js
 - `day-closing.js` — تقفيلة اليوم (Tagesabschluss). حساب نقي من بيانات الأدمن، بدون I/O (السيرفر بيحفظ). · benutzt von: daily-report.js, day-closing-routes.js, sales-invoice.js, sales-posting.js, server.js
 - `deepseek-benchmark.js`
@@ -107,18 +110,21 @@ Stand: 2026-12-04. Neu erzeugen: `node scripts/project-map.mjs`. Nicht von Hand 
 - `fcm.js` — Firebase Cloud Messaging (HTTP v1) fuer die Fahrer-APK, ohne Fremdbibliothek (nur node:crypto + fetch). · benutzt von: server.js
 - `flamo-ai.js` — Flamo, der KI-Verkäufer der Kundenseite. · benutzt von: server.js
 - `Flamo-Fehlende-Lieferando.mjs` — Einmaliges Nachtragen von 6 Lieferando-Bestellungen (Dienstag 20.10.2026), die NARA nicht erreicht haben.
-- `flamo-home.js` · benutzt von: accounting-agent.html, accounting-home.html, accounting.html, admin-foundation.html, ai-control.html
+- `flamo-home.js` · benutzt von: accounting-agent.html, accounting-home.html, accounting-simple.html, accounting.html, admin-foundation.html
 - `flamo-icons.js` · benutzt von: kasse-settlement.html
 - `flamo-nav.js` — EIN Navigations-System für alle internen Flamo-Seiten (Seitenleiste, Zurück-Knopf, Suche, Status).
 - `flamo-night.js` · benutzt von: accounting-agent.html, accounting-home.html, accounting.html, banking.html, driver.html
 - `flamo-t.js` — kleine Übersetzungshilfe für Seiten mit eigenem Wörterbuch (de · ar · en). · benutzt von: accounting-agent.html, accounting-home.html, accounting.html, admin-foundation.html, banking.html
 - `goods-receipt-auto.js` — Beim Freigeben einer Einkaufsrechnung (Beleg-Eingang) den Wareneingang automatisch buchen, · benutzt von: doc-router.js
 - `inventory-foundation.js` · benutzt von: inventory-foundation.html
+- `inventory-home-ui.js` — «Start» in inventory-foundation.html (Tab overview): zwei Kacheln (was fehlt · Belege zum Prüfen) + Bestellliste je Lieferant. · benutzt von: inventory-foundation.html
+- `inventory-home.js` — «Start» im Lager (inventory-foundation.html): was fehlt, was bestellen, je Lieferant. · benutzt von: inventory-foundation.html
 - `invoice-archive-ui.js` — Rechnungs-Archiv (invoice-archive.html): Firmen mit Logo → Rechnungen je Monat → PDF öffnen. Nur Lesen. · benutzt von: invoice-archive.html
 - `invoice-archive.js` — «Rechnungs-Archiv»: freigegebene Rechnungen je Lieferant (mit Logo), darin nach Monat. · benutzt von: server.js
 - `invoice-extraction-provider.js` — Belegart: Lieferscheine/Bestellnachweise sind keine Rechnungen (kein Vorsteuerabzug) — Sammelrechnungen nennen die enthaltenen Lieferscheine · benutzt von: deepseek-benchmark.js, doc-router.js, server.js
 - `invoice-review-model.js`
 - `kasse-agent-suite.js` · benutzt von: kasse.html
+- `kasse-closing-wizard.js` — ───────── منطق بحت (بينفحص بـ node بدون متصفح) ───────── · benutzt von: kasse-closing-wizard.html
 - `kasse-customer-directory.js` · benutzt von: kasse.html
 - `kasse-delivery-fee.js` — يعرض للكاشير رسم التوصيل والحد الأدنى حسب الرمز البريدي (من /api/delivery/quote). · benutzt von: kasse.html
 - `kasse-domain.js` · benutzt von: kasse.html
@@ -178,7 +184,7 @@ Stand: 2026-12-04. Neu erzeugen: `node scripts/project-map.mjs`. Nicht von Hand 
 - `nara-auth.js` — اللغة: NARA_LANG إذا موجود، وإلا localStorage مباشرة (هالملف بينحقن قبل nara-lang.js)
 - `nara-emoji.js` · benutzt von: admin-foundation.html, kasse.html, kitchen.html, live-orders.html
 - `nara-i18n.js` · benutzt von: ai-control.html
-- `nara-lang.js` — لغة وحدة لكل شاشات NARA (de / ar / en). · benutzt von: accounting-agent.html, accounting-home.html, accounting.html, admin-foundation.html, anleitung.html
+- `nara-lang.js` — لغة وحدة لكل شاشات NARA (de / ar / en). · benutzt von: accounting-agent.html, accounting-home.html, accounting-simple.html, accounting.html, admin-foundation.html
 - `nara-receipt-core.mjs` — قالب الفاتورة الموحّد (بدون أي اعتماد على Node): يشتغل بالمتصفح (الكاشير) وبالسيرفر (الجسر/الطابعة).
 - `nara-receipt.mjs` — القالب الموحّد (من nara-receipt-core.mjs) + بايتات ESC/POS + الإرسال للطابعة بالشبكة.
 - `nara-sidebar-chef.js`
@@ -211,6 +217,7 @@ Stand: 2026-12-04. Neu erzeugen: `node scripts/project-map.mjs`. Nicht von Hand 
 - `qonto-sync.js` — liest Buchungen von Qonto (Business API, nur Lesen) und legt sie als bankTransactions ab. · benutzt von: server.js
 - `reminders.js` — تذكيرات يومية (خبز + Loco) على تلغرام وبوب-أب بالكاشير. · benutzt von: server.js
 - `reports.js` · benutzt von: reports.html
+- `review-suppliers.js` — Lieferanten-Auswahl in «Rechnung prüfen» (Browser + Node-Tests).
 - `run-local-ocr-generalization-controlled.js`
 - `sales-invoice-routes.js` — /api/sales-invoices/* (A4-Rechnungen). Speicher: data.salesInvoices. Rechte: auth.js (Erstellen/Ansehen = Kasse, Stornieren/Absender = Inhaber/Manager). · benutzt von: server.js
 - `sales-invoice.js` — A4-Rechnung (Ausgangsrechnung) aus einer Kassen-Bestellung. Rein (kein I/O): Berechnung + HTML. · benutzt von: order-correction.js, sales-invoice-routes.js, server.js
@@ -363,13 +370,14 @@ Stand: 2026-12-04. Neu erzeugen: `node scripts/project-map.mjs`. Nicht von Hand 
 - `README.md` — NARA – Restaurant Operations Platform
 - `web-prototype/README.md` — Website-Prototyp (Kunden-Seite)
 
-## Tests (160)
+## Tests (167)
 
 - `tests/accounting-agent.test.js`
 - `tests/accounting-books.test.js`
 - `tests/accounting-export.test.js`
 - `tests/accounting-health-server.test.js`
 - `tests/accounting-health.test.js`
+- `tests/accounting-simple.test.js`
 - `tests/accounting-smart.test.js`
 - `tests/admin-history.test.js`
 - `tests/agent-inbox-tools.test.js`
@@ -388,6 +396,7 @@ Stand: 2026-12-04. Neu erzeugen: `node scripts/project-map.mjs`. Nicht von Hand 
 - `tests/business-day.test.js`
 - `tests/catalog-import-server.test.js`
 - `tests/catalog-import.test.js`
+- `tests/closing-wizard.test.js`
 - `tests/cogs-diff-report.test.js`
 - `tests/customer-book.test.js`
 - `tests/customer-db.test.js`
@@ -423,10 +432,13 @@ Stand: 2026-12-04. Neu erzeugen: `node scripts/project-map.mjs`. Nicht von Hand 
 - `tests/driver-claim.test.js`
 - `tests/driver-track-server.test.js`
 - `tests/driver-tracker.test.js`
+- `tests/e2e/accounting-simple.spec.mjs`
+- `tests/e2e/closing-wizard.spec.mjs`
 - `tests/e2e/doc-router.spec.mjs`
 - `tests/e2e/e2e-env.mjs`
 - `tests/e2e/helpers/flow.mjs`
 - `tests/e2e/kasse-ui.spec.mjs`
+- `tests/e2e/live-orders-paybar.spec.mjs`
 - `tests/e2e/order-flow.spec.mjs`
 - `tests/e2e/pages-audit-more.spec.mjs`
 - `tests/e2e/pages-audit.spec.mjs`
@@ -445,6 +457,7 @@ Stand: 2026-12-04. Neu erzeugen: `node scripts/project-map.mjs`. Nicht von Hand 
 - `tests/helpers/free-port.js`
 - `tests/helpers/stop-server.js`
 - `tests/i18n-pages.test.js`
+- `tests/inventory-home.test.js`
 - `tests/invoice-approve.test.js`
 - `tests/invoice-archive.test.js`
 - `tests/invoice-claude-retry.test.js`
@@ -502,6 +515,7 @@ Stand: 2026-12-04. Neu erzeugen: `node scripts/project-map.mjs`. Nicht von Hand 
 - `tests/resilience.test.js`
 - `tests/restore-owner-script.test.js`
 - `tests/review-fixes.test.js`
+- `tests/review-suppliers.test.js`
 - `tests/sales-invoice.test.js`
 - `tests/sales-ledger.test.js`
 - `tests/sales-proof-photo.test.js`
