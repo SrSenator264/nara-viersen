@@ -47,7 +47,7 @@ Stand: 2026-12-05. Neu erzeugen: `node scripts/project-map.mjs`. Nicht von Hand 
 - `web-prototype/datenschutz.html` — Datenschutzerklärung – Flamo Viersen
 - `web-prototype/impressum.html` — Impressum – Flamo Viersen
 
-## Code (Server & Frontend) (197)
+## Code (Server & Frontend) (199)
 
 - `accounting-agent.js` — المحاسب الذكي: وكيل مخصص للحسابات بس. · benutzt von: manager-agent.js, server.js
 - `accounting-anomalies.js` — "شي مو طبيعي" بالحسابات. قراءة بس، كل نتيجة = تنبيه مع سبب، والقرار عند عمر. · benutzt von: accounting-agent.js, accounting-weekly.js, server.js
@@ -65,6 +65,7 @@ Stand: 2026-12-05. Neu erzeugen: `node scripts/project-map.mjs`. Nicht von Hand 
 - `ai-manager.js` · benutzt von: ai-control.html
 - `alerts.js` — Warnungen aufs Handy (Telegram). Zugangsdaten NUR in .env (nie im Code/Git): · benutzt von: server.js
 - `allergen-data.js`
+- `analytics.js` — تحليل المبيعات 📊 (قراءة بس، بلا AI، ما بيغيّر أي بيانات). · benutzt von: server.js
 - `android-app/patch_manifest.py`
 - `app.js`
 - `audit-groups.mjs` — لكل مجموعة إضافات: أي كاتيغوريات/أصناف بتستخدمها وبأي أسعار. قراءة فقط.
@@ -75,7 +76,7 @@ Stand: 2026-12-05. Neu erzeugen: `node scripts/project-map.mjs`. Nicht von Hand 
 - `bank-match.js` — اقتراحات مطابقة البنك (قراءة بس). عمر بيضغط ✅ والمطابقة بتنحفظ عن طريق /api/accounting/bank-transactions/match. · benutzt von: accounting-agent.js, doc-router.js, qonto-sync.js, server.js
 - `bank-pay.js` — Zahlung per Banküberweisung (Pay-first). Reine Logik, ohne I/O, daher testbar. · benutzt von: server.js
 - `body-reader.js` — JSON-Body sicher lesen (Server-Modul, auth.js SERVER_FILES). · benutzt von: server-auth.js, server.js
-- `business-day.js` — "يوم الشغل": المحل بيسكّر بعد نص الليل، فأي شي قبل ساعة البداية (افتراضياً 5 الصبح) · benutzt von: accounting-agent.js, accounting-anomalies.js, accounting-export.js, accounting-health.js, customer-db.js
+- `business-day.js` — "يوم الشغل": المحل بيسكّر بعد نص الليل، فأي شي قبل ساعة البداية (افتراضياً 5 الصبح) · benutzt von: accounting-agent.js, accounting-anomalies.js, accounting-export.js, accounting-health.js, analytics.js
 - `catalog-import-jobs.js` — Stapel alter Rechnungen: Dateien ablegen, im Hintergrund nacheinander lesen, Vorschau halten. · benutzt von: server.js
 - `catalog-import-ui.js` — Tab «Alte Rechnungen → Artikel & Preise» in inventory-foundation.html. · benutzt von: inventory-foundation.html
 - `catalog-import.js` — alte Einkaufsrechnungen → Artikelstamm + Preisverlauf (nur Stammdaten). · benutzt von: catalog-import-jobs.js, doc-router.js, price-unit.js, price-watch.js, server.js
@@ -98,7 +99,7 @@ Stand: 2026-12-05. Neu erzeugen: `node scripts/project-map.mjs`. Nicht von Hand 
 - `delivery-quote.js` — اقتراح وقت التسليم لطلب جديد من المنصات (قبل ما نقبله ونطبعه). · benutzt von: server.js
 - `delivery-rules.js` — قواعد التوصيل: مناطق (PLZ)، رسوم الزبون، الحد الأدنى للطلب، وأجر السائق. · benutzt von: server.js
 - `discover.mjs`
-- `dish-cost.js` — تكلفة كل وجبة من الوصفة + آخر سعر شراء لكل مادة، والهامش مقابل سعر البيع. قراءة بس. · benutzt von: accounting-agent.js
+- `dish-cost.js` — تكلفة كل وجبة من الوصفة + آخر سعر شراء لكل مادة، والهامش مقابل سعر البيع. قراءة بس. · benutzt von: accounting-agent.js, analytics.js
 - `dispatch-engine.js` — عقل التوزيع: هدفه الوحيد إنو كل طلب يوصل بأسرع وقت. · benutzt von: delivery-quote.js, dispatch-service.js, platform-trips.js, server.js
 - `dispatch-learning.js` — البرنامج بيتعلّم من التوصيلات الحقيقية. · benutzt von: dispatch-service.js, platform-trips.js
 - `dispatch-service.js` — بيجهّز معطيات عقل التوزيع من بيانات NARA: · benutzt von: customer-db.js, delivery-quote.js, platform-trips.js, server.js
@@ -218,12 +219,13 @@ Stand: 2026-12-05. Neu erzeugen: `node scripts/project-map.mjs`. Nicht von Hand 
 - `qonto-sync.js` — liest Buchungen von Qonto (Business API, nur Lesen) und legt sie als bankTransactions ab. · benutzt von: server.js
 - `ratings.js` — التقييمات ⭐ + رفع التقييمات (Lieferando / Uber Eats / Google / TripAdvisor). · benutzt von: server.js
 - `reminders.js` — تذكيرات يومية (خبز + Loco) على تلغرام وبوب-أب بالكاشير. · benutzt von: server.js
+- `reports-analytics.js` — تاب «📊 تحليل المبيعات» بصفحة reports.html (قراءة بس، من /api/reports/analytics). · benutzt von: reports.html
 - `reports.js` · benutzt von: reports.html
 - `review-suppliers.js` — Lieferanten-Auswahl in «Rechnung prüfen» (Browser + Node-Tests).
 - `run-local-ocr-generalization-controlled.js`
 - `sales-invoice-routes.js` — /api/sales-invoices/* (A4-Rechnungen). Speicher: data.salesInvoices. Rechte: auth.js (Erstellen/Ansehen = Kasse, Stornieren/Absender = Inhaber/Manager). · benutzt von: server.js
 - `sales-invoice.js` — A4-Rechnung (Ausgangsrechnung) aus einer Kassen-Bestellung. Rein (kein I/O): Berechnung + HTML. · benutzt von: order-correction.js, sales-invoice-routes.js, server.js
-- `sales-ledger.js` — سجل المبيعات للمحاسب، قسمين منفصلين: · benutzt von: accounting-agent.js, accounting-anomalies.js, accounting-health.js, accounting-weekly.js, day-closing.js
+- `sales-ledger.js` — سجل المبيعات للمحاسب، قسمين منفصلين: · benutzt von: accounting-agent.js, accounting-anomalies.js, accounting-health.js, accounting-weekly.js, analytics.js
 - `sales-posting.js` — ترحيل المبيعات للدفتر بالشكل الصح (بيستعملو POST /api/accounting/auto-post). · benutzt von: server.js
 - `server-auth.js` — ربط auth.js بالسيرفر: بوابة الصلاحيات، تسجيل الدخول بالـPIN، الجلسات، إدارة الفريق. · API: /api/auth/ · benutzt von: server.js
 - `server.js` — Hauptserver: alle /api-Routen, Daten (data/nara-admin.json), Zeitpläne (Berichte, Telegram, Backups) · API: /api/accounting/accounts, /api/accounting/auto-post-platform-commissions, /api/accounting/agent, /api/accounting/assistant, /api/accounting/agent/status, /api/accounting/anomalies, /api/accounting/bank-suggestions, /api/accounting/bank-statement/read …
@@ -372,7 +374,7 @@ Stand: 2026-12-05. Neu erzeugen: `node scripts/project-map.mjs`. Nicht von Hand 
 - `README.md` — NARA – Restaurant Operations Platform
 - `web-prototype/README.md` — Website-Prototyp (Kunden-Seite)
 
-## Tests (170)
+## Tests (173)
 
 - `tests/accounting-agent.test.js`
 - `tests/accounting-books.test.js`
@@ -384,6 +386,8 @@ Stand: 2026-12-05. Neu erzeugen: `node scripts/project-map.mjs`. Nicht von Hand 
 - `tests/admin-history.test.js`
 - `tests/agent-inbox-tools.test.js`
 - `tests/alerts-monitor.test.js`
+- `tests/analytics-server.test.js`
+- `tests/analytics.test.js`
 - `tests/android-app.test.js`
 - `tests/auth-kasse-list.test.js`
 - `tests/auth-restore-owner.test.js`
@@ -447,6 +451,7 @@ Stand: 2026-12-05. Neu erzeugen: `node scripts/project-map.mjs`. Nicht von Hand 
 - `tests/e2e/ratings.spec.mjs`
 - `tests/e2e/README.md`
 - `tests/e2e/receipt-flow.spec.mjs`
+- `tests/e2e/reports-analytics.spec.mjs`
 - `tests/e2e/server-harness.mjs`
 - `tests/e2e/smoke.spec.mjs`
 - `tests/e2e/sprint-features.spec.mjs`
