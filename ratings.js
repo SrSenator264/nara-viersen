@@ -145,8 +145,12 @@ function addComplaint(state, input, user = '', now = Date.now()) {
   if (!PLATFORMS.includes(p.platform)) return { ok: false, error: 'bad-platform' };
   if (!REASONS.includes(p.reason)) return { ok: false, error: 'bad-reason' };
   let createdAt = new Date(now).toISOString();
-  if (p.date != null && str(p.date) !== '') {
-    const t = Date.parse(isYmd(p.date) ? p.date + 'T12:00:00' : str(p.date));
+  if (p.date != null && str(p.date) !== '' && isYmd(p.date)) {
+    // تاريخ بلا ساعة: اليوم = هلق، يوم قديم = الضهر، يوم جاي = غلط
+    if (p.date > ymd(now)) return { ok: false, error: 'future-date' };
+    if (p.date < ymd(now)) createdAt = new Date(Date.parse(p.date + 'T12:00:00')).toISOString();
+  } else if (p.date != null && str(p.date) !== '') {
+    const t = Date.parse(str(p.date));
     if (!Number.isFinite(t)) return { ok: false, error: 'bad-date' };
     if (t > now + 60000) return { ok: false, error: 'future-date' };
     createdAt = new Date(t).toISOString();

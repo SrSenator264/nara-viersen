@@ -206,7 +206,7 @@ function staticAllowed(rel) {
 const PAGE_ROLES = {
   'kasse.html': CASH, 'anleitung.html': STAFF, 'live-orders.html': KITCH, 'kitchen.html': KITCH, 'reception.html': KITCH, 'nara-app.html': STAFF,
   'driver.html': STAFF, 'dispatch.html': CASH, 'connect.html': CASH, 'delivery.html': STAFF,
-  'staff.html': MANAGERS, 'customers.html': KITCH, 'customer-book.html': KITCH, 'reminders.html': KITCH, 'team.html': MANAGERS, 'admin-foundation.html': MANAGERS, 'menu-anleitung.html': MANAGERS, 'ai-control.html': MANAGERS, 'status.html': MANAGERS, 'inventory-foundation.html': MANAGERS,
+  'staff.html': MANAGERS, 'customers.html': KITCH, 'customer-book.html': KITCH, 'reminders.html': KITCH, 'ratings.html': MANAGERS,'team.html': MANAGERS, 'admin-foundation.html': MANAGERS, 'menu-anleitung.html': MANAGERS, 'ai-control.html': MANAGERS, 'status.html': MANAGERS, 'inventory-foundation.html': MANAGERS,
   'accounting.html': ACCT, 'accounting-home.html': ACCT, 'invoice-archive.html': ACCT, 'stock-rules.html': ACCT, 'accounting-agent.html': ACCT, 'banking.html': ACCT, 'reports.html': ACCT, 'sales.html': ACCT, 'kasse-settlement.html': ACCT, 'kasse-closing-wizard.html': ACCT, 'accounting-simple.html': ACCT,
   'update.html': MANAGERS, 'manager.html': MANAGERS,
 };

@@ -34,6 +34,7 @@
     { k: 'staff', f: 'staff.html', i: '🗓️', g: 'ops', n: L('Mitarbeiter & Schichten', 'الموظفين والورديات', 'Staff & shifts') },
     { k: 'team', f: 'team.html', i: '🔑', g: 'ops', n: L('Team & PINs', 'الفريق والرموز', 'Team & PINs') },
     { k: 'reminders', f: 'reminders.html', i: '🔔', g: 'ops', n: L('Erinnerungen', 'تنبيهات', 'Reminders') },
+    { k: 'ratings', f: 'ratings.html', i: '⭐', g: 'system', n: L('Bewertungen', 'التقييمات', 'Ratings') }, // Gruppe «ops» ist voll (max. 6)
     { k: 'status', f: 'status.html', i: '🩺', g: 'system', n: L('Betriebsstatus', 'حالة الشغل', 'System status') },
     { k: 'ai', f: 'manager.html', i: '🧠', g: 'system', n: L('KI-Manager', 'المدير الذكي', 'AI manager') },
     { k: 'guide', f: 'anleitung.html', i: '📖', g: 'system', n: L('Anleitung', 'دليل الكاشير', 'Till guide') },

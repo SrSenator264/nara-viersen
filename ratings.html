@@ -1,0 +1,293 @@
+<!doctype html>
+<html lang="de" dir="ltr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Flamo · Bewertungen</title>
+<script src="nara-lang.js?v=20261009b" data-section="ratings"></script>
+<script src="flamo-t.js"></script>
+<script src="vendor/qrcode.bundle.js?v=20261008"></script>
+<style>
+:root{--bg:#f4f2ef;--card:#fff;--ink:#1d2327;--mute:#6b7378;--line:#e7e3de;--brand:#ef491d;--ok:#16884a;--bad:#d1342f;--soft:#eef0ea}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 FlamoAr,"Segoe UI",system-ui,Arial,sans-serif}
+button,input,select,textarea{font:inherit;color:inherit}
+header{padding:12px 14px;background:#fff;box-shadow:0 1px 0 var(--line)}
+header h1{margin:0;font-size:1.25rem;color:var(--brand)}
+main{max-width:960px;margin:0 auto;padding:14px;display:flex;flex-direction:column;gap:14px}
+.card{background:var(--card);border-radius:18px;padding:16px;box-shadow:0 1px 0 var(--line);min-width:0}
+.card h2{margin:0 0 8px;font-size:1.15rem}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:12px}
+.pf{display:flex;flex-direction:column;gap:6px}
+.pf.todo{box-shadow:inset 0 0 0 3px var(--brand)}
+.pf .name{font-weight:800}
+.pf .rate{font-size:2rem;font-weight:900;line-height:1}
+.pf .rate small{font-size:.95rem;font-weight:700;color:var(--mute)}
+.up{color:var(--ok);font-weight:800}.down{color:var(--bad);font-weight:800}.same{color:var(--mute);font-weight:700}
+.mute{color:var(--mute);font-size:.9rem}
+.ok{color:var(--ok)}.warn{color:var(--brand)}.bad{color:var(--bad)}
+.pill{display:inline-block;padding:2px 10px;border-radius:999px;background:var(--soft);font-size:.85rem;font-weight:700}
+.pill.red{background:#fde8e7;color:var(--bad)}.pill.org{background:#fdeee8;color:var(--brand)}.pill.green{background:#e5f4ec;color:var(--ok)}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end}
+.row label{flex:1;min-width:90px;display:flex;flex-direction:column;gap:4px;font-weight:700;font-size:.85rem}
+input,select,textarea{min-height:44px;padding:0 10px;border:2px solid var(--line);border-radius:12px;background:#fff;width:100%;min-width:0}
+textarea{padding:8px 10px;min-height:64px;resize:vertical}
+.btn{min-height:48px;border:0;border-radius:14px;background:var(--brand);color:#fff;font-weight:800;padding:0 16px;cursor:pointer}
+.btn.ghost{background:var(--soft);color:var(--ink)}
+.btn.sm{min-height:40px;padding:0 12px;font-size:.92rem}
+.btn:disabled{opacity:.5}
+.steps{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
+.steps li{display:flex;gap:10px;align-items:center;font-weight:700}
+.steps li .ic{font-size:1.3rem;width:1.6em;text-align:center}
+.cmp{border-top:1px solid var(--line);padding:12px 0;display:flex;flex-direction:column;gap:6px}
+.cmp:first-child{border-top:0}
+.cmp.closed{opacity:.6}
+.cmp .txt{white-space:pre-wrap;overflow-wrap:anywhere}
+.cmp .acts{display:flex;gap:8px;flex-wrap:wrap}
+.problem .big{font-size:1.3rem;font-weight:900}
+.qrbox{display:flex;gap:16px;flex-wrap:wrap;align-items:center}
+.qrcard{width:260px;max-width:100%;border:2px dashed var(--line);border-radius:16px;padding:14px;text-align:center;background:#fff}
+.qrcard .qr svg{width:170px;height:170px}
+.qrcard b{display:block;font-size:1.1rem;color:var(--brand)}
+.rules{font-size:.88rem;color:var(--mute)}
+#msg{min-height:1.4em}
+details summary{cursor:pointer;font-weight:700;color:var(--mute);margin-top:8px}
+#printArea{display:none}
+@media print{
+  body{background:#fff}
+  header,main,#fn-root,.fn-bar,.fn-side,nav{display:none!important}
+  #printArea{display:grid!important;grid-template-columns:1fr 1fr;gap:10mm;padding:5mm}
+  #printArea .qrcard{width:auto;border:1px dashed #999;break-inside:avoid}
+}
+</style>
+<link rel="stylesheet" href="flamo-font.css?v=20261109a"></head>
+<body>
+<header><h1>⭐ <span data-t="title"></span></h1></header>
+<main>
+  <section class="card">
+    <h2>🗓️ <span data-t="routine"></span></h2>
+    <ul class="steps" id="steps"></ul>
+  </section>
+
+  <section class="grid" id="platforms"></section>
+
+  <section class="card problem" id="problem"></section>
+
+  <section class="card">
+    <h2>💬 <span data-t="complaints"></span> <span id="cmpBadge"></span></h2>
+    <div class="row">
+      <label><span data-t="platform"></span><select id="c-platform"></select></label>
+      <label><span data-t="reason"></span><select id="c-reason"></select></label>
+      <label><span data-t="date"></span><input id="c-date" type="date"></label>
+    </div>
+    <div class="row" style="margin-top:8px">
+      <label style="flex:3"><span data-t="text"></span><textarea id="c-text" maxlength="1000" data-t-ph="textPh"></textarea></label>
+    </div>
+    <div class="row" style="margin-top:8px"><button class="btn" id="c-add" type="button">➕ <span data-t="add"></span></button></div>
+    <div id="cmpList" style="margin-top:8px"></div>
+  </section>
+
+  <section class="card">
+    <h2>📇 <span data-t="qrTitle"></span></h2>
+    <div class="mute" data-t="qrHelp"></div>
+    <div class="row" style="margin-top:8px">
+      <label style="flex:3"><span data-t="qrUrl"></span><input id="q-url" type="url" inputmode="url" placeholder="https://g.page/r/…/review"></label>
+      <button class="btn ghost" id="q-save" type="button">💾 <span data-t="save"></span></button>
+    </div>
+    <div class="qrbox" style="margin-top:12px">
+      <div id="qrPreview"></div>
+      <button class="btn" id="q-print" type="button">🖨️ <span data-t="print"></span></button>
+    </div>
+  </section>
+
+  <section class="card rules">
+    <b>🚫 <span data-t="rulesTitle"></span></b>
+    <div data-t="rules"></div>
+  </section>
+  <div id="msg" class="mute" role="status"></div>
+</main>
+<div id="printArea"></div>
+<script>
+FT.init({
+  title:{de:'Bewertungen',ar:'التقييمات',en:'Ratings'},
+  routine:{de:'Wochen-Routine',ar:'الروتين الأسبوعي',en:'Weekly routine'},
+  st1:{de:'Zahlen dieser Woche eintragen',ar:'سجّل أرقام هالأسبوع',en:'Enter this week\'s numbers'},
+  st2:{de:'Jede neue Bewertung beantworten',ar:'رد على كل تقييم جديد',en:'Reply to every new review'},
+  st3:{de:'Problem der Woche beheben',ar:'صلّح مشكلة الأسبوع',en:'Fix the problem of the week'},
+  st4:{de:'QR-Karte für Google liegt in jeder Tüte',ar:'كرت QR لتقييم Google بكل كيس',en:'Google QR card goes in every bag'},
+  st1n:{de:'{n} von 3 eingetragen',ar:'{n} من 3 تسجّلوا',en:'{n} of 3 entered'},
+  st2n:{de:'{n} offen ohne Antwort',ar:'{n} بلا رد',en:'{n} without reply'},
+  noData:{de:'Noch keine Zahlen',ar:'لسا ما في أرقام',en:'No numbers yet'},
+  reviews:{de:'{n} Bewertungen',ar:'{n} تقييم',en:'{n} reviews'},
+  firstWeek:{de:'Erste Woche – noch kein Vergleich',ar:'أول أسبوع – ما في مقارنة',en:'First week – no comparison yet'},
+  vsLast:{de:'zur Vorwoche',ar:'عن الأسبوع الماضي',en:'vs last week'},
+  missing:{de:'{n} Woche(n) fehlen dazwischen',ar:'ناقص {n} أسبوع بالنص',en:'{n} week(s) missing in between'},
+  notThisWeek:{de:'Diese Woche noch nicht eingetragen',ar:'لسا ما تسجّل هالأسبوع',en:'Not entered this week'},
+  goal:{de:'Ziel',ar:'الهدف',en:'Goal'},
+  needed:{de:'noch ca. {n}× 5⭐ bis zum Ziel',ar:'ناقصنا تقريباً {n} تقييم 5⭐',en:'about {n}× 5⭐ to reach the goal'},
+  reached:{de:'Ziel erreicht ✅',ar:'وصلنا للهدف ✅',en:'Goal reached ✅'},
+  rating:{de:'Bewertung',ar:'التقييم',en:'Rating'},
+  count:{de:'Anzahl',ar:'العدد',en:'Count'},
+  saveWeek:{de:'Eintragen',ar:'سجّل',en:'Enter'},
+  setGoal:{de:'Ziel ändern',ar:'غيّر الهدف',en:'Change goal'},
+  secondary:{de:'nebensächlich',ar:'ثانوي',en:'secondary'},
+  problemTitle:{de:'Problem der Woche',ar:'مشكلة الأسبوع',en:'Problem of the week'},
+  noProblem:{de:'Keine Beschwerden in den letzten 28 Tagen 👍',ar:'ما في شكاوى بآخر 28 يوم 👍',en:'No complaints in the last 28 days 👍'},
+  problemCount:{de:'{n} von {m} Beschwerden in 28 Tagen',ar:'{n} من {m} شكوى بآخر 28 يوم',en:'{n} of {m} complaints in 28 days'},
+  todo:{de:'Was tun:',ar:'شو نعمل:',en:'What to do:'},
+  fixDone:{de:'Erledigt',ar:'انعمل',en:'Done'},
+  fixDoneBy:{de:'Diese Woche erledigt ✅ {w}',ar:'انعمل هالأسبوع ✅ {w}',en:'Done this week ✅ {w}'},
+  complaints:{de:'Beschwerden',ar:'الشكاوى',en:'Complaints'},
+  platform:{de:'Plattform',ar:'المنصة',en:'Platform'},
+  reason:{de:'Grund',ar:'السبب',en:'Reason'},
+  date:{de:'Datum der Bewertung',ar:'تاريخ التقييم',en:'Review date'},
+  text:{de:'Was steht drin? (optional)',ar:'شو مكتوب؟ (اختياري)',en:'What does it say? (optional)'},
+  textPh:{de:'z. B. „Pommes waren kalt“',ar:'مثلاً: «البطاطا وصلت باردة»',en:'e.g. "fries were cold"'},
+  add:{de:'Beschwerde hinzufügen',ar:'ضيف شكوى',en:'Add complaint'},
+  noComplaints:{de:'Keine offenen Beschwerden 👍',ar:'ما في شكاوى مفتوحة 👍',en:'No open complaints 👍'},
+  age:{de:'vor {n} Std.',ar:'من {n} ساعة',en:'{n} h ago'},
+  overdue:{de:'Über 48 Std. ohne Antwort!',ar:'مرق 48 ساعة بلا رد!',en:'Over 48 h without reply!'},
+  replied:{de:'Beantwortet',ar:'ردّينا',en:'Replied'},
+  repliedBy:{de:'Beantwortet ✅ {w}',ar:'ردّينا ✅ {w}',en:'Replied ✅ {w}'},
+  copy:{de:'Antwort kopieren',ar:'انسخ الرد',en:'Copy reply'},
+  copied:{de:'Antwort kopiert – jetzt auf der Plattform einfügen ✅',ar:'انتسخ الرد – الصقو بالمنصة ✅',en:'Reply copied – paste it on the platform ✅'},
+  close:{de:'Schließen',ar:'أقفل',en:'Close'},
+  reopen:{de:'Wieder öffnen',ar:'افتح من جديد',en:'Reopen'},
+  closedList:{de:'Geschlossen ({n})',ar:'المقفولة ({n})',en:'Closed ({n})'},
+  qrTitle:{de:'QR-Karte: Google-Bewertung',ar:'كرت QR: تقييم Google',en:'QR card: Google review'},
+  qrHelp:{de:'Link aus dem Google-Unternehmensprofil („Nach Rezensionen fragen“) einfügen, dann drucken und in jede Tüte legen.',ar:'حط الرابط من ملف Google التجاري («اطلب تقييمات»)، وبعدين اطبع وحط كرت بكل كيس.',en:'Paste the link from your Google Business Profile ("Ask for reviews"), then print and put one in every bag.'},
+  qrUrl:{de:'Google-Bewertungslink',ar:'رابط تقييم Google',en:'Google review link'},
+  qrNone:{de:'Noch kein Link gespeichert.',ar:'لسا ما في رابط.',en:'No link saved yet.'},
+  print:{de:'Karten drucken',ar:'اطبع الكروت',en:'Print cards'},
+  save:{de:'Speichern',ar:'احفظ',en:'Save'},
+  saved:{de:'Gespeichert ✅',ar:'انحفظ ✅',en:'Saved ✅'},
+  rulesTitle:{de:'Nicht erlaubt',ar:'ممنوع',en:'Not allowed'},
+  rules:{de:'Keine gekauften oder erfundenen Bewertungen, keine Rabatte oder Geschenke für Bewertungen, und alle Gäste fragen – nicht nur die zufriedenen (Google, Lieferando, UWG).',ar:'ما في تقييمات وهمية أو مشتراية، ولا خصم أو هدية مقابل تقييم، واطلب التقييم من كل الزباين مش بس الراضيين (Google و Lieferando و UWG).',en:'No fake or bought reviews, no discounts or gifts for reviews, and ask every guest – not only happy ones (Google, Lieferando, UWG).'},
+  r_late:{de:'Verspätung',ar:'تأخير',en:'Late'},
+  r_cold:{de:'Kalt angekommen',ar:'وصل بارد',en:'Arrived cold'},
+  r_wrong:{de:'Falsche Bestellung',ar:'غلط بالطلب',en:'Wrong order'},
+  r_taste:{de:'Geschmack',ar:'الطعم',en:'Taste'},
+  r_packaging:{de:'Verpackung',ar:'التغليف',en:'Packaging'},
+  a_late:{de:'Verspätungen in den Live Orders beobachten und zu Stoßzeiten mehr Personal einplanen.',ar:'راقب التأخير بالطلبات الحية، وزيد ناس بأوقات الضغط.',en:'Watch delays in Live Orders and plan more staff for rush hours.'},
+  a_cold:{de:'Verpackung prüfen (Thermotasche) und erst packen, wenn der Fahrer da ist.',ar:'شيّك التغليف (شنطة حرارية)، وما تغلّف الأكل إلا لما يوصل السايق.',en:'Check packaging (thermal bag) and pack only when the driver is there.'},
+  a_wrong:{de:'Küchenbon vor dem Verpacken abhaken – Extras und Hinweise prüfen.',ar:'شيّك ورقة المطبخ قبل التغليف – الإضافات والملاحظات.',en:'Tick off the kitchen ticket before packing – check extras and notes.'},
+  a_taste:{de:'Rezept und Portion mit der Küche besprechen und probieren.',ar:'راجع الوصفة والكمية مع المطبخ وجرّبوا الطعم.',en:'Review recipe and portion with the kitchen and taste-test.'},
+  a_packaging:{de:'Bessere Boxen/Tüten nehmen und Saucen gut verschließen.',ar:'علب وأكياس أحسن، وسكّر الصوصات منيح.',en:'Use better boxes/bags and seal sauces well.'},
+  err:{de:'Fehler oder kein Zugriff.',ar:'صار خطأ أو ما عندك صلاحية.',en:'Error or no access.'},
+  e_bad_rating:{de:'Bewertung muss zwischen 1 und 5 liegen.',ar:'التقييم لازم يكون بين 1 و 5.',en:'Rating must be between 1 and 5.'},
+  e_bad_count:{de:'Anzahl muss eine ganze Zahl ab 0 sein.',ar:'العدد لازم يكون رقم صحيح من 0 وطالع.',en:'Count must be a whole number from 0.'},
+  e_bad_target:{de:'Ziel muss zwischen 1 und 4,99 liegen.',ar:'الهدف لازم يكون بين 1 و 4.99.',en:'Goal must be between 1 and 4.99.'},
+  e_bad_url:{de:'Bitte einen https-Link einfügen.',ar:'حط رابط بيبلّش بـ https.',en:'Please paste an https link.'},
+  e_future_date:{de:'Datum liegt in der Zukunft.',ar:'التاريخ بالمستقبل.',en:'Date is in the future.'}
+},{onChange(){draw()}});
+const t=(k,v)=>FT.t(k,v);
+const $=id=>document.getElementById(id);
+const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const ICON={lieferando:'🧡',uber:'🖤',google:'🔵',tripadvisor:'🦉'};
+const RIC={late:'⏱️',cold:'🧊',wrong:'❌',taste:'😕',packaging:'📦'};
+const MAIN=['lieferando','uber','google'];
+let S=null;
+const num=(n,d=1)=>{const s=Number(n).toFixed(d);return FT.lang()==='de'?s.replace('.',','):s};
+const parseNum=v=>String(v).trim().replace(',','.');
+const day=iso=>new Date(iso).toLocaleDateString(FT.locale());
+function say(k,bad){const m=$('msg');m.textContent=t(k);m.className=bad?'bad':'mute'}
+function sayErr(e){const k='e_'+String(e&&e.message||'').replace(/-/g,'_');say(FT.dict()[k]?k:'err',true)}
+
+function drawSteps(){
+  const entered=S.platforms.filter(p=>MAIN.includes(p.platform)&&p.enteredThisWeek).length;
+  const steps=[
+    [entered===3,'st1',t('st1n',{n:entered})],
+    [S.unrepliedCount===0,'st2',S.unrepliedCount?t('st2n',{n:S.unrepliedCount}):''],
+    [!S.problem||S.problem.done,'st3',S.problem&&!S.problem.done?t('r_'+S.problem.reason):''],
+    [null,'st4','']
+  ];
+  $('steps').innerHTML=steps.map(([ok,k,extra],i)=>'<li><span class="ic">'+(ok===null?'📇':ok?'✅':'⬜')+'</span><span>'+(i+1)+'. '+esc(t(k))+(extra?' <span class="mute">· '+esc(extra)+'</span>':'')+'</span></li>').join('');
+}
+function drawPlatforms(){
+  $('platforms').innerHTML=S.platforms.map(p=>{
+    const l=p.latest;let delta='';
+    if(l&&p.firstWeek)delta='<div class="mute">'+esc(t('firstWeek'))+'</div>';
+    else if(l){const d=p.deltaRating,cls=d>0?'up':d<0?'down':'same',ar=d>0?'▲':d<0?'▼':'＝';
+      delta='<div><bdi dir="ltr" class="'+cls+'">'+ar+' '+(d>0?'+':'')+num(d,2)+'</bdi> <span class="mute"><bdi dir="ltr">('+(p.deltaCount>=0?'+':'')+p.deltaCount+')</bdi> '+esc(t('vsLast'))+'</span></div>'
+        +(p.missingWeeks?'<div class="pill org">'+esc(t('missing',{n:p.missingWeeks}))+'</div>':'');}
+    const goal=l?(p.reached?'<span class="pill green">'+esc(t('reached'))+'</span>':p.needed!=null?'<span class="mute">'+esc(t('needed',{n:p.needed}))+'</span>':''):'';
+    const todo=MAIN.includes(p.platform)&&!p.enteredThisWeek;
+    return '<div class="card pf'+(todo?' todo':'')+'" data-p="'+p.platform+'">'
+      +'<div class="name">'+ICON[p.platform]+' '+esc(p.name)+(p.platform==='tripadvisor'?' <span class="mute">('+esc(t('secondary'))+')</span>':'')+'</div>'
+      +(l?'<div class="rate">'+num(l.rating,1)+' <small>⭐ · '+esc(t('reviews',{n:l.count}))+'</small></div>':'<div class="mute">'+esc(t('noData'))+'</div>')
+      +delta
+      +(todo&&l?'<div class="pill org">'+esc(t('notThisWeek'))+'</div>':'')
+      +'<div>🎯 '+esc(t('goal'))+' '+num(p.target,1)+' '+goal+'</div>'
+      +'<div class="row"><label>'+esc(t('rating'))+'<input class="in-r" inputmode="decimal" placeholder="'+(l?num(l.rating,1):'')+'"></label><label>'+esc(t('count'))+'<input class="in-c" inputmode="numeric" placeholder="'+(l?l.count:'')+'"></label></div>'
+      +'<button class="btn sm" type="button" data-act="snap">💾 '+esc(t('saveWeek'))+'</button>'
+      +'<details><summary>🎯 '+esc(t('setGoal'))+'</summary><div class="row" style="margin-top:6px"><input class="in-t" inputmode="decimal" value="'+num(p.target,1)+'"><button class="btn sm ghost" type="button" data-act="target">'+esc(t('save'))+'</button></div></details>'
+      +'</div>';
+  }).join('');
+}
+function drawProblem(){
+  const p=S.problem,el=$('problem');
+  if(!p){el.innerHTML='<h2>🔧 '+esc(t('problemTitle'))+'</h2><div class="ok">'+esc(t('noProblem'))+'</div>';return}
+  el.innerHTML='<h2>🔧 '+esc(t('problemTitle'))+'</h2>'
+    +'<div class="big">'+RIC[p.reason]+' '+esc(t('r_'+p.reason))+'</div>'
+    +'<div class="mute">'+esc(t('problemCount',{n:p.count,m:p.total}))+'</div>'
+    +'<div style="margin-top:6px"><b>'+esc(t('todo'))+'</b> '+esc(t('a_'+p.reason))+'</div>'
+    +(p.done?'<div class="pill green" style="margin-top:8px">'+esc(t('fixDoneBy',{w:(p.doneBy?p.doneBy+' · ':'')+day(p.doneAt)}))+'</div>'
+      :'<button class="btn" style="margin-top:10px" type="button" data-act="fix" data-reason="'+p.reason+'">✅ '+esc(t('fixDone'))+'</button>');
+}
+function cmpHtml(c){
+  const pn=(S.platforms.find(p=>p.platform===c.platform)||{}).name||c.platform;
+  const closed=c.status==='closed';
+  return '<div class="cmp'+(closed?' closed':'')+'" data-id="'+esc(c.id)+'">'
+    +'<div><b>'+ICON[c.platform]+' '+esc(pn)+' · '+RIC[c.reason]+' '+esc(t('r_'+c.reason))+'</b> <span class="mute">· '+esc(day(c.createdAt))+' · '+esc(t('age',{n:c.ageHours}))+'</span></div>'
+    +(c.overdue?'<div><span class="pill red">⚠️ '+esc(t('overdue'))+'</span></div>':'')
+    +(c.text?'<div class="txt">'+esc(c.text)+'</div>':'')
+    +(c.repliedAt?'<div class="ok mute">'+esc(t('repliedBy',{w:(c.repliedBy?c.repliedBy+' · ':'')+day(c.repliedAt)}))+'</div>':'')
+    +'<div class="acts">'
+    +'<button class="btn sm ghost" type="button" data-act="copy">📋 '+esc(t('copy'))+'</button>'
+    +(!c.repliedAt&&!closed?'<button class="btn sm ghost" type="button" data-act="replied">💬 '+esc(t('replied'))+'</button>':'')
+    +(closed?'<button class="btn sm ghost" type="button" data-act="reopen">↩️ '+esc(t('reopen'))+'</button>':'<button class="btn sm" type="button" data-act="close">✅ '+esc(t('close'))+'</button>')
+    +'</div></div>';
+}
+function drawComplaints(){
+  const open=S.complaints.filter(c=>c.status==='open'),closed=S.complaints.filter(c=>c.status==='closed');
+  $('cmpBadge').innerHTML=S.overdueCount?'<span class="pill red">'+S.overdueCount+' ⚠️</span>':open.length?'<span class="pill org">'+open.length+'</span>':'';
+  $('cmpList').innerHTML=(open.length?open.map(cmpHtml).join(''):'<div class="ok">'+esc(t('noComplaints'))+'</div>')
+    +(closed.length?'<details><summary>'+esc(t('closedList',{n:closed.length}))+'</summary>'+closed.slice(0,30).map(cmpHtml).join('')+'</details>':'');
+  const ps=$('c-platform'),rs=$('c-reason'),pv=ps.value,rv=rs.value;
+  ps.innerHTML=S.platforms.map(p=>'<option value="'+p.platform+'">'+ICON[p.platform]+' '+esc(p.name)+'</option>').join('');
+  rs.innerHTML=S.reasons.map(r=>'<option value="'+r+'">'+RIC[r]+' '+esc(t('r_'+r))+'</option>').join('');
+  if(pv)ps.value=pv;if(rv)rs.value=rv;
+  if(!$('c-date').value)$('c-date').value=new Date(Date.now()-new Date().getTimezoneOffset()*60000).toISOString().slice(0,10);
+}
+function qrCard(url){
+  return '<div class="qrcard" dir="ltr" lang="de"><b>Wie war\'s bei Flamo?</b><div class="qr">'+NARA_QR.svg(url,{level:'M',quiet:2})+'</div>'
+    +'<div>Sag uns deine ehrliche Meinung auf Google ⭐</div><div class="mute">How was it? Leave us an honest Google review.</div></div>';
+}
+function drawQr(){
+  const url=S.settings.googleReviewUrl;
+  if(document.activeElement!==$('q-url'))$('q-url').value=url||'';
+  $('qrPreview').innerHTML=url&&window.NARA_QR?qrCard(url):'<div class="mute">'+esc(t('qrNone'))+'</div>';
+  $('q-print').disabled=!url;
+}
+function draw(){if(!S)return;drawSteps();drawPlatforms();drawProblem();drawComplaints();drawQr()}
+
+async function load(){try{const r=await fetch('/api/ratings',{cache:'no-store'});if(!r.ok)throw 0;S=await r.json();draw()}catch(e){say('err',true)}}
+async function post(u,b){const r=await fetch(u,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(b||{})});const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error||r.status);S=j;draw();return j}
+async function run(btn,fn,okKey){if(btn)btn.disabled=true;try{await fn();if(okKey)say(okKey)}catch(e){sayErr(e)}if(btn)btn.disabled=false}
+
+document.addEventListener('click',async e=>{
+  const b=e.target.closest('button[data-act]');if(!b)return;
+  const act=b.dataset.act,pf=b.closest('[data-p]'),cm=b.closest('[data-id]');
+  if(act==='snap')return run(b,()=>post('/api/ratings/snapshot',{platform:pf.dataset.p,rating:parseNum(pf.querySelector('.in-r').value),count:String(pf.querySelector('.in-c').value).trim()}),'saved');
+  if(act==='target')return run(b,()=>post('/api/ratings/target',{platform:pf.dataset.p,target:parseNum(pf.querySelector('.in-t').value)}),'saved');
+  if(act==='fix')return run(b,()=>post('/api/ratings/fix',{reason:b.dataset.reason}),'saved');
+  if(act==='copy'){const c=S.complaints.find(x=>x.id===cm.dataset.id);try{await navigator.clipboard.writeText(c.reply);say('copied')}catch(x){window.prompt(t('copy'),c.reply)}return}
+  if(['replied','close','reopen'].includes(act))return run(b,()=>post('/api/ratings/complaint/'+encodeURIComponent(cm.dataset.id)+'/'+act,{}));
+});
+$('c-add').onclick=()=>run($('c-add'),async()=>{await post('/api/ratings/complaint',{platform:$('c-platform').value,reason:$('c-reason').value,date:$('c-date').value,text:$('c-text').value});$('c-text').value=''},'saved');
+$('q-save').onclick=()=>run($('q-save'),()=>post('/api/ratings/settings',{googleReviewUrl:$('q-url').value.trim()}),'saved');
+$('q-print').onclick=()=>{const url=S&&S.settings.googleReviewUrl;if(!url)return;$('printArea').innerHTML=Array.from({length:4},()=>qrCard(url)).join('');window.print()};
+load();setInterval(()=>{if(!document.querySelector('main input:focus,main textarea:focus,main select:focus'))load()},60000);
+</script>
+<script src="flamo-home.js?v=20261031a" defer></script></body>
+</html>

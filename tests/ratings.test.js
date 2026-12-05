@@ -129,6 +129,15 @@ test('الشكاوى: إضافة، ردّينا، إقفال، فتح من جد�
   assert.equal(R.addComplaint(s, { platform: 'google', reason: 'cold', date: '2026-12-09' }, '', NOW).error, 'future-date');
 });
 
+test('تاريخ اليوم قبل الضهر مقبول (مو «بالمستقبل»)، ووقتو = هلق', () => {
+  const morning = at(12, 5, 9);
+  const r = R.addComplaint(R.emptyState(), { platform: 'google', reason: 'late', date: '2026-12-05' }, '', morning);
+  assert.equal(r.ok, true, r.error);
+  assert.equal(Date.parse(r.complaint.createdAt), morning);
+  assert.equal(R.addComplaint(R.emptyState(), { platform: 'google', reason: 'late', date: '2026-12-06' }, '', morning).error, 'future-date');
+  assert.equal(R.addComplaint(R.emptyState(), { platform: 'google', reason: 'late', date: 'gestern' }, '', morning).error, 'bad-date');
+});
+
 test('الـ 48 ساعة: علامة إذا ما ردّينا، وبتروح بعد الرد أو الإقفال', () => {
   let r = R.addComplaint(R.emptyState(), { platform: 'uber', reason: 'late', date: '2026-12-03' }, '', NOW); // 03.12 12:00
   let s = r.state;

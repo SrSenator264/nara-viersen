@@ -5,7 +5,7 @@ import { test, expect } from 'playwright/test';
 
 const PAGES = ['dispatch.html', 'driver.html', 'delivery.html', 'customers.html', 'customer-book.html', 'reminders.html',
   'team.html', 'staff.html', 'status.html', 'sales.html', 'admin-foundation.html', 'reception.html', 'update.html',
-  'anleitung.html', 'menu-anleitung.html'];
+  'anleitung.html', 'menu-anleitung.html', 'ratings.html'];
 const ALLOWED_404 = [/\/web-prototype\/builder\/layers\.json$/];
 
 test.beforeEach(async ({ page }) => {
