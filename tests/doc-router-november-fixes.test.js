@@ -105,6 +105,62 @@ test('Meledi 25.11.2025 (eingegangen Nov 2026) → kein Datum, Freigabe verlangt
   assert.equal(DR.plausibleDay('2025-12-01', '2026-11-26T10:00:00Z'), '', 'Jahr verlesen (ein Jahr minus 5 Tage)');
 });
 
+test('Jahr verlesen im Entwurf: Datum mit dem Jahr des Eingangs vorgeschlagen + Warnung (vorher leer → fehlte im Monat)', async () => {
+  assert.equal(DR.yearFix('2025-11-25', '2026-11-26T10:00:00Z'), '2026-11-25');
+  assert.equal(DR.yearFix('2021-11-21', '2026-12-03'), '2026-11-21', 'auch 2021 statt 2026');
+  assert.equal(DR.yearFix('2025-03-10', '2026-11-26'), '', 'weit weg → kein Vorschlag');
+  assert.equal(DR.yearFix('2025-12-20', '2026-01-05'), '', 'echtes Datum vom Vorjahr bleibt (kein «Fix» nötig)');
+  assert.equal(DR.yearFix('2026-11-25', '2026-11-26'), '');
+  const E = env({ receipts: null, extract: [inv('MELKAA GmbH', 143.1, { invoiceDate: '2025-11-25', deliveryDate: '2025-11-25', netAmount: 133.74, vatAmount: 9.36 })] });
+  const r = await E.up(pdf('meledi-500314515.pdf'));
+  const i = E.data.invoices[0];
+  assert.deepEqual([i.invoiceDate, i.dateFix], ['2026-11-25', { read: '2025-11-25', used: '2026-11-25' }]);
+  assert.match(i.amountWarning, /Datum prüfen: Jahr gelesen 2025-11-25, angenommen 2026-11-25/);
+  assert.equal(r.error, i.amountWarning, 'Warnung im Eingang sichtbar');
+  assert.equal((await DR.approve(r.id, 'Chef', E.deps)).status, 200);
+});
+
+test('Steuer-Aufstellung (Netto je Satz) ergibt Brutto → MwSt daraus (Handelshof LS 0266532: 1,77 gelesen, richtig 6,50)', () => {
+  const bd = [{ rate: 19, net: -2.52, vat: null }, { rate: 7, net: 99.73, vat: null }];
+  assert.deepEqual(DR.vatFromBreakdown(bd), { net: 97.21, vat: 6.5 });
+  const a = DR.checkAmounts(inv('Handelshof Köln', 103.71, { netAmount: 97.21, vatAmount: 1.77, vatBreakdown: bd }));
+  assert.deepEqual([a.netAmount, a.vatAmount, a.fixes], [97.21, 6.5, ['VAT_FROM_BREAKDOWN']]);
+  // gedruckte Steuer je Satz zählt (Rundung des Lieferanten), passt sie nicht zum Satz → Netto × Satz
+  assert.deepEqual(DR.vatFromBreakdown([{ rate: 7, net: 88.44, vat: 6.19 }, { rate: 19, net: 10.99, vat: 2.09 }]), { net: 99.43, vat: 8.28 });
+  // Aufstellung passt nicht zum Brutto → nicht anfassen; unbrauchbar → null
+  assert.deepEqual(DR.checkAmounts(inv('X', 274.26, { netAmount: 249.35, vatAmount: 24.91, vatBreakdown: [{ rate: 19, net: 52.3, vat: 9.94 }] })).fixes, []);
+  assert.equal(DR.vatFromBreakdown([{ rate: 7, net: null, vat: 1 }]), null);
+  assert.equal(DR.vatFromBreakdown([]), null);
+});
+
+test('MwSt mehr als 19 % vom Brutto → Warnung (Handelshof LS 0760234: 87,26 € auf 274,26 €)', () => {
+  assert.match(DR.checkAmounts(inv('Handelshof Köln', 274.26, { netAmount: 187, vatAmount: 87.26 })).warning, /MwSt prüfen: 87\.26 € ist mehr als 19 %/);
+  assert.equal(DR.checkAmounts(inv('Meledi', 119, { netAmount: 100, vatAmount: 19 })).warning, null);
+});
+
+test('Abholmarkt-Lieferschein (Handelshof, an der Kasse bezahlt) → Entwurf mit Warnung statt nur abgelegt; anderer Lieferant bleibt Nachweis', async () => {
+  const E = env({ receipts: null, extract: [inv('Handelshof Köln Stiftung & Co. KG', 103.71, { documentKind: 'DELIVERY_NOTE', invoiceNumber: '0266532', netAmount: 97.21, vatAmount: 6.5 })] });
+  const r = await E.up(pdf('LS0266532.pdf'));
+  assert.equal(r.status, 'ROUTED'); assert.equal(E.data.invoices.length, 1);
+  const i = E.data.invoices[0];
+  assert.deepEqual([i.documentKind, i.totalAmount, i.vatAmount], ['DELIVERY_NOTE', 103.71, 6.5]);
+  assert.match(i.amountWarning, /Nur Lieferschein \(Abholmarkt\) – USt prüfen, Rechnung anfordern/);
+  const P = env({ receipts: null, extract: [inv('Pool Foods GmbH', 860.33, { documentKind: 'DELIVERY_NOTE', invoiceNumber: '509680018' })] });
+  const p = await P.up(pdf('pool-ls.pdf'));
+  assert.deepEqual([p.status, P.data.invoices.length], ['FILED', 0], 'normaler Lieferschein: Rechnung kommt hinterher');
+  // Sammelrechnung enthält den Handelshof-Lieferschein schon → nur ablegen (sonst doppelt)
+  const S = env({ receipts: null, extract: [inv('Handelshof Köln', 50, { documentKind: 'DELIVERY_NOTE', invoiceNumber: '0420221' })] });
+  S.data.invoices.push({ id: 'sam', supplierName: 'Handelshof Köln', status: 'APPROVED', includedDeliveryNotes: ['0420221'], totalAmount: 500 });
+  assert.equal((await S.up(pdf('LS0420221.pdf'))).status, 'FILED');
+});
+
+test('«Kartenbeleg» mit Artikeln/Tankbon ist ein Kassenbon (JET 96,91 fehlte); echter Kundenbeleg bleibt Nachweis', () => {
+  assert.equal(DR.docKindOf(bon('JET', 96.91, { documentKind: 'PAYMENT_SLIP', receiptKind: 'FUEL' })), 'INVOICE');
+  assert.equal(DR.docKindOf(bon('Kaufland', 12, { documentKind: 'PAYMENT_SLIP', lines: [{ originalDescription: 'Milch 3,5%', lineTotal: 12 }] })), 'INVOICE');
+  assert.equal(DR.docKindOf(bon('Handelshof', 76.91, { documentKind: 'PAYMENT_SLIP', lines: [{ originalDescription: 'Kartenzahlung girocard', lineTotal: 76.91 }] })), 'PAYMENT_SLIP');
+  assert.equal(DR.docKindOf(bon('Handelshof', 76.91, { documentKind: 'PAYMENT_SLIP' })), 'PAYMENT_SLIP');
+});
+
 // ---------- 6) Kartenzahlungsbeleg ----------
 test('Kundenbeleg (EC-Karte) neben dem Handelshof-Bon → nur abgelegt, keine zweite Ausgabe', async () => {
   const E = env({ receipts: [bon('Handelshof', 76.91, { lines: [line(76.91, 7)] }), bon('Handelshof', 76.91, { documentKind: 'PAYMENT_SLIP' })] });

@@ -190,12 +190,13 @@ test('Bon-Leser (Provider): mehrere Bons → Rechnungs-Form je Bon, leere Eintr�
 });
 
 test('Lesefehler aus November (Karan 2021, Handelshof Netto/MwSt) werden nicht still übernommen', async () => {
-  // Karan 89066: Jahr als 2021 gelesen → kein Datum, Freigabe verlangt Datum
+  // Karan 89066: Jahr als 2021 gelesen → 2021 nie still übernommen; Entwurf schlägt 2026-11-21 vor und warnt (Inhaber bestätigt)
   assert.equal(DR.plausibleDay('2021-11-21', '2026-12-03'), '');
   const E = env({ extract: [{ ...bon('KARAN Handels GmbH', 120, 'GOODS', '2021-11-21'), invoiceNumber: '89066' },
     { ...bon('Handelshof Köln', 274.26), invoiceNumber: '0760234', netAmount: 249.35, vatAmount: 30.5 }] });
   const karan = await E.up('karan.pdf');
-  assert.deepEqual((await DR.approve(karan.id, 'Chef', E.deps)).body, { error: 'MISSING_FIELDS', fields: ['invoiceDate'] });
+  const ki = E.data.invoices.find(i => i.invoiceNumber === '89066');
+  assert.equal(ki.invoiceDate, '2026-11-21'); assert.match(karan.error, /Datum prüfen: Jahr gelesen 2021-11-21/);
   const hh = await E.up('handelshof.pdf');
   assert.equal((await DR.approve(hh.id, 'Chef', E.deps)).body.error, 'NET_VAT_MISMATCH');
 });

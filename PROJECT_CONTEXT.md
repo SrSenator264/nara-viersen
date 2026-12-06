@@ -174,6 +174,28 @@
     - صار في تعليمة خاصة بـ `platform-statement.js` PROMPT: SETTLEMENT، grossSales=Gesamt، refunds=Rückbuchung، commission=Zwischensumme/MwSt/Gesamtbetrag، payout=Auszahlung، otherFees=null.
     - انقرو 5 فواتير حقيقية لشهر 11 بـ Gemini (`gemini-flash-latest`)، وكلها طابقت: الأونلاين + التيبس − Rückbuchung − الفاتورة = التحويل، بالسنت.
     - الـ EÜR بتوزّع الكشف حسب أيام الفترة. يعني فاتورة 01.11 بتروح لأكتوبر، وأيام 29–30.11 بتجي من فاتورة 06.12.
+- 2026-12-06 — فحص حقيقي لشهر 11: الـ 39 سكان الأصلية مرقت على الـ doc-router كامل، بـ Gemini المدفوع (`GEMINI_API_KEY_4`، من .env تبع OneDrive، بس محلياً). الفحص عملو المالك بموافقة كاملة.
+  - **النتيجة قبل الإصلاح:** 78/90 مبلغ صح، و8 ناقصين (1148 €).
+  - **النتيجة بعد الإصلاح:** 86/89 مبلغ صح، و0 ناقصين، و83 MwSt صح، و84 تاريخ صح.
+  - **الإصلاحات:**
+    - **Abholmarkt-Lieferschein:** إذا كان من Handelshof أو Metro أو Selgros أو Transgourmet أو C+C، ومبلغه أكبر من 0، صار بيعمل مسودة مع تحذير «Nur Lieferschein (Abholmarkt) – USt prüfen, Rechnung anfordern» بدل ما ينحفظ كمرجع بس.
+      - كان في 6 مشتريات Handelshof ناقصين (976 €).
+      - إذا في Sammelrechnung فيها نفس رقم الـ LS، بيضل ينحفظ كمرجع.
+    - **`docKindOf`:** الـ PAYMENT_SLIP اللي فيه مواد أو اللي هو تنكة بنزين (FUEL) صار ينحسب INVOICE. السبب: إيصال JET 96,91 كان عم ينضيّع.
+    - **`yearFix`:** إذا السنة انقرت غلط (2020/2021/2023/2025) واليوم والشهر صح، والتاريخ بسنة الاستلام بيوقع ضمن ±60 يوم، المسودة بتاخد هالتاريخ.
+      - بينحفظ `dateFix {read, used}` مع تحذير «Datum prüfen».
+      - قبل كان التاريخ بيطلع فاضي، فالإيصال كان بيوقع برّا الشهر.
+      - `plausibleDay` بيضل يرفض السنة الغلط.
+    - **`vatBreakdown`:** حقل جديد بالقارئ، هو جدول الضريبة بأسفل الفاتورة (rate, net, vat).
+      - `checkAmounts`: إذا Σ net × (1 + rate) بيساوي البرّوتو، الـ MwSt بتنحسب من الجدول (`VAT_FROM_BREAKDOWN`).
+      - Handelshof بملفات لحالها: الـ MwSt صارت صح بـ 8 من 9.
+    - **تعليمة بالقارئ لكود الـ MwSt بكل سطر:** St/Kz، 1=19 و2/2A=7، والـ Leergut 19%.
+    - **تحذير جديد:** إذا الـ MwSt أكتر من 19/119 من البرّوتو، بيطلع «MwSt prüfen».
+  - **اللي لسا ناقص (مو حرج، وكلو عليه تحذير أو مو مشكلة بالبرنامج):**
+    - Handelshof LS اللي من صفحتين، بسكان فيه كذا ورقة: التقسيم والـ MwSt مرّات بيطلعو غلط، وعليهن تحذير.
+    - Kessels: الصفحة 2 ناقصة بالأصل.
+    - RevierFett Gutschrift: الـ MwSt طلعت null.
+    - Meledi 12,71: اليوم طلع 20 بدل 21.
 
 ## قواعد التنسيق الموازي (Claude Code + Antigravity)
 

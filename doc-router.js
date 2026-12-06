@@ -122,7 +122,19 @@ const DOC_KINDS = ['INVOICE', 'COLLECTIVE_INVOICE', 'DELIVERY_NOTE', 'ORDER_CONF
 // nur ablegen: kein Entwurf, keine Ausgabe, keine Vorsteuer. PAYMENT_SLIP = Kartenzahlungsbeleg («Kundenbeleg», EC/Kreditkarte, ohne Artikel):
 // der Kassenbon daneben ist der eigentliche Beleg — sonst zählt derselbe Einkauf doppelt (Handelshof 76,91 im November).
 const REFERENCE_KINDS = ['DELIVERY_NOTE', 'ORDER_CONFIRMATION', 'PAYMENT_SLIP'];
-const docKindOf = ex => { const k = str(ex && ex.documentKind).toUpperCase().replace(/[\s-]+/g, '_'); return DOC_KINDS.includes(k) ? k : 'INVOICE'; };
+// «Kartenbeleg» mit Artikeln ist ein Kassenbon: der Tankbon JET 96,91 (Nov.) trug den Kartenzahlungsteil mit und wurde als PAYMENT_SLIP abgelegt → fehlte
+const PAY_LINE = /zahlung|betrag|summe|gesamt|girocard|visa|master|maestro|kundenbeleg|kartenzahl|\bec\b|terminal|genehmigung/i;
+const hasArticles = ex => (ex.lines || []).some(l => l && str(l.originalDescription).trim() && !PAY_LINE.test(str(l.originalDescription)) && Number(l.lineTotal) > 0);
+const docKindOf = ex => {
+  const k = str(ex && ex.documentKind).toUpperCase().replace(/[\s-]+/g, '_'), kind = DOC_KINDS.includes(k) ? k : 'INVOICE';
+  return kind === 'PAYMENT_SLIP' && (ex.receiptKind === 'FUEL' || hasArticles(ex)) ? 'INVOICE' : kind;
+};
+// Abholmarkt (Handelshof, Metro, Selgros …): der Lieferschein IST der Einkauf, an der Kasse bezahlt — es kommt keine Rechnung hinterher.
+// Im November fehlten so 6 Handelshof-Einkäufe (976 €), weil sie nur als Nachweis abgelegt wurden. → Entwurf mit Warnung (USt prüfen, Rechnung anfordern).
+// Enthält schon eine Sammelrechnung diese Lieferschein-Nummer, bleibt es beim Ablegen (sonst doppelt).
+const CASH_CARRY = /handelshof|metro\b|selgros|transgourmet|cash\s*(&|and|\+)?\s*carry|\bc\s*\+\s*c\b/i;
+const paidDeliveryNote = (kind, ex) => kind === 'DELIVERY_NOTE' && CASH_CARRY.test(str(ex && ex.supplierName)) && toEuro(ex.grossAmount) > 0;
+const DN_WARNING = 'Nur Lieferschein (Abholmarkt) – USt prüfen, Rechnung anfordern';
 const normNo = v => str(v).toUpperCase().replace(/[^0-9A-Z]/g, '');
 // «RE-500311819» und «500311819» sind dieselbe Nummer: Buchstaben-Präfix vor mind. 4 Ziffern zählt nicht
 const coreNo = v => { const m = /^[A-Z]{1,4}(\d{4,})$/.exec(v); return m ? m[1] : (/^\d{4,}$/.test(v) ? v : ''); };
@@ -174,12 +186,20 @@ function plausibleDay(iso, refIso) {
   if (diff < -365 || diff > 60) return '';
   // Jahr verlesen (Meledi 25.11.2025 statt 2026, eingegangen Ende Nov 2026): mit dem Jahr des Eingangs läge das Datum
   // nah am Eingang, so wie es steht aber fast ein Jahr davor → kein Datum, Inhaber prüft (Freigabe verlangt ein Datum)
-  const refY = new Date(ref).getUTCFullYear();
-  if (diff < -300 && +iso.slice(0, 4) !== refY) {
-    const moved = Date.parse(refY + iso.slice(4) + 'T00:00:00Z');
-    if (Number.isFinite(moved) && Math.abs(moved - ref) / 864e5 <= 60) return '';
-  }
+  if (diff < -300 && yearFix(iso, refIso)) return '';
   return iso;
+}
+// Jahr verlesen, Tag+Monat stimmen: mit dem Jahr des Eingangs liegt das Datum ≤ 60 Tage vom Eingang → dieses Datum vorschlagen
+// (vorher: leer → Beleg fehlte im Monat, bis der Inhaber das Datum eintrug). Der Entwurf trägt eine Warnung, der Inhaber bestätigt.
+function yearFix(iso, refIso) {
+  const ref = Date.parse(str(refIso).slice(0, 10) + 'T00:00:00Z'); if (!iso || !Number.isFinite(ref)) return '';
+  const refY = new Date(ref).getUTCFullYear(), y = +iso.slice(0, 4);
+  if (y === refY || Math.abs(y - refY) > 9) return '';
+  for (const yy of [refY, refY - 1]) {
+    const cand = yy + iso.slice(4), moved = Date.parse(cand + 'T00:00:00Z');
+    if (cand !== iso && Number.isFinite(moved) && isoDay(cand) === cand && (moved - ref) / 864e5 <= 60 && (moved - ref) / 864e5 >= -60) return cand;
+  }
+  return '';
 }
 
 // ---------- Mehrseitige Rechnungen: Seite 1 von 2 + Seite 2 von 2 sind EINE Rechnung ----------
@@ -250,6 +270,18 @@ function vatFromLines(lines) {
   let net = 0, vat = 0; for (const [r, t] of Object.entries(by)) { net += t; vat += round2(t * Number(r) / 100); }
   return { net: round2(net), vat: round2(vat) };
 }
+// Steuer-Aufstellung [{rate, net, vat}] → {net, vat}; gedruckte Steuer je Satz zählt, sonst Netto × Satz. Unbrauchbar → null
+function vatFromBreakdown(rows) {
+  if (!Array.isArray(rows) || !rows.length) return null;
+  let net = 0, vat = 0;
+  for (const r of rows) {
+    const rate = Number(r && r.rate), n = Number(r && r.net);
+    if (!r || r.rate == null || r.net == null || !Number.isFinite(rate) || !Number.isFinite(n) || rate < 0 || rate > 25) return null;
+    const v = r.vat != null && Number.isFinite(Number(r.vat)) && Math.abs(Number(r.vat) - n * rate / 100) <= 0.05 ? Number(r.vat) : round2(n * rate / 100);
+    net += n; vat += v;
+  }
+  return { net: round2(net), vat: round2(vat) };
+}
 // → { netAmount, vatAmount, grossAmount, fixes[], warning, foreignVatAmount?, supplierCountry? }
 //   TOTAL_NOT_TENDERED  Bon: «Gegeben/Bar» als Summe gelesen (Erciyes 185,00 statt 184,34) → Summe der Positionen
 //   TOTAL_FROM_VAT_BLOCK Bon: Netto+MwSt passen zu den Positionen, nur die Summe nicht → Netto+MwSt
@@ -263,7 +295,12 @@ function checkAmounts(ex) {
     if (tendered != null && Math.abs(tendered - out.grossAmount) < 0.005 && sum != null && sum > 0 && sum < out.grossAmount - 0.005 && out.grossAmount - sum < 50) { out.grossAmount = sum; out.fixes.push('TOTAL_NOT_TENDERED'); }
     else if (out.netAmount != null && out.vatAmount != null && sum != null && Math.abs(out.netAmount + out.vatAmount - out.grossAmount) > 0.05 && Math.abs(out.netAmount + out.vatAmount - sum) <= 0.05) { out.grossAmount = round2(out.netAmount + out.vatAmount); out.fixes.push('TOTAL_FROM_VAT_BLOCK'); }
   }
-  if (!isBon && out.grossAmount > 0) {
+  // Steuer-Aufstellung im Summenblock (Netto je Satz): Σ Netto × (1 + Satz) = Brutto → Steuer daraus (Handelshof-Lieferschein 30.11.: gelesen 1,77 statt 6,50)
+  const bd = vatFromBreakdown(ex.vatBreakdown);
+  if (!isBon && out.grossAmount > 0 && bd && Math.abs(bd.net + bd.vat - out.grossAmount) <= 0.05) {
+    if (out.vatAmount == null || Math.abs(bd.vat - out.vatAmount) > 0.05) { out.vatAmount = bd.vat; out.netAmount = round2(out.grossAmount - bd.vat); out.fixes.push('VAT_FROM_BREAKDOWN'); }
+    else if (out.netAmount == null) out.netAmount = round2(out.grossAmount - out.vatAmount);
+  } else if (!isBon && out.grossAmount > 0) {
     const c = vatFromLines(lines), tol = Math.min(0.5, Math.max(0.05, lines.length * 0.005));
     if (c && Math.abs(c.net + c.vat - out.grossAmount) <= tol) {
       if (out.vatAmount == null || Math.abs(c.vat - out.vatAmount) > 0.05) { out.vatAmount = c.vat; out.netAmount = round2(out.grossAmount - c.vat); out.fixes.push('VAT_FROM_LINES'); }
@@ -272,6 +309,8 @@ function checkAmounts(ex) {
       out.warning = `MwSt prüfen: Positionen ergeben ${c.vat.toFixed(2)} €, gelesen ${out.vatAmount.toFixed(2)} €`; // Positionen sind netto, Steuer passt nicht → Inhaber prüft
     }
   }
+  // mehr als 19 % vom Brutto geht nicht (19/119 ≈ 16 %): Lesefehler (Handelshof LS 0760234: 87,26 € auf 274,26 €) → Inhaber prüft
+  if (out.grossAmount > 0 && out.vatAmount != null && out.vatAmount > out.grossAmount * 19 / 119 + 0.05 && !out.warning) out.warning = `MwSt prüfen: ${out.vatAmount.toFixed(2)} € ist mehr als 19 % vom Brutto ${out.grossAmount.toFixed(2)} €`;
   const country = str(ex.supplierCountry).trim().toUpperCase();
   if (/^[A-Z]{2}$/.test(country) && country !== 'DE') {
     out.supplierCountry = country; out.foreignVatAmount = out.vatAmount || 0;
@@ -292,6 +331,9 @@ function draftInvoice(ex, cls, { id, documentId, data, now }) {
   if (am.fixes.length) inv.amountFixes = { codes: am.fixes, read: { net: toEuro(ex.netAmount), vat: toEuro(ex.vatAmount), gross: toEuro(ex.grossAmount) } }; // gelesene Werte bleiben zum Nachprüfen
   if (am.supplierCountry) { inv.supplierCountry = am.supplierCountry; inv.foreignVatAmount = abs(am.foreignVatAmount); }
   if (am.warning) inv.amountWarning = am.warning;
+  const fixedDay = !inv.invoiceDate ? yearFix(isoDay(ex.invoiceDate), now) || yearFix(isoDay(ex.deliveryDate), now) : '';
+  if (fixedDay) { inv.invoiceDate = fixedDay; inv.dateFix = { read: isoDay(ex.invoiceDate) || isoDay(ex.deliveryDate), used: fixedDay }; inv.amountWarning = (inv.amountWarning ? inv.amountWarning + ' · ' : '') + `Datum prüfen: Jahr gelesen ${inv.dateFix.read}, angenommen ${fixedDay}`; }
+  if (kind === 'DELIVERY_NOTE') inv.amountWarning = inv.amountWarning ? inv.amountWarning + ' · ' + DN_WARNING : DN_WARNING;
   const rel = relatedOf(ex); if (rel.length) inv.includedDeliveryNotes = rel;
   const lines = linesOf(ex);
   if (cls.type === 'EXPENSE') { inv.category = cls.category || 'OTHER'; inv.expenseLines = lines; } else inv.lineItems = lines;
@@ -582,7 +624,8 @@ async function routeTo(id, rec, buf, cls0, deps) {
     fs.copyFileSync(path.join(docsDir, rec.file), path.join(docsDir, pageFile));
     const base = { id: docId, originalFilenames: [rec.filename], pageFiles: [pageFile], createdAt: at, capturedAt: at, source: rec.source === 'TELEGRAM' ? 'TELEGRAM' : 'UPLOAD', routedFrom: id, notes: rec.caption || '' };
     // Lieferschein / Bestellnachweis: nur als Nachweis ablegen (keine Rechnung). Wählt der Inhaber selbst «Einkauf», wird trotzdem ein Entwurf angelegt.
-    if (kind && REFERENCE_KINDS.includes(kind) && cls.by !== 'OWNER') {
+    const inCollective = d => { const sup = matchSupplier(d, ex.supplierName), no = normNo(ex.invoiceNumber), me = { supplierId: sup ? sup.id : null, supplierName: str(ex.supplierName) }; return !!no && (d.invoices || []).some(o => str(o.status).toUpperCase() !== 'CANCELLED' && (o.includedDeliveryNotes || []).includes(no) && sameSupplier(o, me)); };
+    if (kind && REFERENCE_KINDS.includes(kind) && cls.by !== 'OWNER' && !(paidDeliveryNote(kind, ex) && !inCollective(readData()))) {
       updateData(d => {
         const sup = matchSupplier(d, ex.supplierName), no = str(ex.invoiceNumber), me = { supplierId: sup ? sup.id : null, supplierName: str(ex.supplierName) };
         const coll = normNo(no) ? (d.invoices || []).find(o => str(o.status).toUpperCase() !== 'CANCELLED' && (o.includedDeliveryNotes || []).includes(normNo(no)) && sameSupplier(o, me)) : null;
@@ -920,4 +963,4 @@ async function classifyWithClaude(b64, mime, filename, { env = process.env, fetc
   } finally { clearTimeout(timer); }
 }
 
-module.exports = { checkAmounts, vatFromLines, isoDay, plausibleDay, repairDraftDates, pdfPageCount,segmentWithGemini, pageInfoFor,findPageMate, classifyWithClaude, classifyWithGemini, classifyAuto, TYPES, EXPENSE_CATS, PLATFORMS, MAX_FILES, MIN_CONFIDENCE, classifyByRules, normalizeAi, decide, refineInvoiceType, parseBankCsv, draftInvoice, approveInvoiceDraft, accept, kick, processOne, approve, autoBook, markReviewed, AUTO_CHECKS, retype, reread, multiReceipt, receiptCls, dismiss, view, receivedText, ownerRoutedText, platformOf, expenseOf, DOC_KINDS, docKindOf, findDuplicates, sameSupplier };
+module.exports = { checkAmounts, vatFromLines, vatFromBreakdown, isoDay, plausibleDay, yearFix, repairDraftDates, pdfPageCount,segmentWithGemini, pageInfoFor,findPageMate, classifyWithClaude, classifyWithGemini, classifyAuto, TYPES, EXPENSE_CATS, PLATFORMS, MAX_FILES, MIN_CONFIDENCE, classifyByRules, normalizeAi, decide, refineInvoiceType, parseBankCsv, draftInvoice, approveInvoiceDraft, accept, kick, processOne, approve, autoBook, markReviewed, AUTO_CHECKS, retype, reread, multiReceipt, receiptCls, dismiss, view, receivedText, ownerRoutedText, platformOf, expenseOf, DOC_KINDS, docKindOf, findDuplicates, sameSupplier };
