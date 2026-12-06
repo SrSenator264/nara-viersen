@@ -86,8 +86,16 @@ function buildPeriod(data, from, to) {
   const stmts = [], covered = {};
   let stmtFees = 0, stmtGoods = 0, stmtFeesVat = 0;
   const vatOf = (g, r) => Math.round(g - g / (1 + r)); // VAT share of a gross amount
+  // Gebühren nach RECHNUNGSDATUM (Entscheidung Inhaber 06.12.2026, wie der Buchhalter): Wochenrechnung vom 01.11. (Zeitraum 25.–31.10.)
+  // gehört ganz in den November. Ohne Datum, oder wenn ein Monatsbericht derselben Plattform die Tage schon abdeckt → wie bisher nach Tagen.
+  // Umsatz bleibt nach Verkaufstagen (unten).
+  const span = x => { const b = isDay(x.periodFrom) ? x.periodFrom : x.periodTo; return isDay(b) && isDay(x.periodTo) ? [b, x.periodTo] : null; };
+  const byInvoiceDate = x => ['SETTLEMENT', 'COMMISSION_INVOICE'].includes(x.documentKind) && isDay(x.documentDate)
+    && !all.some(m => { if (m.documentKind !== 'MONTHLY_SUMMARY' || m.platform !== x.platform) return false; const a = span(m), b = span(x); return a && b && a[0] <= b[1] && b[0] <= a[1]; });
   for (const x of all) {
-    const sh = overlapShare(x, from, to, x.documentKind === 'MONTHLY_SUMMARY' ? null : monthly[x.platform]); if (!sh) continue;
+    const days = overlapShare(x, from, to, x.documentKind === 'MONTHLY_SUMMARY' ? null : monthly[x.platform]);
+    const sh = byInvoiceDate(x) ? (inP(x.documentDate) ? 1 : 0) : days;
+    if (!sh && !days) continue;
     stmts.push(x);
     stmtFees += Math.round(((x.commissionGrossCents || 0) + (x.otherFeesCents || 0)) * sh);
     // VAT on fees: as printed on the statement (Lanch charges 7% on part of it); otherwise assume 19%

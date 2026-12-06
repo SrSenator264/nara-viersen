@@ -30,6 +30,27 @@ test('Lieferando-Wochenrechnung = EIN Dokument (Rechnung + Einzelauflistung): Pr
   assert.equal(st.commissionNetCents + st.commissionVatCents, st.commissionGrossCents);
 });
 
+test('EÜR: Lieferando-Gebühren nach Rechnungsdatum (Entscheidung Inhaber), Umsatz nach Verkaufstagen — echte November-Rechnungen', () => {
+  // [Nr, Datum, von, bis, Umsatz, Netto, MwSt, Brutto-Rechnung] — gelesen mit Gemini am 06.12.2026
+  const real = [['364054841', '2026-11-01', '2026-10-25', '2026-10-31', 670564, 138867, 26385, 165252], ['364967282', '2026-11-08', '2026-11-01', '2026-11-07', 694910, 144746, 27502, 172248],
+    ['365864032', '2026-11-15', '2026-11-08', '2026-11-14', 612984, 127113, 24151, 151264], ['366761372', '2026-11-22', '2026-11-15', '2026-11-21', 733842, 151435, 28773, 180208],
+    ['367661752', '2026-11-29', '2026-11-22', '2026-11-28', 629041, 129596, 24623, 154219], ['368560001', '2026-12-06', '2026-11-29', '2026-12-05', 700000, 140000, 26600, 166600]];
+  const sts = real.map(([no, d, f, t, g, n, v, c]) => ({ platform: 'LIEFERANDO', documentKind: 'SETTLEMENT', invoiceNumber: no, documentDate: d, periodFrom: f, periodTo: t, grossCents: g, commissionNetCents: n, commissionVatCents: v, commissionGrossCents: c }));
+  const nov = EU.buildPeriod(base({ settings: { accounting: { vatRegime: 'REGEL' } }, platformStatements: sts }), '2026-11-01', '2026-11-30');
+  assert.equal(nov.expenses.PLATFORM_FEES, 823191 - 131434, 'netto der Rechnungen vom 01., 08., 15., 22., 29.11. (brutto 8231,91 €)');
+  assert.equal(nov.vat.inputCents, 26385 + 27502 + 24151 + 28773 + 24623);
+  const oct = EU.buildPeriod(base({ settings: { accounting: { vatRegime: 'REGEL' } }, platformStatements: sts }), '2026-10-01', '2026-10-31');
+  assert.equal(oct.vat.inputCents, 0, 'Oktober bekommt nichts von der Rechnung vom 01.11.');
+  // Umsatz: nach Tagen (4 volle Wochen + 2 Tage der Rechnung vom 06.12.)
+  assert.equal(nov.income.incomeSource.LIEFERANDO.statementCents, 694910 + 612984 + 733842 + 629041 + Math.round(700000 * 2 / 7));
+  // ohne Rechnungsdatum → wie bisher nach Tagen
+  const noDate = EU.buildPeriod(base({ settings: { accounting: { vatRegime: 'REGEL' } }, platformStatements: [{ ...sts[0], documentDate: null }] }), '2026-11-01', '2026-11-30');
+  assert.equal(noDate.vat.inputCents, 0);
+  // Monatsbericht derselben Plattform deckt die Tage → Wochenrechnung zählt nicht doppelt
+  const withMonth = EU.buildPeriod(base({ settings: { accounting: { vatRegime: 'REGEL' } }, platformStatements: [sts[1], { platform: 'LIEFERANDO', documentKind: 'MONTHLY_SUMMARY', documentDate: '2026-12-02', periodFrom: '2026-11-01', periodTo: '2026-11-30', grossCents: 2000000, commissionGrossCents: 500000, commissionNetCents: 420168, commissionVatCents: 79832 }] }), '2026-11-01', '2026-11-30');
+  assert.equal(withMonth.vat.inputCents, 79832);
+});
+
 test('sales-ledger: source LANCH zählt als LANCH, auch mit platform NARA', () => {
   const d = base({ orders: [order('a', 'NARA', 'LANCH', 1000), order('b', 'Lanch', 'LANCH', 2000), order('c', 'LIEFERANDO', 'LIEFERANDO', 3000)] });
   const r = SL.build(d, '2026-10-01', '2026-10-31').platform;
