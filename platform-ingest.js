@@ -13,7 +13,7 @@ const PS = require('./platform-statement.js');
 const MAX_BYTES = 15 * 1024 * 1024;
 const IMAGE_TYPES = { '.pdf': 'application/pdf', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg' };
 const KEYS = ['platform', 'documentKind', 'invoiceNumber', 'documentDate', 'periodFrom', 'periodTo', 'ordersCount', 'grossCents', 'onlinePaidCents', 'cashCollectedCents',
-  'commissionNetCents', 'commissionVatCents', 'commissionGrossCents', 'otherFeesCents', 'goodsCents', 'extraRevenueCents', 'refundsCents', 'payoutCents', 'notes'];
+  'commissionNetCents', 'commissionVatCents', 'commissionGrossCents', 'otherFeesCents', 'goodsCents', 'goodsVatCents', 'extraRevenueCents', 'refundsCents', 'payoutCents', 'notes'];
 const PLATFORM_NAMES = { LIEFERANDO: 'Lieferando', UBER_EATS: 'Uber Eats', WOLT: 'Wolt', LANCH: 'Lanch', SIDES: 'Sides / Loco', JUST_VIRTUAL: 'Just Smashed' };
 
 const str = v => (v == null ? '' : String(v));

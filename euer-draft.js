@@ -84,7 +84,7 @@ function buildPeriod(data, from, to) {
   const all = data.platformStatements || [], monthly = {};
   for (const x of all) if (x.documentKind === 'MONTHLY_SUMMARY') for (const n of daySet(x, from, to)) (monthly[x.platform] ??= new Set()).add(n);
   const stmts = [], covered = {};
-  let stmtFees = 0, stmtGoods = 0, stmtFeesVat = 0;
+  let stmtFees = 0, stmtGoods = 0, stmtFeesVat = 0, stmtGoodsVat = 0;
   const vatOf = (g, r) => Math.round(g - g / (1 + r)); // VAT share of a gross amount
   // Gebühren nach RECHNUNGSDATUM (Entscheidung Inhaber 06.12.2026, wie der Buchhalter): Wochenrechnung vom 01.11. (Zeitraum 25.–31.10.)
   // gehört ganz in den November. Ohne Datum, oder wenn ein Monatsbericht derselben Plattform die Tage schon abdeckt → wie bisher nach Tagen.
@@ -103,9 +103,15 @@ function buildPeriod(data, from, to) {
     const cv = cn != null ? Number(x.commissionVatCents ?? (cg - cn)) : vatOf(cg, 0.19);
     stmtFeesVat += Math.round((cv + vatOf(Number(x.otherFeesCents || 0), 0.19)) * sh);
     stmtGoods += Math.round((x.goodsCents || 0) * sh); // بضاعة من فواتير المنصة (Lanch: مكوّنات وتغليف) ← مصروف بضاعة مو عمولة
+    // Vorsteuer auf die Ware: wie gedruckt (goodsVatCents), sonst 7 % (Lanch: Zutaten & Verpackung 7 %)
+    const gg = Number(x.goodsCents || 0);
+    if (gg > 0) stmtGoodsVat += Math.round((x.goodsVatCents != null ? Number(x.goodsVatCents) : vatOf(gg, 0.07)) * sh);
     if (['SETTLEMENT', 'COMMISSION_INVOICE', 'MONTHLY_SUMMARY'].includes(x.documentKind)) { const set = (covered[x.platform] ??= new Set()); for (const n of daySet(x, from, to)) set.add(n); }
   }
-  if (!platformFeeInvoices.length) { exp.PLATFORM_FEES += stmtFees; exp.GOODS += stmtGoods; inVat.PLATFORM_FEES = (inVat.PLATFORM_FEES || 0) + stmtFeesVat; }
+  if (!platformFeeInvoices.length) {
+    exp.PLATFORM_FEES += stmtFees; exp.GOODS += stmtGoods; inVat.PLATFORM_FEES = (inVat.PLATFORM_FEES || 0) + stmtFeesVat;
+    if (stmtGoodsVat) inVat.GOODS = (inVat.GOODS || 0) + stmtGoodsVat;
+  }
   // Platform revenue per day: manual monthly figure (settings.accounting.manualIncome['YYYY-MM'][PF], e.g. from Partner Hub) wins for
   // its whole month; otherwise the best statement with grossCents covering that day (MONTHLY_SUMMARY > SETTLEMENT > COMMISSION_INVOICE),
   // spread evenly over its days; days without any statement fall back to Flamo orders (Flamo misses orders when a bridge is down).

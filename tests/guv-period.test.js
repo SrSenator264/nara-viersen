@@ -160,6 +160,25 @@ test('Regelbesteuerung: Umsatz netto (7 %), Gebühren netto laut Abrechnung, man
   assert.ok(r.warnings.includes('VAT_SALES_RATE_ASSUMED')); assert.ok(!r.warnings.includes('MANUAL_VAT_ZERO'));
 });
 
+test('Regel: Lanch-Ware (goodsCents) → Vorsteuer 7 % oder wie gedruckt, Ware netto', () => {
+  const st = (o = {}) => ({ platform: 'LANCH', documentKind: 'COMMISSION_INVOICE', documentDate: '2026-11-19', periodFrom: '2026-11-01', periodTo: '2026-11-15', commissionNetCents: 34794, commissionVatCents: 6611, commissionGrossCents: 41405, goodsCents: 134846, ...o });
+  const reg = s => base({ settings: { accounting: { vatRegime: 'REGEL' } }, platformStatements: [s] });
+  const r = EU.buildPeriod(reg(st()), '2026-11-01', '2026-11-30');
+  assert.equal(r.expenses.GOODS, 126024); // 1.348,46 brutto − 88,22 USt 7 %
+  assert.equal(r.expenses.PLATFORM_FEES, 34794);
+  assert.equal(r.vat.inputCents, 6611 + 8822);
+  const printed = EU.buildPeriod(reg(st({ goodsVatCents: 8000 })), '2026-11-01', '2026-11-30');
+  assert.equal(printed.vat.inputCents, 6611 + 8000); assert.equal(printed.expenses.GOODS, 134846 - 8000);
+  const none = EU.buildPeriod(reg(st({ goodsCents: 0 })), '2026-11-01', '2026-11-30');
+  assert.equal(none.expenses.GOODS, 0); assert.equal(none.vat.inputCents, 6611);
+  // Abrechnung ohne Rechnungsdatum über zwei Monate → Ware und ihre USt nach Tagen geteilt
+  const half = EU.buildPeriod(reg(st({ documentDate: null, periodFrom: '2026-10-17', periodTo: '2026-11-15', goodsCents: 107000 })), '2026-11-01', '2026-11-30');
+  assert.equal(half.vat.inputCents - Math.round(6611 / 2), 3500); assert.equal(half.expenses.GOODS, 53500 - 3500);
+  // Kleinunternehmer: Ware bleibt brutto
+  const klein = EU.buildPeriod(base({ platformStatements: [st()] }), '2026-11-01', '2026-11-30');
+  assert.equal(klein.expenses.GOODS, 134846); assert.equal(klein.vat, null);
+});
+
 test('Kleinunternehmer: alles brutto, kein USt-Block', () => {
   const d = base({ platformStatements: [{ platform: 'LIEFERANDO', documentKind: 'COMMISSION_INVOICE', periodFrom: '2026-10-01', periodTo: '2026-10-31', grossCents: 107000, commissionNetCents: 10000, commissionVatCents: 1900, commissionGrossCents: 11900 }] });
   const r = EU.buildPeriod(d, '2026-10-01', '2026-10-31');
