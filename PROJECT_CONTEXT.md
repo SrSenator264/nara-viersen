@@ -150,6 +150,24 @@
     - البيانات القديمة على السيرفر ما اتصلّحت. المالك بيضغط «🔄 اقرا من جديد» عالمستندات المعنية.
     - كل صفحة وحدة صار إلها طلب Gemini زيادة.
     - Lieferando و Uber Eats على الجامع (خطوات جاية، كل وحدة بموافقة).
+- 2026-12-06 — جامع فواتير Lieferando (Partner Hub) بقرار المالك، متل LANCH:
+  - **الصفحة:** `partner-hub.lieferando.de/reporting/invoices`. فيها جدول فواتير أسبوعية (رقم، تاريخ، من، لـ، المبلغ)، وفي كمان Credit invoice.
+    - الجدول بيطلع بعد 20–40 ثانية، والجامع بيستنى لحد 90 ثانية.
+    - زر التنزيل هو `<pie-icon-button data-invoice-id>`. الجامع بيكبس عليه وبيلقط الـ PDF (download أو رد PDF)، وما بيلمس أي توكن.
+    - تسجيل الدخول Keycloak على `partner-hub.justeattakeaway.com` (`#username`، `#password`، `#kc-login`). بالحساب مطعم واحد (IU GENE).
+  - **`lieferando-bridge.mjs`:**
+    - بروفايل `D:/NARA-Playwright/lieferando-hub-profile`.
+    - تسجيل دخول أوتوماتيك من `D:/NARA-Playwright/lieferando-data/login.dat` (DPAPI)، بيستعمل `readLogin` و`fillLogin` تبع LANCH، ومحاولة وحدة بس.
+    - إذا فشل الدخول بيبعت `SESSION_EXPIRED` لـ Telegram.
+    - بيجيب الفواتير من `LIEFERANDO_FROM_DATE` (الافتراضي 2026-11-01).
+    - بيبعتها لـ `/api/doc-router/ingest` كـ `PLATFORM_STATEMENT` LIEFERANDO، و`autoBook:false` دايماً، والمالك بيوافق.
+    - ما في تكرار: `data/lieferando-collector-state.json` + sha256.
+  - **التشغيل:**
+    - `NARA-LANCH-Jetzt.cmd` (مهمة «Flamo LANCH» وزر Flamo) صار يشغّل Lieferando بعد LANCH، إذا البروفايل موجود.
+    - الإعداد مرة وحدة بكل جهاز: `NARA-Lieferando-Login.cmd`، بيحفظ كلمة السر مشفّرة، وبيفتح نافذة لتسجيل الدخول، وبيعمل probelauf.
+    - `lanch-login-save.ps1` صار فيه `-Name/-Portal/-Dir`.
+  - اختبارات: `tests/lieferando-bridge.test.js` (6) على Partner Hub وهمي (جدول متأخر، Keycloak، كلمة سر غلط، جدول ما بيطلع).
+  - تنبيه بالصفحة: Lieferando بدها وثائق تحقق (KYC) خلال 40 يوم، وإلا بتسكّر الدفعات. هاد شغل المالك.
 
 ## قواعد التنسيق الموازي (Claude Code + Antigravity)
 

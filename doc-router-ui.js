@@ -48,7 +48,7 @@
     autoFail: { de: 'Nicht automatisch gebucht ({r}) — bitte selbst prüfen', ar: 'ما انحجزت أوتوماتيك ({r}) — راجعها إنت', en: 'Not auto-booked ({r}) — please check yourself' },
     markReviewed: { de: 'Selbst geprüft', ar: 'فحصتها بنفسي', en: 'I checked it' },
     collector: { de: 'Sammler', ar: 'جامع', en: 'collector' },
-    lanchNow: { de: 'LANCH-Rechnungen jetzt holen', ar: 'اسحب فواتير LANCH هلأ', en: 'Fetch LANCH invoices now' },
+    lanchNow: { de: 'LANCH- + Lieferando-Rechnungen jetzt holen', ar: 'اسحب فواتير LANCH و Lieferando هلأ', en: 'Fetch LANCH + Lieferando invoices now' },
     lanchRun: { de: 'LANCH wird abgefragt …', ar: 'عم نسحب من LANCH …', en: 'Fetching from LANCH …' },
     lanchDone: { de: 'LANCH fertig: {r}', ar: 'خلص LANCH: {r}', en: 'LANCH done: {r}' },
     lanchFail: { de: 'LANCH ging nicht ({r}) — Protokoll: logs/lanch.log', ar: 'LANCH ما زبط ({r}) — السجل: logs/lanch.log', en: 'LANCH failed ({r}) — log: logs/lanch.log' },

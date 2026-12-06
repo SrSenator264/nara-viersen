@@ -47,7 +47,7 @@ Stand: 2026-12-06. Neu erzeugen: `node scripts/project-map.mjs`. Nicht von Hand 
 - `web-prototype/datenschutz.html` — Datenschutzerklärung – Flamo Viersen
 - `web-prototype/impressum.html` — Impressum – Flamo Viersen
 
-## Code (Server & Frontend) (200)
+## Code (Server & Frontend) (201)
 
 - `accounting-agent.js` — المحاسب الذكي: وكيل مخصص للحسابات بس. · benutzt von: manager-agent.js, server.js
 - `accounting-anomalies.js` — "شي مو طبيعي" بالحسابات. قراءة بس، كل نتيجة = تنبيه مع سبب، والقرار عند عمر. · benutzt von: accounting-agent.js, accounting-weekly.js, server.js
@@ -162,6 +162,7 @@ Stand: 2026-12-06. Neu erzeugen: `node scripts/project-map.mjs`. Nicht von Hand 
 - `kassenbuch.js` — Kassenbuch (دفتر الصندوق) لشهر، مبني من التقفيلات المحفوظة (سجلات ثابتة ما بتتعدّل). قراءة بس. · benutzt von: accounting-agent.js, server.js
 - `kitchen.js` — منطق شاشة المطبخ: شكل الطلب للمطبخ (بدون أي مبلغ) وتغيير حالته. · benutzt von: delivery-quote.js, dispatch-service.js, prep-learning.js, server.js
 - `lanch-bridge.mjs` — LANCH-Rechnungen abholen wie die Brücken: eigenes, dauerhaftes Playwright-Profil (einmal einloggen, bleibt angemeldet).
+- `lieferando-bridge.mjs` — Lieferando-Rechnungen (Partner Hub) abholen wie LANCH: eigenes, dauerhaftes Playwright-Profil.
 - `lieferando-playwright-bridge.mjs` — lieferando-playwright-bridge.mjs  (النسخة الكاملة)
 - `live-orders-trend.js` · benutzt von: live-orders.html
 - `local-coordinate-benchmark.js` — Development-only compact OCR parser/scoring harness. Reference is scoring-only.
@@ -255,7 +256,7 @@ Stand: 2026-12-06. Neu erzeugen: `node scripts/project-map.mjs`. Nicht von Hand 
 - `web-prototype/builder/builder.js` — ───────────────────────── KERN (rein, testbar) ─────────────────────────
 - `web-prototype/builder/layers.json`
 
-## Skripte & Startdateien (67)
+## Skripte & Startdateien (68)
 
 - `Create-Desktop-Shortcut.cmd`
 - `Flamo-Autostart-Einrichten.cmd` — Startet NARA-Autostart-Komplett.ps1 mit Administrator-Rechten (Windows fragt einmal nach: "Ja" klicken).
@@ -270,13 +271,14 @@ Stand: 2026-12-06. Neu erzeugen: `node scripts/project-map.mjs`. Nicht von Hand 
 - `Flamo-Update-Einrichten.cmd`
 - `Flamo-Update-Einrichten.ps1` — Einmalig (Admin): Aufgabe Flamo-Update anlegen. Laeuft NUR auf Knopfdruck (kein Trigger), als SYSTEM.
 - `Flamo-Update.ps1` — Flamo: sicheres Update. Nur der SERVER wird neu gestartet, die Plattform-Bruecken laufen weiter. Keine Geheimnisse im Skript.
-- `lanch-login-save.ps1` — Speichert die LANCH-Zugangsdaten (partner.lanch.com) verschluesselt (Windows DPAPI: nur dieser Windows-Benutzer auf diesem PC kann sie lesen).
+- `lanch-login-save.ps1` — Speichert Portal-Zugangsdaten verschluesselt (Windows DPAPI: nur dieser Windows-Benutzer auf diesem PC kann sie lesen).
 - `NARA-Autostart-Installieren.ps1` — NARA-Autostart-Installieren.ps1
 - `NARA-Autostart-Komplett.ps1` — NARA-Autostart-Komplett.ps1  (Flamo Shop-PC: alles startet von selbst)
 - `NARA-Demo-Loeschen.cmd`
 - `NARA-Demo.cmd` — Demo-Bestellungen fuer Kueche/Live Orders/Fahrer. "NARA-Demo.cmd clear" loescht sie wieder (storniert).
-- `NARA-LANCH-Jetzt.cmd` — LANCH-Rechnungen jetzt abholen und an Flamo schicken (Belege-Eingang).
+- `NARA-LANCH-Jetzt.cmd` — Rechnungen jetzt abholen und an Flamo schicken (Belege-Eingang): LANCH und danach Lieferando (Partner Hub).
 - `NARA-LANCH-Login.cmd` — LANCH einmal pro PC einrichten: 1) optional Zugangsdaten verschluesselt speichern (Auto-Login)  2) Fenster: selbst anmelden, dann schliessen.
+- `NARA-Lieferando-Login.cmd` — Lieferando Partner Hub einmal pro PC einrichten: 1) Zugangsdaten verschluesselt speichern (Auto-Login)  2) Fenster: selbst anmelden, dann schliessen.
 - `NARA-Lieferando.cmd` — NARA Lieferando-Bridge: liest die Live-Bestellungen (Playwright) und schickt sie an die Kasse.
 - `NARA-Owner-Wiederherstellen.cmd` — Inhaber-Rolle zurueckholen (nur auf diesem PC).
 - `NARA-PIN-Reset.cmd` — PIN vom Inhaber neu setzen (nur auf diesem PC). Stoppt NARA, setzt den PIN, startet NARA wieder.
@@ -375,7 +377,7 @@ Stand: 2026-12-06. Neu erzeugen: `node scripts/project-map.mjs`. Nicht von Hand 
 - `README.md` — NARA – Restaurant Operations Platform
 - `web-prototype/README.md` — Website-Prototyp (Kunden-Seite)
 
-## Tests (174)
+## Tests (175)
 
 - `tests/accounting-agent.test.js`
 - `tests/accounting-books.test.js`
@@ -483,6 +485,7 @@ Stand: 2026-12-06. Neu erzeugen: `node scripts/project-map.mjs`. Nicht von Hand 
 - `tests/lanch-collector.test.js`
 - `tests/learning.test.js`
 - `tests/legal-pages.test.js`
+- `tests/lieferando-bridge.test.js`
 - `tests/live-orders-kasse-actions.test.js`
 - `tests/live-orders-trend.test.js`
 - `tests/manager-agent.test.js`
