@@ -144,4 +144,4 @@ function collectorAlertText(platform, type) {
   return `⚠️ جامع كشوف ${name}: صار خطأ وما كمّلنا. الطلبات الحية ما تأثّرت.`;
 }
 
-module.exports = { ingest, decide, summaryText, buttons, handleCallback, sameStatement, collectorAlertText, COLLECTOR_TYPES, MAX_BYTES };
+module.exports = { ingest, decide, pick, summaryText, buttons, handleCallback, sameStatement, collectorAlertText, COLLECTOR_TYPES, MAX_BYTES };

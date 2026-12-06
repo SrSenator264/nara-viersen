@@ -17,6 +17,24 @@ test('normalize: LANCH bleibt LANCH, unbekannt → OTHER, Waren getrennt', () =>
   assert.ok(PS.SCHEMA.properties.platform.enum.includes('LANCH'));
 });
 
+test('Lanch-Rechnung: USt der Ware (goodsVat) wird gelesen; ohne Ware, zu groß oder fehlend → null; bleibt beim Eingang erhalten', async () => {
+  let prompt = '';
+  // echte Werte von Rechnung 67_26-11-1R-A (Zutaten & Verpackung 1.260,24 netto, USt 7 % 88,22)
+  const fake = async o => { prompt = o.prompt; return { platform: 'LANCH', documentKind: 'COMMISSION_INVOICE', invoiceNumber: '67_26-11-1R-A', documentDate: '2026-11-19', periodFrom: '2026-11-01', periodTo: '2026-11-15',
+    commissionNet: 347.94, commissionVat: 66.11, commissionGross: 414.05, goods: 1348.46, goodsVat: 88.22 }; };
+  const st = await PS.read({ files: ['x'], mimeTypes: ['application/pdf'] }, { env: { GEMINI_API_KEY: 'test' }, gemini: fake });
+  assert.ok(prompt.includes('goodsVat'), 'Prompt nennt goodsVat');
+  assert.ok(PS.SCHEMA.properties.goodsVat && PS.GEMINI_SCHEMA.properties.goodsVat.nullable);
+  assert.equal(st.goodsCents, 134846); assert.equal(st.goodsVatCents, 8822);
+  assert.equal(PS.normalize({ goods: 1348.46, goodsVat: 154.33 }).goodsVatCents, 15433, 'gemischt 7 %/19 % (11,4 %) → glaubwürdig');
+  assert.equal(PS.normalize({ goods: 1348.46, goodsVat: 300 }).goodsVatCents, null, 'mehr als 20 % → USt der ganzen Rechnung gelesen');
+  assert.equal(PS.normalize({ goods: null, goodsVat: 88.22 }).goodsVatCents, null, 'ohne Ware keine Waren-USt');
+  assert.equal(PS.normalize({ goods: 1348.46 }).goodsVatCents, null, 'fehlt → null (EÜR rechnet 7 %)');
+  // Eingang (platform-ingest) übernimmt das Feld
+  const PI = require('../platform-ingest.js');
+  assert.equal(PI.pick(st).goodsVatCents, 8822);
+});
+
 test('Lieferando-Wochenrechnung = EIN Dokument (Rechnung + Einzelauflistung): Prompt nennt alle Felder; Werte KW 08.–14.11. gehen auf', async () => {
   let prompt = '';
   // echte Werte von Rechnung 365864032 (gelesen mit Gemini am 06.12.2026)
