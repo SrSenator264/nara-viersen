@@ -6,12 +6,12 @@
 //   Kontoauszug → Vorschau; Buchungen erst nach Freigabe (UNMATCHED)
 // Nichts wird ohne Klick des Inhabers freigegeben, gebucht oder in den Bestand übernommen.
 const crypto = require('node:crypto'), fs = require('node:fs'), path = require('node:path');
-const EU = require('./euer-draft.js'), PSPLIT = require('./pdf-split.js');
+const EU = require('./euer-draft.js'), PSPLIT = require('./pdf-split.js'), ZIP = require('./zip-read.js');
 
 const TYPES = ['PURCHASE_INVOICE', 'EXPENSE', 'PLATFORM_STATEMENT', 'BANK_STATEMENT'];
 const EXPENSE_CATS = ['RENT', 'ENERGY', 'TELECOM', 'INSURANCE', 'VEHICLE', 'MARKETING', 'EQUIPMENT_SMALL', 'BANK_FEES', 'FEES', 'OTHER'];
 const PLATFORMS = ['LIEFERANDO', 'UBER_EATS', 'WOLT', 'SIDES', 'LANCH', 'JUST_VIRTUAL'];
-const MAX_FILES = 10, MAX_BYTES = 20 * 1024 * 1024, MIN_CONFIDENCE = 0.6, KEEP = 300;
+const MAX_FILES = 10, MAX_ZIP_FILES = 40, MAX_BYTES = 20 * 1024 * 1024, MIN_CONFIDENCE = 0.6, KEEP = 300;
 const FILE_TYPES = { '.pdf': 'application/pdf', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png', '.csv': 'text/csv' };
 const str = v => (v == null ? '' : String(v));
 const low = v => str(v).toLowerCase();
@@ -118,8 +118,10 @@ function matchSupplier(data, name) { return require('./catalog-import.js').match
 const toEuro = v => (v == null || v === '' || !Number.isFinite(Number(v)) ? null : Math.round(Number(v) * 100) / 100);
 
 // ---------- Belegart & Doppelte (Lieferschein ≠ Rechnung; Sammelrechnung enthält Lieferscheine) ----------
-const DOC_KINDS = ['INVOICE', 'COLLECTIVE_INVOICE', 'DELIVERY_NOTE', 'ORDER_CONFIRMATION', 'CREDIT_NOTE'];
-const REFERENCE_KINDS = ['DELIVERY_NOTE', 'ORDER_CONFIRMATION']; // nur ablegen: kein Entwurf, keine Ausgabe, keine Vorsteuer
+const DOC_KINDS = ['INVOICE', 'COLLECTIVE_INVOICE', 'DELIVERY_NOTE', 'ORDER_CONFIRMATION', 'CREDIT_NOTE', 'PAYMENT_SLIP'];
+// nur ablegen: kein Entwurf, keine Ausgabe, keine Vorsteuer. PAYMENT_SLIP = Kartenzahlungsbeleg («Kundenbeleg», EC/Kreditkarte, ohne Artikel):
+// der Kassenbon daneben ist der eigentliche Beleg — sonst zählt derselbe Einkauf doppelt (Handelshof 76,91 im November).
+const REFERENCE_KINDS = ['DELIVERY_NOTE', 'ORDER_CONFIRMATION', 'PAYMENT_SLIP'];
 const docKindOf = ex => { const k = str(ex && ex.documentKind).toUpperCase().replace(/[\s-]+/g, '_'); return DOC_KINDS.includes(k) ? k : 'INVOICE'; };
 const normNo = v => str(v).toUpperCase().replace(/[^0-9A-Z]/g, '');
 // «RE-500311819» und «500311819» sind dieselbe Nummer: Buchstaben-Präfix vor mind. 4 Ziffern zählt nicht
@@ -132,13 +134,22 @@ function sameSupplier(a, b) {
   const x = normSupplier(a.supplierName), y = normSupplier(b.supplierName);
   return !x || !y || x === y || x.includes(y) || y.includes(x);
 }
+// Kartenbeleg, den der Leser nicht als solchen erkannt hat: gleicher Laden (beide Namen bekannt), gleicher Tag, gleicher Betrag,
+// und einer der beiden hat KEINE Artikel → nur Hinweis «mögliche Doppelte» (Freigabe mit Bestätigung), nichts wird storniert
+const centsOf = v => (v == null || v === '' || !Number.isFinite(Number(v)) ? null : Math.round(Number(v) * 100));
+function sameSlip(a, b) {
+  if (!normSupplier(a.supplierName) || !normSupplier(b.supplierName) || !a.invoiceDate || a.invoiceDate !== b.invoiceDate) return false;
+  const ca = centsOf(a.totalAmount); if (!ca || ca !== centsOf(b.totalAmount)) return false;
+  const items = x => [...(x.lineItems || []), ...(x.expenseLines || [])].length;
+  return !items(a) || !items(b);
+}
 // mögliche Doppelbuchung: gleiche Nummer, oder Sammelrechnung ↔ darin enthaltener Lieferschein (stornierte zählen nicht)
 function findDuplicates(invoices, inv) {
   const no = normNo(inv.invoiceNumber), rel = inv.includedDeliveryNotes || [], out = [];
   for (const o of invoices || []) {
     if (o.id === inv.id || str(o.status).toUpperCase() === 'CANCELLED' || !sameSupplier(o, inv)) continue;
     const ono = normNo(o.invoiceNumber), orel = o.includedDeliveryNotes || [];
-    const reason = no && (ono === no || (coreNo(no) && coreNo(no) === coreNo(ono))) ? 'SAME_NUMBER' : ono && rel.includes(ono) ? 'CONTAINS_DELIVERY_NOTE' : no && orel.includes(no) ? 'IN_COLLECTIVE_INVOICE' : null;
+    const reason = no && (ono === no || (coreNo(no) && coreNo(no) === coreNo(ono))) ? 'SAME_NUMBER' : ono && rel.includes(ono) ? 'CONTAINS_DELIVERY_NOTE' : no && orel.includes(no) ? 'IN_COLLECTIVE_INVOICE' : sameSlip(o, inv) ? 'SAME_AMOUNT_DAY' : null;
     if (reason) out.push({ id: o.id, invoiceNumber: o.invoiceNumber || null, status: str(o.status).toUpperCase() || 'DRAFT', totalAmount: o.totalAmount ?? null, reason });
   }
   return out;
@@ -160,7 +171,15 @@ function plausibleDay(iso, refIso) {
   if (!iso) return '';
   const ref = Date.parse(str(refIso).slice(0, 10) + 'T00:00:00Z'); if (!Number.isFinite(ref)) return iso;
   const diff = (Date.parse(iso + 'T00:00:00Z') - ref) / 864e5;
-  return diff < -365 || diff > 60 ? '' : iso;
+  if (diff < -365 || diff > 60) return '';
+  // Jahr verlesen (Meledi 25.11.2025 statt 2026, eingegangen Ende Nov 2026): mit dem Jahr des Eingangs läge das Datum
+  // nah am Eingang, so wie es steht aber fast ein Jahr davor → kein Datum, Inhaber prüft (Freigabe verlangt ein Datum)
+  const refY = new Date(ref).getUTCFullYear();
+  if (diff < -300 && +iso.slice(0, 4) !== refY) {
+    const moved = Date.parse(refY + iso.slice(4) + 'T00:00:00Z');
+    if (Number.isFinite(moved) && Math.abs(moved - ref) / 864e5 <= 60) return '';
+  }
+  return iso;
 }
 
 // ---------- Mehrseitige Rechnungen: Seite 1 von 2 + Seite 2 von 2 sind EINE Rechnung ----------
@@ -216,12 +235,63 @@ function mergePage(d, mate, ex, rec, pageFile, at) {
   return info;
 }
 
+// ---------- Beträge prüfen/korrigieren (Fehler aus dem November-Abgleich) ----------
+const round2 = v => Math.round(v * 100) / 100;
+const lineSum = lines => { let s = 0; for (const l of lines || []) { const t = Number(l && l.lineTotal); if (!l || l.lineTotal == null || l.lineTotal === '' || !Number.isFinite(t)) return null; s += t; } return (lines || []).length ? round2(s) : null; };
+// Netto-Positionen × MwSt-Satz, je Satz summiert und gerundet (so rechnen Handelshof/Meledi)
+function vatFromLines(lines) {
+  if (!Array.isArray(lines) || !lines.length) return null;
+  const by = {};
+  for (const l of lines) {
+    const t = Number(l && l.lineTotal), r = Number(l && l.vatRate);
+    if (!l || l.lineTotal == null || l.lineTotal === '' || l.vatRate == null || l.vatRate === '' || !Number.isFinite(t) || !Number.isFinite(r) || r < 0 || r > 25) return null;
+    by[r] = (by[r] || 0) + t;
+  }
+  let net = 0, vat = 0; for (const [r, t] of Object.entries(by)) { net += t; vat += round2(t * Number(r) / 100); }
+  return { net: round2(net), vat: round2(vat) };
+}
+// → { netAmount, vatAmount, grossAmount, fixes[], warning, foreignVatAmount?, supplierCountry? }
+//   TOTAL_NOT_TENDERED  Bon: «Gegeben/Bar» als Summe gelesen (Erciyes 185,00 statt 184,34) → Summe der Positionen
+//   TOTAL_FROM_VAT_BLOCK Bon: Netto+MwSt passen zu den Positionen, nur die Summe nicht → Netto+MwSt
+//   VAT_FROM_LINES      Rechnung: MwSt aus Netto-Positionen × Satz, wenn Netto+MwSt dann genau Brutto ergibt (Handelshof-Lieferscheine)
+//   FOREIGN_VAT         Beleg aus dem Ausland (NL-BTW): keine deutsche Vorsteuer, ausländische MwSt getrennt gemerkt
+function checkAmounts(ex) {
+  const out = { netAmount: toEuro(ex.netAmount), vatAmount: toEuro(ex.vatAmount), grossAmount: toEuro(ex.grossAmount), fixes: [], warning: null };
+  const lines = ex.lines || [], sum = lineSum(lines), isBon = !!ex.receiptKind;
+  if (isBon && out.grossAmount != null) {
+    const tendered = toEuro(ex.tenderedAmount);
+    if (tendered != null && Math.abs(tendered - out.grossAmount) < 0.005 && sum != null && sum > 0 && sum < out.grossAmount - 0.005 && out.grossAmount - sum < 50) { out.grossAmount = sum; out.fixes.push('TOTAL_NOT_TENDERED'); }
+    else if (out.netAmount != null && out.vatAmount != null && sum != null && Math.abs(out.netAmount + out.vatAmount - out.grossAmount) > 0.05 && Math.abs(out.netAmount + out.vatAmount - sum) <= 0.05) { out.grossAmount = round2(out.netAmount + out.vatAmount); out.fixes.push('TOTAL_FROM_VAT_BLOCK'); }
+  }
+  if (!isBon && out.grossAmount > 0) {
+    const c = vatFromLines(lines), tol = Math.min(0.5, Math.max(0.05, lines.length * 0.005));
+    if (c && Math.abs(c.net + c.vat - out.grossAmount) <= tol) {
+      if (out.vatAmount == null || Math.abs(c.vat - out.vatAmount) > 0.05) { out.vatAmount = c.vat; out.netAmount = round2(out.grossAmount - c.vat); out.fixes.push('VAT_FROM_LINES'); }
+      else if (out.netAmount == null) out.netAmount = round2(out.grossAmount - out.vatAmount);
+    } else if (c && out.netAmount != null && out.vatAmount != null && Math.abs(c.net - out.netAmount) <= tol && Math.abs(c.vat - out.vatAmount) > Math.max(0.1, tol)) {
+      out.warning = `MwSt prüfen: Positionen ergeben ${c.vat.toFixed(2)} €, gelesen ${out.vatAmount.toFixed(2)} €`; // Positionen sind netto, Steuer passt nicht → Inhaber prüft
+    }
+  }
+  const country = str(ex.supplierCountry).trim().toUpperCase();
+  if (/^[A-Z]{2}$/.test(country) && country !== 'DE') {
+    out.supplierCountry = country; out.foreignVatAmount = out.vatAmount || 0;
+    if (out.vatAmount) out.fixes.push('FOREIGN_VAT');
+    out.vatAmount = 0; out.netAmount = out.grossAmount;
+  }
+  return out;
+}
+
 // Entwurf aus Rechnungsleser-Ergebnis (DRAFT; Einkauf mit Positionen für «Rechnung prüfen», Ausgabe mit Kategorie)
 function draftInvoice(ex, cls, { id, documentId, data, now }) {
-  const sup = matchSupplier(data, ex.supplierName);
+  const sup = matchSupplier(data, ex.supplierName), am = checkAmounts(ex), kind = docKindOf(ex);
+  // Gutschrift: der Leser liefert die Beträge manchmal negativ — gespeichert wird positiv, die Art sagt «Gutschrift» (zählt als Einnahme)
+  const abs = v => (kind === 'CREDIT_NOTE' && v != null ? Math.abs(v) : v);
   const inv = { id, documentId, supplierId: sup ? sup.id : null, supplierName: str(ex.supplierName) || (sup && sup.name) || null, invoiceNumber: str(ex.invoiceNumber) || '', invoiceDate: plausibleDay(isoDay(ex.invoiceDate), now) || plausibleDay(isoDay(ex.deliveryDate), now),
-    deliveryDate: plausibleDay(isoDay(ex.deliveryDate), now) || null, totalAmount: toEuro(ex.grossAmount) || 0, netAmount: toEuro(ex.netAmount), vatAmount: toEuro(ex.vatAmount),
-    currency: str(ex.currency) || 'EUR', status: 'DRAFT', source: 'DOC_ROUTER', documentKind: docKindOf(ex), createdAt: now, updatedAt: now, lineItems: [] };
+    deliveryDate: plausibleDay(isoDay(ex.deliveryDate), now) || null, totalAmount: abs(am.grossAmount) || 0, netAmount: abs(am.netAmount), vatAmount: abs(am.vatAmount),
+    currency: str(ex.currency) || 'EUR', status: 'DRAFT', source: 'DOC_ROUTER', documentKind: kind, createdAt: now, updatedAt: now, lineItems: [] };
+  if (am.fixes.length) inv.amountFixes = { codes: am.fixes, read: { net: toEuro(ex.netAmount), vat: toEuro(ex.vatAmount), gross: toEuro(ex.grossAmount) } }; // gelesene Werte bleiben zum Nachprüfen
+  if (am.supplierCountry) { inv.supplierCountry = am.supplierCountry; inv.foreignVatAmount = abs(am.foreignVatAmount); }
+  if (am.warning) inv.amountWarning = am.warning;
   const rel = relatedOf(ex); if (rel.length) inv.includedDeliveryNotes = rel;
   const lines = linesOf(ex);
   if (cls.type === 'EXPENSE') { inv.category = cls.category || 'OTHER'; inv.expenseLines = lines; } else inv.lineItems = lines;
@@ -253,12 +323,23 @@ function accept(files, meta, { updateData, readData, docsDir, newId, now = () =>
   const prepared = [];
   for (const f of list) {
     const filename = path.basename(str(f && f.filename) || 'beleg').slice(0, 200), ext = path.extname(filename).toLowerCase();
-    if (!FILE_TYPES[ext]) return { status: 422, body: { error: 'Nur PDF, JPG, PNG oder CSV: ' + filename, code: 'BAD_FILE' } };
     const buf = Buffer.isBuffer(f.buffer) ? f.buffer : Buffer.from(str(f.data).replace(/^data:[^;]*;base64,/, ''), 'base64');
+    // ZIP (z. B. LANCH: Einkauf + Verkauf in einem Archiv) → jede PDF/CSV/Bild-Datei darin wird ein eigener Beleg
+    if (ext === '.zip' || ZIP.isZip(buf)) {
+      let entries;
+      try { entries = ZIP.unzip(buf, { maxBytes: MAX_BYTES }); } catch (e) { return { status: 422, body: { error: 'ZIP nicht lesbar: ' + filename + ' (' + str(e && e.code) + ')', code: 'BAD_ZIP' } }; }
+      const base = path.basename(filename, path.extname(filename));
+      const inner = entries.filter(x => FILE_TYPES[path.extname(x.name).toLowerCase()] && x.data.length);
+      if (!inner.length) return { status: 422, body: { error: 'Keine PDF/CSV im ZIP: ' + filename, code: 'EMPTY_ZIP' } };
+      for (const x of inner) { const n = (base + '_' + x.name).slice(0, 200), e = path.extname(x.name).toLowerCase(); prepared.push({ filename: n, ext: e, mime: FILE_TYPES[e], buf: x.data, hash: sha256(x.data), fromZip: filename }); }
+      continue;
+    }
+    if (!FILE_TYPES[ext]) return { status: 422, body: { error: 'Nur PDF, JPG, PNG, CSV oder ZIP: ' + filename, code: 'BAD_FILE' } };
     if (!buf.length) return { status: 422, body: { error: 'Leere Datei: ' + filename, code: 'EMPTY_FILE' } };
     if (buf.length > MAX_BYTES) return { status: 413, body: { error: 'Datei zu groß: ' + filename, code: 'FILE_TOO_LARGE' } };
     prepared.push({ filename, ext, mime: FILE_TYPES[ext], buf, hash: sha256(buf) });
   }
+  if (prepared.length > MAX_ZIP_FILES) return { status: 422, body: { error: 'Max. ' + MAX_ZIP_FILES + ' Dateien (inkl. ZIP-Inhalt)', code: 'TOO_MANY_FILES', max: MAX_ZIP_FILES } };
   // schon da = gleiche Datei (Fingerabdruck). Ausnahme: ignorierte (DISMISSED) — nochmal hochladen heißt «bitte neu lesen».
   const at = now(), known = new Map((readData().documentInbox || []).filter(r => r.status !== 'DISMISSED').map(r => [r.sha256, r])), out = [];
   fs.mkdirSync(path.join(docsDir, 'inbox'), { recursive: true });
@@ -269,6 +350,7 @@ function accept(files, meta, { updateData, readData, docsDir, newId, now = () =>
     const id = newId('din'), file = 'inbox/' + id + p.ext;
     fs.writeFileSync(path.join(docsDir, file), p.buf);
     const rec = { id, sha256: p.hash, filename: p.filename, mime: p.mime, file, source: meta.source || 'UPLOAD', uploadedBy: meta.uploadedBy || null, role: meta.role || 'OWNER', caption: str(meta.caption).slice(0, 300) || null, status: 'QUEUED', classification: null, target: null, error: null, createdAt: at };
+    if (p.fromZip) rec.fromZip = p.fromZip;
     if (meta.forceType && TYPES.includes(meta.forceType)) rec.forced = { type: meta.forceType, category: meta.category || null, platform: meta.platform || null };
     // vom Sammler (z. B. LANCH-Portal): Herkunft + ob nach 3 Prüfungen automatisch gebucht werden darf
     if (meta.source === 'COLLECTOR') rec.collector = { platform: str(meta.platform).toUpperCase().replace(/[^A-Z_]/g, '').slice(0, 20) || null, docType: str(meta.docType).slice(0, 40) || null, autoBook: meta.autoBook === true };
@@ -374,18 +456,31 @@ async function trySplit(id, rec, buf, cls, deps) {
 // Scanner legt oft 2–3 kleine Bons nebeneinander auf eine Seite. Der normale Leser sieht darin «eine Rechnung» und läuft
 // ins Zeitlimit oder liest einen falschen Gesamtbetrag. Hier: ein Aufruf liest jeden Bon für sich; je Bon entsteht ein
 // eigener Eingang (gleiche Datei, eigener Entwurf). Original-Eingang → SPLIT. Nichts wird gelöscht.
-async function readReceipts(id, rec, b64, cls, deps) {
-  if (rec.receiptOf || rec.noSplit || typeof deps.extractReceipts !== 'function' || !multiReceipt(cls)) return null;
-  try { return await deps.extractReceipts({ files: [b64], mimeTypes: [rec.mime] }); }
-  catch (e) {
+// Wann wird der Bon-Leser gefragt? Wenn die Einstufung mehrere Bons sah — UND (neu) bei jeder einseitigen Scan-Seite/jedem Foto:
+// im November hat die Einstufung 21 Bons auf geteilten Seiten übersehen (receiptCount 1). Findet der Bon-Leser dort nur EINEN
+// Beleg, liest wie bisher der volle Rechnungsleser (Artikelnummern, Packungsgrößen). Sammler-Belege (LANCH) nicht.
+// NARA_RECEIPT_CHECK=off schaltet die Zusatzprüfung ab (dann nur noch bei erkannten Mehrfach-Bons).
+const receiptCheckOn = env => str(env.NARA_RECEIPT_CHECK).toLowerCase() !== 'off';
+async function readReceipts(id, rec, b64, cls, deps, pages = 1) {
+  if (rec.receiptOf || rec.noSplit || typeof deps.extractReceipts !== 'function') return null;
+  const multi = multiReceipt(cls);
+  if (!multi && !(pages === 1 && !rec.collector && receiptCheckOn(deps.env || process.env))) return null;
+  try {
+    const list = await deps.extractReceipts({ files: [b64], mimeTypes: [rec.mime] });
+    if (multi) return list;
+    if (Array.isArray(list) && list.length >= 2) { patch(deps, id, r => { r.splitCheck = 'RECEIPTS_FOUND ' + list.length; }); return list; }
+    return null; // ein Beleg → normaler Leser
+  } catch (e) {
     const code = str(e && (e.code || e.status || e.message)).slice(0, 60);
     patch(deps, id, r => { r.splitCheck = 'RECEIPTS_FAILED ' + code; });
-    return /TIMEOUT/.test(code) ? { timeout: 'GEMINI_UNAVAILABLE (GEMINI_TIMEOUT)' } : null;
+    return multi && /TIMEOUT/.test(code) ? { timeout: 'GEMINI_UNAVAILABLE (GEMINI_TIMEOUT)' } : null;
   }
 }
 function receiptCls(cls, ex) {
   if (ex.receiptKind === 'FUEL') return { type: 'EXPENSE', category: 'VEHICLE', confidence: cls.confidence || 0.9, by: 'AI', reason: 'RECEIPT_FUEL', supplierName: str(ex.supplierName) || null };
-  return { type: cls.type === 'EXPENSE' && ex.receiptKind !== 'GOODS' ? 'EXPENSE' : 'PURCHASE_INVOICE', ...(cls.type === 'EXPENSE' && ex.receiptKind !== 'GOODS' ? { category: cls.category || 'OTHER' } : {}),
+  // «Fahrzeug» nur für Tankbons: lag eine Tankstelle mit auf der Seite, war die ganze Seite «Fahrzeug» (Kafkas-Fleisch als Kfz im November)
+  const expense = cls.type === 'EXPENSE' && ex.receiptKind !== 'GOODS', cat = cls.category && cls.category !== 'VEHICLE' ? cls.category : 'OTHER';
+  return { type: expense ? 'EXPENSE' : 'PURCHASE_INVOICE', ...(expense ? { category: cat } : {}),
     confidence: cls.confidence || 0.9, by: 'AI', reason: 'RECEIPT_SPLIT', supplierName: str(ex.supplierName) || null };
 }
 function splitReceipts(id, rec, buf, cls, receipts, deps) {
@@ -454,10 +549,11 @@ async function routeTo(id, rec, buf, cls0, deps) {
   if (cls.type === 'PURCHASE_INVOICE' || cls.type === 'EXPENSE') {
     // Scanner-Stapel: mehrere Rechnungen in EINER PDF → in einzelne Dateien schneiden, jede wird für sich gelesen
     let ex = rec.preExtracted || null, err = null;
+    const pdfPages = (rec.mime === 'application/pdf' && await PSPLIT.pageCount(buf)) || pdfPageCount(buf);
     if (!ex) {
       if (await trySplit(id, rec, buf, cls, deps)) return;
       // mehrere Kassenbons auf einer gescannten Seite → je Bon ein eigener Eingang; ein einzelner Bon wird direkt übernommen
-      const receipts = await readReceipts(id, rec, b64, cls, deps);
+      const receipts = await readReceipts(id, rec, b64, cls, deps, pdfPages);
       if (receipts && receipts.timeout) err = receipts.timeout; // Zeit für diese Seite verbraucht → nicht noch den langsamen Voll-Leser hinterher
       else if (receipts && receipts.length >= 2) { splitReceipts(id, rec, buf, cls, receipts, deps); return; }
       else if (receipts && receipts.length === 1) ex = receipts[0];
@@ -481,7 +577,7 @@ async function routeTo(id, rec, buf, cls0, deps) {
     cls = refineInvoiceType(cls, ex);
     if (cls.type === 'PLATFORM_STATEMENT') return routeTo(id, rec, buf, cls, deps);
     const kind = ex ? docKindOf(ex) : null;
-    const docId = newId('doc'), pageFile = docId + '_001' + path.extname(rec.file), pdfPages = (rec.mime === 'application/pdf' && await PSPLIT.pageCount(buf)) || pdfPageCount(buf);
+    const docId = newId('doc'), pageFile = docId + '_001' + path.extname(rec.file);
     rec = { ...rec, pdfPages };
     fs.copyFileSync(path.join(docsDir, rec.file), path.join(docsDir, pageFile));
     const base = { id: docId, originalFilenames: [rec.filename], pageFiles: [pageFile], createdAt: at, capturedAt: at, source: rec.source === 'TELEGRAM' ? 'TELEGRAM' : 'UPLOAD', routedFrom: id, notes: rec.caption || '' };
@@ -526,9 +622,12 @@ async function routeTo(id, rec, buf, cls0, deps) {
         // schon abgelegte Lieferscheine dieser Sammelrechnung verknüpfen
         for (const ref of d.documents) if (REFERENCE_KINDS.includes(ref.type) && !ref.superseded && normNo(ref.documentNumber) && (inv.includedDeliveryNotes || []).includes(normNo(ref.documentNumber)) && sameSupplier(ref, inv)) { ref.linkedInvoiceId = inv.id; linked++; }
       }
-      const r = d.documentInbox.find(x => x.id === id);
-      Object.assign(r, { status: dupOf ? 'DUPLICATE' : 'ROUTED', classification: kind ? { ...cls, documentKind: kind } : cls, routedAt: at, error: ex && !err ? null : (err || 'READ_FAILED'), target: invoiceId ? { kind: 'INVOICE', id: invoiceId, documentId: docId } : { kind: 'DOCUMENT', id: docId },
-        summary: ex ? { supplierName: str(ex.supplierName) || null, invoiceNumber: str(ex.invoiceNumber) || null, invoiceDate: isoDay(ex.invoiceDate) || str(ex.invoiceDate).slice(0, 10) || null, totalAmount: toEuro(ex.grossAmount), documentKind: kind,
+      const r = d.documentInbox.find(x => x.id === id), invNow = invoiceId ? d.invoices.find(q => q.id === invoiceId) : null;
+      // Betrags-Warnung (MwSt passt nicht zu den Positionen) = Lesewarnung: sichtbar im Eingang, keine Auto-Buchung
+      const warn = invNow && invNow.amountWarning ? invNow.amountWarning : null;
+      Object.assign(r, { status: dupOf ? 'DUPLICATE' : 'ROUTED', classification: kind ? { ...cls, documentKind: kind } : cls, routedAt: at, error: ex && !err ? warn : (err || 'READ_FAILED'), target: invoiceId ? { kind: 'INVOICE', id: invoiceId, documentId: docId } : { kind: 'DOCUMENT', id: docId },
+        summary: ex ? { supplierName: str(ex.supplierName) || null, invoiceNumber: str(ex.invoiceNumber) || null, invoiceDate: isoDay(ex.invoiceDate) || str(ex.invoiceDate).slice(0, 10) || null, totalAmount: invNow ? invNow.totalAmount : toEuro(ex.grossAmount), documentKind: kind,
+          amountFixes: invNow && invNow.amountFixes ? invNow.amountFixes.codes : null, supplierCountry: invNow && invNow.supplierCountry ? invNow.supplierCountry : null,
           includedDeliveryNotes: relatedOf(ex).length || null, linkedDeliveryNotes: linked || null, duplicates: dups.length ? dups : null, duplicateOf: dupOf,
           pageNumber: pageNo(ex.pageNumber), pages: pageNo(ex.pageCount) > 1 ? { files: pdfPages, count: pageNo(ex.pageCount) } : null } : null });
       (d.auditEvents ??= []).push({ id: newId('audit'), type: 'DOCUMENT_ROUTED', entityId: id, createdAt: at, details: { type: cls.type, category: cls.category || null, by: cls.by, confidence: cls.confidence, invoiceId, documentId: docId, documentKind: kind, possibleDuplicates: dups.length, duplicateOf: dupOf ? dupOf.invoiceId : undefined } });
@@ -654,6 +753,8 @@ async function autoBook(id, deps) {
   const inv = (readData().invoices || []).find(q => q.id === rec.target.id);
   if (!inv || str(inv.status).toUpperCase() !== 'DRAFT') return fail('NO_DRAFT');
   if (!(Number(inv.totalAmount) > 0)) return fail('NO_POSITIVE_TOTAL');
+  if (inv.amountFixes || inv.amountWarning) return fail('AMOUNTS_CORRECTED'); // Beträge vom Programm korrigiert → Inhaber schaut selbst
+  if (str(inv.documentKind).toUpperCase() === 'CREDIT_NOTE') return fail('CREDIT_NOTE');
   let ex2 = null;
   try { ex2 = await deps.extractInvoice({ files: [fs.readFileSync(path.join(docsDir, rec.file)).toString('base64')], mimeTypes: [rec.mime] }); }
   catch (e) { return fail('SECOND_READ_FAILED'); }
@@ -771,7 +872,7 @@ function ownerRoutedText(rec) {
   if (rec.status === 'SPLIT' && rec.summary && Array.isArray(rec.summary.receipts)) return `${head}\n✂️ عالورقة ${rec.summary.receipts.length} إيصالات: ${rec.summary.receipts.map(x => [x.supplierName, x.totalAmount != null ? x.totalAmount + ' €' : ''].filter(Boolean).join(' ')).join(' · ')} — كل واحد صار مسودة لحالو.`;
   if (rec.status === 'SPLIT') return `${head}\n✂️ فيه ${(rec.summary && rec.summary.parts) || 'كذا'} مستندات بنفس الملف — انقسم لملفات منفصلة، وكل وحدة عم تنقرا لحالها.`;
   if (rec.status === 'MERGED') { const p = (rec.summary && rec.summary.pages) || {}; return `${head}\n🔗 صفحة تابعة لفاتورة موجودة — انضمّت إلها${p.count ? ` (${p.files} من ${p.count} صفحات)` : ''}.`; }
-  if (rec.status === 'FILED') { const s = rec.summary || {}; return `${head}\n📎 ${s.documentKind === 'ORDER_CONFIRMATION' ? 'إشعار طلب' : 'ورقة توصيل (Lieferschein)'} — انحفظت كمرجع بس، مش فاتورة، فما بتدخل بالمصاريف${s.linkedInvoiceNumber ? `\n🔗 تابعة للفاتورة المجمّعة ${s.linkedInvoiceNumber}` : ''}.`; }
+  if (rec.status === 'FILED') { const s = rec.summary || {}; return `${head}\n📎 ${s.documentKind === 'ORDER_CONFIRMATION' ? 'إشعار طلب' : s.documentKind === 'PAYMENT_SLIP' ? 'إيصال دفع بالكرت (Kundenbeleg)' : 'ورقة توصيل (Lieferschein)'} — انحفظت كمرجع بس، مش فاتورة، فما بتدخل بالمصاريف${s.linkedInvoiceNumber ? `\n🔗 تابعة للفاتورة المجمّعة ${s.linkedInvoiceNumber}` : ''}.`; }
   const dupWarn = rec.summary && rec.summary.duplicates ? `\n⚠️ ممكن تكون مكررة مع: ${rec.summary.duplicates.map(x => x.invoiceNumber || '?').join(', ')}` : '';
   const what = TYPE_AR[c.type] + (c.type === 'EXPENSE' && c.category ? ' · ' + (CAT_AR[c.category] || c.category) : '') + (c.platform ? ' · ' + c.platform : '');
   return `${head}\n➡️ ${what} (${Math.round((c.confidence || 0) * 100)}%)${rec.error ? '\n⚠️ القراءة ناقصة — راجعها' : ''}${dupWarn}\nبانتظار موافقتك بـ «المستندات الواردة».`;
@@ -786,8 +887,9 @@ const CLASSIFY_PROMPT = 'Du sortierst Belege eines Restaurants in Deutschland. B
   + 'PURCHASE_INVOICE = Einkaufsrechnung für Waren (Lebensmittel, Getränke, Verpackung, Reinigung) von einem Lieferanten — auch Sammelrechnung, Lieferschein oder Bestellnachweis eines Großhändlers. Artikel mit Markennamen (z. B. «LANCH», «Loco Chicken») auf einem Großhändler-Beleg (z. B. The Pool / Chefs Culinar) sind Wareneinkauf, KEINE Plattform-Abrechnung.\n'
   + 'EXPENSE = Rechnung für Betriebskosten: Miete, Strom, Gas, Wasser, Internet/Telefon, Versicherung, Wartung/Reparatur, Werbung, Fahrzeug, Bankgebühren — auch Gebühren-/Abgabenbescheide von Behörden (Stadt, Gemeinde, Finanzamt, Gewerbeamt, Ordnungsamt): dann expenseCategory = FEES.\n'
   + 'PLATFORM_STATEMENT = Abrechnung/Auszahlung/Provisionsrechnung eines Lieferportals (Lieferando/Takeaway, Uber Eats, Wolt, Sides/Loco, Lanch, Just Virtual).\n'
+  + 'Gutschriften an das Restaurant (z. B. Altfett-Abholung mit Vergütung, Gutschrift eines Lieferanten) = PURCHASE_INVOICE (die Art «Gutschrift» erkennt das Lesen).\n'
   + 'BANK_STATEMENT = Kontoauszug / Umsatzliste einer Bank.\nOTHER = etwas anderes, z. B. private Briefe, Genehmigungen/Bescheide ohne Zahlungsaufforderung, Werbung, Verträge.\n'
-  + 'receiptCount = Anzahl getrennter Belege/Kassenbons auf dem Dokument (z. B. 3, wenn drei Kassenzettel verschiedener Geschäfte nebeneinander gescannt sind; sonst 1). Bei mehreren Bons supplierName = alle Geschäfte mit « / » getrennt.\n'
+  + 'receiptCount = Anzahl getrennter Belege/Kassenbons auf dem Dokument (z. B. 3, wenn drei Kassenzettel nebeneinander gescannt sind — auch zwei Bons desselben Geschäfts oder Bon + Kartenzahlungsbeleg zählen einzeln; sonst 1). Zähle jeden Zettel mit eigenem Kopf/eigener Summe. Bei mehreren Bons supplierName = alle Geschäfte mit « / » getrennt.\n'
   + 'confidence 0..1 ehrlich angeben. Erfinde nichts. Rufe das Tool classify_document genau einmal auf.';
 // Belegart mit Gemini (gleiche Schlüssel-Reihenfolge wie beim Lesen: gratis zuerst, bezahlt zuletzt). Gemini-Schema kennt kein «null» im enum → nullable.
 const GEMINI_CLASSIFY_SCHEMA = { type: 'object', properties: {
@@ -818,4 +920,4 @@ async function classifyWithClaude(b64, mime, filename, { env = process.env, fetc
   } finally { clearTimeout(timer); }
 }
 
-module.exports = { isoDay, plausibleDay, repairDraftDates, pdfPageCount,segmentWithGemini, pageInfoFor,findPageMate, classifyWithClaude, classifyWithGemini, classifyAuto, TYPES, EXPENSE_CATS, PLATFORMS, MAX_FILES, MIN_CONFIDENCE, classifyByRules, normalizeAi, decide, refineInvoiceType, parseBankCsv, draftInvoice, approveInvoiceDraft, accept, kick, processOne, approve, autoBook, markReviewed, AUTO_CHECKS, retype, reread, multiReceipt, receiptCls, dismiss, view, receivedText, ownerRoutedText, platformOf, expenseOf, DOC_KINDS, docKindOf, findDuplicates, sameSupplier };
+module.exports = { checkAmounts, vatFromLines, isoDay, plausibleDay, repairDraftDates, pdfPageCount,segmentWithGemini, pageInfoFor,findPageMate, classifyWithClaude, classifyWithGemini, classifyAuto, TYPES, EXPENSE_CATS, PLATFORMS, MAX_FILES, MIN_CONFIDENCE, classifyByRules, normalizeAi, decide, refineInvoiceType, parseBankCsv, draftInvoice, approveInvoiceDraft, accept, kick, processOne, approve, autoBook, markReviewed, AUTO_CHECKS, retype, reread, multiReceipt, receiptCls, dismiss, view, receivedText, ownerRoutedText, platformOf, expenseOf, DOC_KINDS, docKindOf, findDuplicates, sameSupplier };

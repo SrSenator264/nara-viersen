@@ -60,11 +60,19 @@ for (const [name, second, reason] of [
 }
 
 test('Regeln wie beim Klick: Netto+MwSt ≠ Brutto → nicht gebucht', async () => {
-  const bad = ex({ netAmount: 150, vatAmount: 10 });
+  const bad = ex({ netAmount: 150, vatAmount: 10, lines: [{ originalDescription: 'LANCH Wings', quantity: 2, unitPrice: 100, lineTotal: 200, vatRate: null }] });
   const E = env([bad, bad]);
   const rec = await collect(E);
   assert.deepEqual([rec.status, rec.autoBook.reason], ['ROUTED', 'RULES:NET_VAT_MISMATCH']);
   assert.equal(invOf(E, rec).status, 'DRAFT');
+});
+
+test('MwSt vom Programm aus den Positionen korrigiert → nie automatisch gebucht (Inhaber schaut selbst)', async () => {
+  const bad = ex({ netAmount: 150, vatAmount: 10 }); // Positionen: 200 netto × 7 % = 14 → 214 passt, gelesen war falsch
+  const E = env([bad, bad]);
+  const rec = await collect(E);
+  assert.deepEqual([rec.status, rec.autoBook.reason], ['ROUTED', 'AMOUNTS_CORRECTED']);
+  assert.deepEqual([invOf(E, rec).status, invOf(E, rec).vatAmount], ['DRAFT', 14]);
 });
 
 test('Rechnungsleser meldet «bitte prüfen» (Kandidat) → nicht gebucht, keine zweite Lesung', async () => {

@@ -117,13 +117,17 @@ export async function collectLanch(browser, p, { postDoc, alert, state, maxPerRu
       const res = await ctx.request.get(url, { timeout: 60000 }); // signierte Adresse, nur kurz gültig
       const buf = res.ok() ? Buffer.from(await res.body()) : null;
       const isPdf = buf && buf.subarray(0, 5).toString() === '%PDF-', isCsv = buf && /\.csv$/i.test(j.filename) && !/^\s*</.test(buf.subarray(0, 50).toString());
-      if (!buf || !(isPdf || isCsv)) { log(`[${id}] ${j.filename}: keine Datei (HTTP ${res.status()})`); continue; }
+      // LANCH liefert manche Rechnungen als ZIP (Einkauf + Verkauf zusammen): als .zip schicken, der Server packt aus und liest jede Datei
+      // für sich. Art wird NICHT vorgegeben (Verkauf ≠ Einkauf) und nichts wird automatisch gebucht — der Inhaber gibt frei.
+      const isZip = buf && buf.length > 4 && buf[0] === 0x50 && buf[1] === 0x4b && buf[2] === 0x03 && buf[3] === 0x04;
+      if (!buf || !(isPdf || isCsv || isZip)) { log(`[${id}] ${j.filename}: keine Datei (HTTP ${res.status()})`); continue; }
+      const filename = isZip ? j.filename.replace(/\.[a-z0-9]+$/i, '') + '.zip' : j.filename;
       const hash = sha256(buf);
       if (state.hashes[hash]) { state.links[j.key] = hash; skipped++; continue; }
-      if (dryRun) { log(`[${id}] würde senden: ${j.filename} (${buf.length} B${j.autoBook ? ', Auto-Buchung erlaubt' : ''})`); sent++; continue; }
-      const r = await postDoc({ platform: id, docType: j.field, autoBook: j.autoBook && p.autoBook !== false, ...(j.field === 'invoice_general' ? { type: 'PURCHASE_INVOICE' } : {}), files: [{ filename: j.filename, data: buf.toString('base64') }] });
+      if (dryRun) { log(`[${id}] würde senden: ${filename} (${buf.length} B${isZip ? ', ZIP' : ''}${j.autoBook && !isZip ? ', Auto-Buchung erlaubt' : ''})`); sent++; continue; }
+      const r = await postDoc({ platform: id, docType: j.field, autoBook: !isZip && j.autoBook && p.autoBook !== false, ...(j.field === 'invoice_general' && !isZip ? { type: 'PURCHASE_INVOICE' } : {}), files: [{ filename, data: buf.toString('base64') }] });
       if (r && r.status === 202) { state.links[j.key] = hash; state.hashes[hash] = new Date().toISOString(); sent++; }
-      else log(`[${id}] Upload abgelehnt: ${j.filename} → ${r && r.status}`);
+      else log(`[${id}] Upload abgelehnt: ${filename} → ${r && r.status}`);
     }
     return { id, status: 'OK', sent, skipped, found: jobs.length };
   } catch (e) {

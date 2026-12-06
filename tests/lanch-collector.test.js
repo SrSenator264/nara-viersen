@@ -20,6 +20,8 @@ test.before(async () => {
   tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'nara-lanch-'));
   api = http.createServer((req, res) => {
     const json = (s, b) => { res.writeHead(s, { 'content-type': 'application/json' }); res.end(JSON.stringify(b)); };
+    // LANCH liefert manche Dateien als ZIP (Einkauf + Verkauf zusammen) — hier: die Bestellungen
+    if (req.url.startsWith('/signed/') && /food_orders/.test(req.url)) { signedHits++; res.writeHead(200, { 'content-type': 'application/zip' }); return res.end(require('../zip-read.js').zip([{ name: 'Einkauf.pdf', data: pdfOf('einkauf') }, { name: 'Verkauf.pdf', data: pdfOf('verkauf') }])); }
     if (req.url.startsWith('/signed/')) { signedHits++; res.writeHead(200, { 'content-type': 'application/pdf' }); return res.end(pdfOf(decodeURIComponent(req.url.slice(8)))); }
     if (cookieOf(req) !== 'ok') return json(401, { detail: 'Not authenticated' });
     if (req.url.startsWith('/v1/store_invoices/?')) return json(200, { data: LIST, meta: { total: LIST.length }, sub_resources: [] });
@@ -74,6 +76,19 @@ test('autoBook:false in der Konfiguration → nichts wird zur Auto-Buchung gesch
   docs.length = 0;
   await C.runCollector({ ...cfg(session('ok2', 'ok'), { autoBook: false }), stateFile: 'state-nb.json' }, { browser, log: () => {} });
   assert.ok(docs.length > 0); assert.ok(docs.every(d => d.autoBook === false));
+});
+
+test('LANCH-ZIP (Einkauf + Verkauf) → als .zip geschickt, ohne vorgegebene Art, nie auto-gebucht', async t => {
+  if (!browser) return t.skip('kein Playwright-Browser');
+  docs.length = 0;
+  const r = await C.runCollector({ ...cfg(session('okz', 'ok'), { files: ['invoice_general', 'food_orders'], autoBookFiles: ['invoice_general', 'food_orders'] }), stateFile: 'state-zip.json' }, { browser, log: () => {} });
+  assert.equal(r[0].status, 'OK');
+  const z = docs.find(d => d.docType === 'food_orders');
+  assert.equal(z.files[0].filename, 'LANCH_Bestellungen_26-11-1.zip');
+  assert.deepEqual([z.autoBook, z.type], [false, undefined]);
+  const inside = require('../zip-read.js').unzip(Buffer.from(z.files[0].data, 'base64')).map(x => x.name);
+  assert.deepEqual(inside, ['Einkauf.pdf', 'Verkauf.pdf']);
+  assert.equal(docs.find(d => d.files[0].filename === 'LANCH_Rechnung_26-11-1.pdf').autoBook, true, 'PDF-Rechnung bleibt wie bisher');
 });
 
 test('maxPerRun begrenzt; dry-run schickt nichts und merkt sich nichts', async t => {

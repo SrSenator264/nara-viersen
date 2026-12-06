@@ -23,12 +23,12 @@
     s_NEEDS_TYPE: { de: 'Art wählen', ar: 'اختار النوع', en: 'choose type' }, s_FAILED: { de: 'nicht gelesen', ar: 'ما انقرا', en: 'not read' }, s_DUPLICATE: { de: 'doppelt', ar: 'مكررة', en: 'duplicate' }, s_APPROVED: { de: 'freigegeben ✅', ar: 'معتمد ✅', en: 'approved ✅' },
     s_FILED: { de: 'abgelegt 📎', ar: 'محفوظ كمرجع 📎', en: 'filed 📎' },
     k_COLLECTIVE_INVOICE: { de: 'Sammelrechnung', ar: 'فاتورة مجمّعة', en: 'Collective invoice' }, k_DELIVERY_NOTE: { de: 'Lieferschein', ar: 'ورقة توصيل', en: 'Delivery note' },
-    k_ORDER_CONFIRMATION: { de: 'Bestellnachweis', ar: 'إشعار طلب', en: 'Order confirmation' }, k_CREDIT_NOTE: { de: 'Gutschrift', ar: 'إشعار دائن', en: 'Credit note' },
+    k_ORDER_CONFIRMATION: { de: 'Bestellnachweis', ar: 'إشعار طلب', en: 'Order confirmation' }, k_CREDIT_NOTE: { de: 'Gutschrift', ar: 'إشعار دائن', en: 'Credit note' }, k_PAYMENT_SLIP: { de: 'Kartenbeleg', ar: 'إيصال دفع بالكرت', en: 'Card payment slip' },
     filedHint: { de: 'Keine Rechnung — nur als Nachweis gespeichert, zählt nicht als Ausgabe. Falls der Lieferant keine Rechnung schickt: «Art ändern» → Einkaufsrechnung.', ar: 'مش فاتورة — انحفظ كمرجع بس وما بينحسب مصروف. إذا المورّد ما بيبعت فاتورة: «غيّر النوع» ← فاتورة شراء.', en: 'Not an invoice — stored as reference only, not counted as expense. If the supplier sends no invoice: «Change type» → purchase invoice.' },
     linkedTo: { de: 'gehört zur Sammelrechnung {n}', ar: 'تابعة للفاتورة المجمّعة {n}', en: 'belongs to collective invoice {n}' },
     incl: { de: 'enthält {n} Lieferscheine', ar: 'فيها {n} ورقة توصيل', en: 'includes {n} delivery notes' },
     dupWarn: { de: 'Mögliche Doppelbuchung mit: {l}', ar: 'ممكن تكون مكررة مع: {l}', en: 'Possible duplicate of: {l}' },
-    r_SAME_NUMBER: { de: 'gleiche Nummer', ar: 'نفس الرقم', en: 'same number' }, r_CONTAINS_DELIVERY_NOTE: { de: 'Lieferschein steckt in dieser Sammelrechnung', ar: 'ورقة توصيل جوّا هالفاتورة المجمّعة', en: 'delivery note inside this collective invoice' }, r_IN_COLLECTIVE_INVOICE: { de: 'steckt schon in Sammelrechnung', ar: 'موجودة بفاتورة مجمّعة', en: 'already in a collective invoice' },
+    r_SAME_NUMBER: { de: 'gleiche Nummer', ar: 'نفس الرقم', en: 'same number' }, r_CONTAINS_DELIVERY_NOTE: { de: 'Lieferschein steckt in dieser Sammelrechnung', ar: 'ورقة توصيل جوّا هالفاتورة المجمّعة', en: 'delivery note inside this collective invoice' }, r_IN_COLLECTIVE_INVOICE: { de: 'steckt schon in Sammelrechnung', ar: 'موجودة بفاتورة مجمّعة', en: 'already in a collective invoice' }, r_SAME_AMOUNT_DAY: { de: 'gleicher Laden, Tag und Betrag (Kartenbeleg?)', ar: 'نفس المحل واليوم والمبلغ (إيصال كرت؟)', en: 'same shop, day and amount (card slip?)' },
     dupOf: { de: 'Dieselbe Rechnung {n} ist schon da ({f}) — zählt nicht doppelt. Ignorieren oder trotzdem freigeben.', ar: 'نفس الفاتورة {n} موجودة من قبل ({f}) — ما بتنحسب مرتين. تجاهلها أو اعتمدها إذا متأكد.', en: 'Same invoice {n} already exists ({f}) — not counted twice. Ignore it or approve anyway.' },
     purchOk: { de: 'Einkauf gespeichert: {n} Positionen (Name + Menge), Lager unverändert', ar: 'انحفظ المشتريات: {n} بند (الاسم + الكمية)، المخزون ما تغيّر', en: 'Purchase saved: {n} lines (name + quantity), stock unchanged' },
     purchNone: { de: 'Keine Positionen gelesen — in «Rechnung prüfen» ergänzen', ar: 'ما انقرت بنود — كمّلها بـ «مراجعة الفواتير»', en: 'No lines read — complete them in invoice review' },
@@ -88,7 +88,7 @@
     document.head.appendChild(st);
   }
   host.innerHTML = '<h2>📥 <span id="dr-title"></span></h2><p class="dr-mute" id="dr-help"></p><p class="dr-mute" id="dr-nokey" hidden></p>'
-    + '<label class="dr-drop" id="dr-drop"><span style="font-size:1.6rem">📄</span><b id="dr-pick"></b><input id="dr-files" type="file" multiple accept=".pdf,application/pdf,image/png,image/jpeg,.csv,text/csv"></label>'
+    + '<label class="dr-drop" id="dr-drop"><span style="font-size:1.6rem">📄</span><b id="dr-pick"></b><input id="dr-files" type="file" multiple accept=".pdf,application/pdf,image/png,image/jpeg,.csv,text/csv,.zip,application/zip"></label>'
     + '<div class="dr-act" style="margin-top:8px"><button type="button" id="dr-lanch"></button><span class="dr-mute" id="dr-lanch-st" role="status"></span></div>'
     + '<p id="dr-msg" class="dr-mute" role="status"></p><h3 id="dr-list-h"></h3><div id="dr-list"></div><button type="button" id="dr-more" hidden></button>';
   const $ = id => document.getElementById(id);

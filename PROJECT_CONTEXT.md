@@ -127,6 +127,29 @@
   - **الفحص الشخصي:** بالـ inbox وبتاب الفواتير بتبين إشارة «🤖 انفحصت بالـ AI — بدها فحص شخصي»، وجنبها زر «فحصتها بنفسي» (`POST /api/doc-router/:id/reviewed`، للمالك بس، audit `INVOICE_PERSONALLY_REVIEWED`).
   - اختبارات: `tests/doc-router-autobook.test.js` (10)، `tests/lanch-collector.test.js` (6)، `tests/lanch-bridge.test.js` (6)، `tests/doc-router-ingest-server.test.js` (1، ومعو زر collect-lanch).
   - لسا: طلبيات Choco / ملف «Ingredient deliveries» → توصيلات للمخزون (المالك بدو ياها، هي الخطوة الجاية)؛ Just Eat و Lieferando و Uber على نفس الجامع.
+- 2026-12-06 — تصليحات قراءة الفواتير بعد مقارنة تشرين الثاني (البرنامج مقابل 88 إيصال حقيقي، المرجع `outputs/Abrechnung_November_2026.xlsx`):
+  - **إيصالات كتيرة بورقة وحدة:** هلّق كل صفحة وحدة (صورة أو PDF صفحة وحدة) بتنفحص بقارئ الإيصالات، حتى لو التصنيف قال «إيصال واحد». إذا لقى إيصالين أو أكتر بتنقسم. وإذا لقى واحد بس، بيقرا القارئ الكامل متل قبل. بينطفى بـ `NARA_RECEIPT_CHECK=off`. أوراق الجامع (LANCH) والـ PDF اللي فيها كذا صفحة ما بتنفحص.
+  - **`checkAmounts` بـ `doc-router.js`:**
+    - `TOTAL_NOT_TENDERED`: إذا انقرا «Gegeben» كمجموع، بيصير المجموع مجموع البنود.
+    - `TOTAL_FROM_VAT_BLOCK`: إذا المجموع غلط بس الصافي والضريبة صح، بيصير المجموع صافي + ضريبة.
+    - `VAT_FROM_LINES` (Handelshof): الضريبة بتنحسب من صافي كل بند × نسبتو، بس إذا الصافي + الضريبة بيطلعو بالضبط قد الإجمالي.
+    - إذا الضريبة ما بتطابق البنود وما في تصحيح أكيد، بيطلع تحذير `amountWarning` بالـ inbox.
+    - `FOREIGN_VAT`: الإيصالات الهولندية (BTW) ضريبتها ما بتنحسب Vorsteuer. بتنحفظ لحالها بـ `foreignVatAmount`.
+    - القيم الأصلية اللي انقرت بتضل محفوظة بـ `amountFixes.read`.
+  - **«سيارة» بس لإيصالات البنزين:** ما بتنتقل لإيصال تاني موجود عنفس الورقة.
+  - **سنة غلط:** إذا التاريخ أقدم من سنة تقريباً بس بسنة الاستلام بيطلع قريب، ما بينحفظ تاريخ والمالك بيكتبو.
+  - **إيصال الدفع بالكرت (`PAYMENT_SLIP`):** بينحفظ كمرجع بس.
+    - إذا ما انعرف إنو إيصال كرت: نفس المحل ونفس اليوم ونفس المبلغ، وواحد منهن بلا بنود ← `SAME_AMOUNT_DAY` (ممكن يكون مكرر، بدو تأكيد).
+  - **Gutschrift (متل RevierFett):** بتنحسب دخل بالـ GuV (`income.creditNotesCents`) مو مصروف، وقبل كانت تنحسب غلط كمصروف. بنظام REGEL الضريبة تبعها بتنحسب Umsatzsteuer.
+  - **ZIP:** `zip-read.js` (بدون مكتبات). الـ upload والـ ingest بيفكّو الـ ZIP، وكل PDF/CSV جواتو بتصير مستند لحالها (`fromZip`).
+    - جامع LANCH بيبعت الـ ZIP متل ما هو، بدون نوع محدد ومن غير حجز أوتوماتيك.
+  - **قراءة كشوف المنصات بـ Gemini:** `platform-statement.read` بيقرا بـ Gemini إذا في `GEMINI_API_KEY`، وClaude بيضل احتياط. هيك انحلّ `AI_ERROR` تبع LANCH.
+  - **حجز أوتوماتيك:** ما في حجز أوتوماتيك إذا البرنامج صحّح المبالغ (`AMOUNTS_CORRECTED`) أو إذا كانت Gutschrift.
+  - اختبارات: `tests/doc-router-november-fixes.test.js` (13)، وتعديلات على `doc-router-receipts`، و`doc-router-autobook` (+1)، و`lanch-collector` (+1، ZIP).
+  - لسا:
+    - البيانات القديمة على السيرفر ما اتصلّحت. المالك بيضغط «🔄 اقرا من جديد» عالمستندات المعنية.
+    - كل صفحة وحدة صار إلها طلب Gemini زيادة.
+    - Lieferando و Uber Eats على الجامع (خطوات جاية، كل وحدة بموافقة).
 
 ## قواعد التنسيق الموازي (Claude Code + Antigravity)
 

@@ -55,10 +55,10 @@ test('KI findet nur EINEN Bon → direkt übernommen, kein Teilen, kein zweiter 
   assert.deepEqual([r.status, r.summary.supplierName, r.summary.totalAmount, E.calls.extract], ['ROUTED', 'dm-drogerie markt', 22.97, 0]);
 });
 
-test('ein normaler Beleg (keine Mehrfach-Bons) → Bon-Leser wird gar nicht gefragt', async () => {
-  const E = env({ cls: { docType: 'PURCHASE_INVOICE', confidence: 0.9, supplierName: 'BAUHAUS' }, extract: [bon('BAUHAUS', 54.9)] });
+test('ein normaler Beleg (keine Mehrfach-Bons): Bon-Leser prüft die Seite, findet EINEN → voller Leser liest', async () => {
+  const E = env({ cls: { docType: 'PURCHASE_INVOICE', confidence: 0.9, supplierName: 'BAUHAUS' }, receipts: [bon('BAUHAUS', 54.9)], extract: [bon('BAUHAUS', 54.9)] });
   const r = await E.up('Rechnung_20261201_0022.pdf');
-  assert.deepEqual([r.status, E.calls.receipts, E.calls.extract, r.summary.totalAmount], ['ROUTED', 0, 1, 54.9]);
+  assert.deepEqual([r.status, E.calls.receipts, E.calls.extract, r.summary.totalAmount], ['ROUTED', 1, 1, 54.9]);
 });
 
 test('Bon-Leser fällt aus (Fehler, kein Zeitlimit) → normaler Leser als Reserve, Grund bleibt sichtbar', async () => {

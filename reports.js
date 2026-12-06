@@ -8,7 +8,7 @@ from:{de:'Von',ar:'من',en:'From'},to:{de:'Bis',ar:'إلى',en:'To'},show:{de:'
 sales:{de:'Einnahmen',ar:'الإيرادات',en:'Income'},purch:{de:'Waren',ar:'البضاعة',en:'Goods'},labor:{de:'Personalkosten',ar:'الرواتب',en:'Labour cost'},net:{de:'Gewinn / Verlust',ar:'صافي الربح / الخسارة',en:'Net profit / loss'},
 details:{de:'Details des Zeitraums',ar:'تفاصيل الفترة',en:'Period details'},loading:{de:'Wird geladen…',ar:'عم يحمّل…',en:'Loading…'},period:{de:'Zeitraum',ar:'الفترة',en:'Period'},
 incomeH:{de:'Einnahmen',ar:'الإيرادات',en:'Income'},expenseH:{de:'Ausgaben',ar:'المصاريف',en:'Expenses'},
-own:{de:'Kasse / Website',ar:'المحل (كاشير / موقع)',en:'Till / website'},manual:{de:'Manuell (Jahr)',ar:'يدوي (سنوي)',en:'Manual (year)'},
+own:{de:'Kasse / Website',ar:'المحل (كاشير / موقع)',en:'Till / website'},manual:{de:'Manuell (Jahr)',ar:'يدوي (سنوي)',en:'Manual (year)'},credits:{de:'Gutschriften (z. B. Altfett)',ar:'إشعارات دائنة (متل الزيت المستعمل)',en:'Credit notes (e.g. used oil)'},
 incomeTotal:{de:'Einnahmen gesamt',ar:'مجموع الإيرادات',en:'Total income'},costs:{de:'Ausgaben gesamt',ar:'مجموع المصاريف',en:'Total expenses'},result:{de:'Ergebnis',ar:'النتيجة',en:'Result'},
 c_GOODS:{de:'Waren',ar:'بضاعة',en:'Goods'},c_RENT:{de:'Miete',ar:'إيجار',en:'Rent'},c_ENERGY:{de:'Energie',ar:'كهربا وغاز ومي',en:'Energy'},c_TELECOM:{de:'Telefon / Internet',ar:'تلفون وإنترنت',en:'Phone / internet'},
 c_INSURANCE:{de:'Versicherung / Beiträge',ar:'تأمين واشتراكات',en:'Insurance / fees'},c_PLATFORM_FEES:{de:'Plattform-Gebühren',ar:'عمولات المنصات',en:'Platform fees'},c_WAGES:{de:'Löhne',ar:'رواتب',en:'Wages'},
@@ -59,7 +59,7 @@ function money(c){return `${(Number(c||0)/100).toFixed(2)} €`;}
 function lines(){if(!report)return[];const r=report,inc=r.income||{},ex=r.expenses||{},cov=r.statementCoverage||{},L=[];
   const nn=r.vat?' · '+t('netNote'):'';L.push({h:t('incomeH')+nn});if(inc.ownCents)L.push({k:t('own'),v:inc.ownCents});
   for(const [p,c] of Object.entries(inc.byPlatform||{}))if(c){const src=(inc.incomeSource||{})[p]||{};L.push({k:PLN[p]||p,v:c,sub:src.manualCents?t('incManual'):cov[p]?t('covDays',{d:cov[p].days,n:cov[p].of}):''});}
-  if(inc.manualCents)L.push({k:t('manual'),v:inc.manualCents});L.push({k:t('incomeTotal'),v:inc.totalCents,b:1});
+  if(inc.manualCents)L.push({k:t('manual'),v:inc.manualCents});if(inc.creditNotesCents)L.push({k:t('credits'),v:inc.creditNotesCents});L.push({k:t('incomeTotal'),v:inc.totalCents,b:1});
   L.push({h:t('expenseH')+nn});const me=(r.manualExpenses&&r.manualExpenses.byCat)||{};const bk=(r.bank&&r.bank.byCat)||{};for(const c of CATS)if(ex[c]||bk[c])L.push({k:t(`c_${c}`),v:ex[c]||0,sub:[me[c]?`${t('manualLine')} ${money(me[c])}`:'',bk[c]?`${t('bankLine')} ${money(bk[c])}`:''].filter(Boolean).join(' · ')});L.push({k:t('costs'),v:ex.totalCents,b:1});
   if(r.bank&&r.bank.count){L.push({h:t('bankH')});for(const c of ['PRIVATE','TRANSFER'])if(bk[c])L.push({k:t(`bk_${c}`),v:bk[c]});if(bk.PLATFORM_PAYOUT)L.push({k:t('bk_PLATFORM_PAYOUT'),v:-bk.PLATFORM_PAYOUT});if(r.bank.uncategorized)L.push({k:t('bankUncat',{n:r.bank.uncategorized}),v:0});}
   L.push({k:t('result'),v:r.profitCents,b:1,res:1});
@@ -67,14 +67,14 @@ function lines(){if(!report)return[];const r=report,inc=r.income||{},ex=r.expens
   return L;}
 // Einfache Gleichung: Einnahmen − Waren − Personal − Sonstiges − Abschreibung = Gewinn, mit Gegenprobe aus den Einzelposten
 function simpleModel(r){const inc=r.income||{},ex=r.expenses||{};
-  const channels=[['own',inc.ownCents],...Object.entries(inc.byPlatform||{}),['manual',inc.manualCents]].filter(([,c])=>Number(c));
+  const channels=[['own',inc.ownCents],...Object.entries(inc.byPlatform||{}),['manual',inc.manualCents],['credits',inc.creditNotesCents]].filter(([,c])=>Number(c));
   const other=CATS.filter(c=>!['GOODS','WAGES','AFA'].includes(c)).reduce((s,c)=>s+(Number(ex[c])||0),0);
   const goods=Number(ex.GOODS)||0,staff=Number(ex.WAGES)||0,afa=Number(ex.AFA)||0,income=Number(inc.totalCents)||0;
   const sumChannels=channels.reduce((s,[,c])=>s+Number(c),0);
   const ok=Math.abs(income-goods-staff-other-afa-(Number(r.profitCents)||0))<=1&&Math.abs(sumChannels-income)<=1&&Math.abs(goods+staff+other+afa-(Number(ex.totalCents)||0))<=1;
   return {channels,income,goods,staff,other,afa,profit:Number(r.profitCents)||0,ok};}
 function simpleView(){const r=report;if(!r){$('simple').innerHTML='';return;}const m=simpleModel(r),vat=r.vat;
-  const by=m.channels.map(([k,c])=>`${esc(k==='own'?t('own'):k==='manual'?t('manual'):(PLN[k]||k))} ${money(c)}`).join(' · ');
+  const by=m.channels.map(([k,c])=>`${esc(k==='own'?t('own'):k==='manual'?t('manual'):k==='credits'?t('credits'):(PLN[k]||k))} ${money(c)}`).join(' · ');
   const row=(op,label,expl,v,cls,extra)=>`<div class="eq-row ${cls||''}"><span class="op">${op}</span><div class="eq-t"><b>${esc(label)}</b><small>${esc(expl)}</small>${extra||''}</div><strong>${money(v)}</strong></div>`;
   $('simple').innerHTML=`<h2>🧮 ${esc(t('simpleH'))}</h2><div class="eq">`
     +row('+',vat?t('eqIncomeNet'):t('eqIncome'),t('eqIncomeX')+(vat?' '+t('eqIncomeVatX'):''),m.income,'plus',by?`<small class="by">${by}</small>`:'')

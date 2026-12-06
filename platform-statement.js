@@ -60,9 +60,32 @@ function compare(data, st) {
   return { possible: true, flamoCount, flamoGrossCents: flamoGross, diffCount, diffCents, ok, missingPct, missingCountPct, feeSharePct: feeShare };
 }
 
-async function read({ files = [], mimeTypes = [] }, { env = process.env, fetchImpl = fetch } = {}) {
-  const key = str(env.ANTHROPIC_API_KEY).trim();
-  if (!key) throw Object.assign(new Error('NO_AI_KEY'), { code: 'NO_AI_KEY' });
+// Gemini-Schema: kein ['number','null'] → { type, nullable: true }
+const toGemini = node => {
+  if (Array.isArray(node)) return node.map(toGemini);
+  if (!node || typeof node !== 'object') return node;
+  const out = {};
+  for (const [k, v] of Object.entries(node)) out[k] = k === 'type' && Array.isArray(v) ? v.find(x => x !== 'null') : toGemini(v);
+  if (Array.isArray(node.type) && node.type.includes('null')) out.nullable = true;
+  return out;
+};
+const GEMINI_SCHEMA = toGemini(SCHEMA);
+// Wer liest? Gemini, sobald ein Gemini-Schlüssel da ist (wie bei Belegen: «erst Gemini, kein Claude») — LANCH-Abrechnungen
+// scheiterten mit AI_ERROR, weil Claude auf dem Server abgelehnt hat. Claude nur ohne Gemini-Schlüssel oder als Reserve.
+async function read({ files = [], mimeTypes = [] }, { env = process.env, fetchImpl = fetch, gemini = null } = {}) {
+  const key = str(env.ANTHROPIC_API_KEY).trim(), gKey = str(env.GEMINI_API_KEY).trim() && str(env.NARA_INVOICE_PROVIDER).toLowerCase() !== 'claude';
+  if (!key && !gKey) throw Object.assign(new Error('NO_AI_KEY'), { code: 'NO_AI_KEY' });
+  if (gKey) {
+    const ask = gemini || require('./invoice-extraction-provider.js').geminiJson;
+    try {
+      const r = await ask({ model: str(env.GEMINI_PLATFORM_MODEL) || 'gemini-flash-latest', prompt: PROMPT.replace('Rufe save_platform_statement genau einmal auf.', 'Antworte nur mit JSON gemäß Schema.'), files, mimeTypes, schema: GEMINI_SCHEMA, budgetMs: 150000 });
+      if (!r || typeof r !== 'object') throw Object.assign(new Error('EMPTY'), { code: 'AI_EMPTY' });
+      return normalize(r);
+    } catch (e) {
+      if (!key) throw Object.assign(new Error('Gemini: ' + str(e && e.message).slice(0, 120)), { code: e && e.code === 'AI_EMPTY' ? 'AI_EMPTY' : 'AI_ERROR', status: e && e.status, detail: str(e && (e.code || e.status || e.message)).slice(0, 200) });
+      // sonst: Claude als Reserve
+    }
+  }
   const model = str(env.NARA_INVOICE_MODEL) || 'claude-sonnet-5-5';
   const content = [...files.map((data, i) => mimeTypes[i] === 'application/pdf' ? { type: 'document', source: { type: 'base64', media_type: 'application/pdf', data } } : { type: 'image', source: { type: 'base64', media_type: mimeTypes[i] || 'image/jpeg', data } }), { type: 'text', text: PROMPT }];
   const body = { model, max_tokens: 4000, tools: [{ name: 'save_platform_statement', description: 'Speichert die Zahlen der Plattform-Abrechnung.', input_schema: SCHEMA }], tool_choice: { type: 'tool', name: 'save_platform_statement' }, messages: [{ role: 'user', content }] };

@@ -1,6 +1,6 @@
 # PROJECT_MAP — Flamo (automatisch erzeugt)
 
-Stand: 2026-12-05. Neu erzeugen: `node scripts/project-map.mjs`. Nicht von Hand bearbeiten.
+Stand: 2026-12-06. Neu erzeugen: `node scripts/project-map.mjs`. Nicht von Hand bearbeiten.
 
 ## Seiten (HTML) (42)
 
@@ -47,7 +47,7 @@ Stand: 2026-12-05. Neu erzeugen: `node scripts/project-map.mjs`. Nicht von Hand 
 - `web-prototype/datenschutz.html` — Datenschutzerklärung – Flamo Viersen
 - `web-prototype/impressum.html` — Impressum – Flamo Viersen
 
-## Code (Server & Frontend) (199)
+## Code (Server & Frontend) (200)
 
 - `accounting-agent.js` — المحاسب الذكي: وكيل مخصص للحسابات بس. · benutzt von: manager-agent.js, server.js
 - `accounting-anomalies.js` — "شي مو طبيعي" بالحسابات. قراءة بس، كل نتيجة = تنبيه مع سبب، والقرار عند عمر. · benutzt von: accounting-agent.js, accounting-weekly.js, server.js
@@ -123,7 +123,7 @@ Stand: 2026-12-05. Neu erzeugen: `node scripts/project-map.mjs`. Nicht von Hand 
 - `inventory-home.js` — «Start» im Lager (inventory-foundation.html): was fehlt, was bestellen, je Lieferant. · benutzt von: inventory-foundation.html
 - `invoice-archive-ui.js` — Rechnungs-Archiv (invoice-archive.html): Firmen mit Logo → Rechnungen je Monat → PDF öffnen. Nur Lesen. · benutzt von: invoice-archive.html
 - `invoice-archive.js` — «Rechnungs-Archiv»: freigegebene Rechnungen je Lieferant (mit Logo), darin nach Monat. · benutzt von: server.js
-- `invoice-extraction-provider.js` — Belegart: Lieferscheine/Bestellnachweise sind keine Rechnungen (kein Vorsteuerabzug) — Sammelrechnungen nennen die enthaltenen Lieferscheine · benutzt von: deepseek-benchmark.js, doc-router.js, server.js
+- `invoice-extraction-provider.js` — Belegart: Lieferscheine/Bestellnachweise sind keine Rechnungen (kein Vorsteuerabzug) — Sammelrechnungen nennen die enthaltenen Lieferscheine · benutzt von: deepseek-benchmark.js, doc-router.js, platform-statement.js, server.js
 - `invoice-review-model.js`
 - `kasse-agent-suite.js` · benutzt von: kasse.html
 - `kasse-closing-wizard.js` — ───────── منطق بحت (بينفحص بـ node بدون متصفح) ───────── · benutzt von: kasse-closing-wizard.html
@@ -248,6 +248,7 @@ Stand: 2026-12-05. Neu erzeugen: `node scripts/project-map.mjs`. Nicht von Hand 
 - `uber-discover.mjs` — خطوة أولى لجسر Uber Eats (طلبات NARA / Just Smashed على Uber Eats Manager).
 - `uber-normalize.mjs` — طلب Uber Eats Orders (merchants.ubereats.com/orders، GraphQL getActiveOrders) → شكل طلب NARA.
 - `web-order.js` — طلبات الموقع (بلا عمولة): بيتحقق من السلة بالسيرفر وبيحسب الأسعار من بيانات NARA، ما منثق بأسعار المتصفح. · benutzt von: server.js
+- `zip-read.js` — ZIP-Archiv auspacken ohne Zusatzpaket (LANCH liefert Einkauf + Verkauf als EIN .zip). · benutzt von: doc-router.js
 
 ## Kundenseite (2)
 
@@ -374,7 +375,7 @@ Stand: 2026-12-05. Neu erzeugen: `node scripts/project-map.mjs`. Nicht von Hand 
 - `README.md` — NARA – Restaurant Operations Platform
 - `web-prototype/README.md` — Website-Prototyp (Kunden-Seite)
 
-## Tests (173)
+## Tests (174)
 
 - `tests/accounting-agent.test.js`
 - `tests/accounting-books.test.js`
@@ -427,6 +428,7 @@ Stand: 2026-12-05. Neu erzeugen: `node scripts/project-map.mjs`. Nicht von Hand 
 - `tests/doc-router-dismiss.test.js`
 - `tests/doc-router-ingest-server.test.js`
 - `tests/doc-router-kinds.test.js`
+- `tests/doc-router-november-fixes.test.js`
 - `tests/doc-router-pages.test.js`
 - `tests/doc-router-receipts.test.js`
 - `tests/doc-router-server.test.js`

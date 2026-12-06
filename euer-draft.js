@@ -63,10 +63,15 @@ function buildPeriod(data, from, to) {
   const overrides = acc.supplierCategories || {};
   const exp = Object.fromEntries(CATS.map(c => [c, 0])), guessed = {}, platformFeeInvoices = [];
   const inVat = {}; // Vorsteuer je Kategorie (nur Regelbesteuerung relevant)
-  let invoiceCount = 0;
+  let invoiceCount = 0, creditCents = 0, creditVat = 0, creditCount = 0;
   for (const i of data.invoices || []) {
     if (['CANCELLED', 'DRAFT'].includes(str(i.status).toUpperCase())) continue;
     const d = str(i.invoiceDate || i.createdAt).slice(0, 10); if (!inP(d)) continue;
+    // Gutschrift an uns (z. B. RevierFett zahlt fürs Altfett) = Einnahme, keine Ausgabe (vorher als Ausgabe gezählt)
+    if (str(i.documentKind).toUpperCase() === 'CREDIT_NOTE') {
+      const cc = Math.abs(invCents(i)), cv = Math.abs(Math.round(Number(i.vatAmountCents ?? (i.vatAmount != null ? Number(i.vatAmount) * 100 : 0)) || 0));
+      creditCents += cc; if (cv < cc) creditVat += cv; creditCount++; continue;
+    }
     const name = str(i.supplierName || sup.get(str(i.supplierId))), { cat, guessed: g } = categorize(name, i, overrides), c = invCents(i);
     exp[cat] += c; invoiceCount++;
     const iv = Math.round(Number(i.vatAmountCents ?? (i.vatAmount != null ? Number(i.vatAmount) * 100 : 0)) || 0);
@@ -138,9 +143,9 @@ function buildPeriod(data, from, to) {
   const manualExp = monthlyManual(acc.manualExpenses, from, to);
   for (const [c, v] of Object.entries(manualExp.byCat)) exp[c] += v;
   for (const [c, v] of Object.entries(manualExp.vatByCat)) inVat[c] = (inVat[c] || 0) + v;
-  let incomeCents = ownCents + platformCentsAdj + manual;
+  let incomeCents = ownCents + platformCentsAdj + manual + creditCents;
   // Regelbesteuerung: GuV in net amounts. Sales: gross / (1 + default rate, 7% food); expenses: minus their input VAT.
-  let vat = null, ownNet = ownCents, platNet = platformCentsAdj, manualNet = manual;
+  let vat = null, ownNet = ownCents, platNet = platformCentsAdj, manualNet = manual, creditNet = creditCents;
   if (regime === 'REGEL') {
     const rate = Number.isFinite(Number(acc.defaultSalesVatRate)) && acc.defaultSalesVatRate !== '' ? Number(acc.defaultSalesVatRate) / 100 : 0.07;
     const net = g => Math.round(g / (1 + rate));
@@ -149,7 +154,8 @@ function buildPeriod(data, from, to) {
     const grossIncome = incomeCents, grossExpense = Object.values(exp).reduce((a, b) => a + b, 0);
     let input = 0;
     for (const [c, v] of Object.entries(inVat)) { const t = Math.min(v, exp[c]); exp[c] -= t; input += t; }
-    incomeCents = ownNet + platNet + manualNet;
+    creditNet = creditCents - creditVat; // USt auf der Gutschrift schulden wir (Umsatzsteuer), sie steckt im «output»
+    incomeCents = ownNet + platNet + manualNet + creditNet;
     const output = grossIncome - incomeCents;
     vat = { salesRate: Math.round(rate * 10000) / 100, outputCents: output, inputCents: input, payableCents: output - input, grossIncomeCents: grossIncome, grossExpenseCents: grossExpense };
   }
@@ -170,9 +176,9 @@ function buildPeriod(data, from, to) {
   if (!exp.RENT) warnings.push('NO_RENT');
   if (manualSkipped) warnings.push('MANUAL_REVENUE_YEARLY_ONLY');
   return {
-    from, to, regime, income: { ownCents: ownNet, platformCents: platNet, byPlatform, incomeSource, manualCents: manualNet, totalCents: incomeCents }, vat,
+    from, to, regime, income: { ownCents: ownNet, platformCents: platNet, byPlatform, incomeSource, manualCents: manualNet, creditNotesCents: creditNet, totalCents: incomeCents }, vat,
     expenses: { ...exp, AFA: afa, totalCents: expenseCents }, manualExpenses: manualExp, bank: require('./bank-category.js').totals(data, from, to), profitCents: incomeCents - expenseCents,
-    counts: { invoices: invoiceCount, platformStatements: stmts.length, ownSales: l.own.totals.count, platformOrders: l.platform.totals.count },
+    counts: { invoices: invoiceCount, creditNotes: creditCount, platformStatements: stmts.length, ownSales: l.own.totals.count, platformOrders: l.platform.totals.count },
     statementCoverage: coverage, uncoveredPlatforms: uncovered, guessedCategories: guessed, warnings, reviewRequired: true,
   };
 }
