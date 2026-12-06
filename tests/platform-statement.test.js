@@ -17,6 +17,19 @@ test('normalize: LANCH bleibt LANCH, unbekannt → OTHER, Waren getrennt', () =>
   assert.ok(PS.SCHEMA.properties.platform.enum.includes('LANCH'));
 });
 
+test('Lieferando-Wochenrechnung = EIN Dokument (Rechnung + Einzelauflistung): Prompt nennt alle Felder; Werte KW 08.–14.11. gehen auf', async () => {
+  let prompt = '';
+  // echte Werte von Rechnung 365864032 (gelesen mit Gemini am 06.12.2026)
+  const fake = async o => { prompt = o.prompt; return { platform: 'LIEFERANDO', documentKind: 'SETTLEMENT', invoiceNumber: '365864032', documentDate: '2026-11-15', periodFrom: '2026-11-08', periodTo: '2026-11-14',
+    ordersCount: 198, grossSales: 6129.84, cashCollected: 1289.69, onlinePaid: 4840.15, extraRevenue: 18, refunds: 6.75, commissionNet: 1271.13, commissionVat: 241.51, commissionGross: 1512.64, otherFees: null, payout: 3338.76 }; };
+  const st = await PS.read({ files: ['x'], mimeTypes: ['application/pdf'] }, { env: { GEMINI_API_KEY: 'test' }, gemini: fake });
+  for (const w of ['Lieferando-Wochenrechnung', 'Einzelauflistung', 'Auszahlung auf das Bankkonto', 'Bei Auslieferung bezahlt', 'Online bezahlt', 'Trinkgelder', 'Rückbuchung', 'Zwischensumme', 'Gesamtbetrag dieser Rechnung', 'otherFees = null']) assert.ok(prompt.includes(w), w);
+  assert.equal(st.documentKind, 'SETTLEMENT');
+  assert.equal(st.cashCollectedCents + st.onlinePaidCents, st.grossCents, 'bar + online = Gesamt');
+  assert.equal(st.onlinePaidCents + st.extraRevenueCents - st.refundsCents - st.commissionGrossCents, st.payoutCents, 'online + Trinkgeld − Rückbuchung − Rechnung = Auszahlung');
+  assert.equal(st.commissionNetCents + st.commissionVatCents, st.commissionGrossCents);
+});
+
 test('sales-ledger: source LANCH zählt als LANCH, auch mit platform NARA', () => {
   const d = base({ orders: [order('a', 'NARA', 'LANCH', 1000), order('b', 'Lanch', 'LANCH', 2000), order('c', 'LIEFERANDO', 'LIEFERANDO', 3000)] });
   const r = SL.build(d, '2026-10-01', '2026-10-31').platform;

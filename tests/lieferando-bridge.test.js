@@ -11,7 +11,8 @@ const ROWS = [ // [id, Datum, Von, Bis, Betrag, Hinweis]
   ['367661752', '2026-11-29', '2026-11-22', '2026-11-28', '€ 1542.19', ''],
   ['364967282', '2026-11-08', '2026-11-01', '2026-11-07', '€ 1722.48', ''],
   ['364990001', '2026-11-09', '-', '-', '€ -8.99', 'Credit invoice'],
-  ['364054841', '2026-11-01', '2026-10-25', '2026-10-31', '€ 1652.52', ''],
+  ['364054841', '2026-11-01', '2026-10-25', '2026-10-31', '€ 1652.52', ''], // Datum 01.11. → November, obwohl Zeitraum im Oktober
+  ['363160121', '2026-10-25', '2026-10-18', '2026-10-24', '€ 1587.76', ''], // Oktober → nicht holen
 ];
 let B, hub, ingest, hubBase, ingestBase, tmp, chromium, launchOpts, logins = 0, pdfHits = 0, showTable = true;
 const docs = [], alerts = [];
@@ -72,16 +73,19 @@ async function withProfile(cfg, fn) {
 const writeLogin = (cfg, user, enc) => { fs.mkdirSync(cfg.dataDir, { recursive: true }); fs.writeFileSync(path.join(cfg.dataDir, 'login.dat'), '\uFEFF' + JSON.stringify({ user, pass: enc })); };
 const fakeDecrypt = enc => ({ 'ENC-GOOD': 'geheim', 'ENC-BAD': 'falsch' }[enc] || '');
 
-test('bridgeConfig + lieferandoJobs: ab 01.11., Gutschrift nach Datum, älteste zuerst, Dateinamen', () => {
+test('bridgeConfig + lieferandoJobs: ab 01.11. nach Rechnungsdatum (nicht Zeitraum), älteste zuerst, Dateinamen', () => {
   const d = B.bridgeConfig({ PORT: '4185' });
   assert.deepEqual([d.server, d.profile, d.dataDir, d.fromDate, d.waitMs], ['http://127.0.0.1:4185', 'D:/NARA-Playwright/lieferando-hub-profile', 'D:/NARA-Playwright/lieferando-data', '2026-11-01', 90000]);
   const rows = ROWS.map(r => ({ id: r[0], date: r[1], from: r[2], to: r[3], amount: r[4], note: r[5] }));
   const j = B.lieferandoJobs(rows, { fromDate: '2026-11-01' });
   assert.deepEqual(j.map(x => [x.filename, x.amount, x.credit]), [
+    ['Lieferando_Rechnung_364054841_2026-10-25_2026-10-31.pdf', 1652.52, false],
     ['Lieferando_Rechnung_364967282_2026-11-01_2026-11-07.pdf', 1722.48, false],
     ['Lieferando_Gutschrift_364990001_2026-11-09.pdf', -8.99, true],
     ['Lieferando_Rechnung_367661752_2026-11-22_2026-11-28.pdf', 1542.19, false]]);
-  assert.equal(B.lieferandoJobs(rows).length, 4);
+  assert.equal(B.lieferandoJobs(rows).length, 5);
+  assert.deepEqual(B.lieferandoJobs(rows, { fromDate: '2026-11-02' }).map(x => x.id), ['364967282', '364990001', '367661752']);
+  assert.equal(B.lieferandoJobs([{ id: '1234', date: '-', from: '2026-11-03', to: '2026-11-09' }], { fromDate: '2026-11-01' }).length, 1, 'ohne Datum zählt «Von»');
   assert.equal(B.lieferandoJobs([{ id: 'kopf', date: 'Datum' }]).length, 0);
 });
 
@@ -91,14 +95,15 @@ test('angemeldet: wartet auf die verzögerte Tabelle, klickt je Rechnung, schick
   const cfg = cfgFor('ok');
   const r = await withProfile(cfg, async ctx => { await ctx.addCookies([{ name: 'ph_session', value: 'ok', url: hubBase, expires: Math.floor(Date.now() / 1000) + 86400 }]); return B.runBridge({ context: ctx, cfg, log: () => {} }); });
   if (r === 'skip') return t.skip('Browser startet nicht (FLAMO_PW_CHANNEL=msedge setzen)');
-  assert.equal(r.status, 'OK', JSON.stringify(r)); assert.equal(r.sent, 3);
+  assert.equal(r.status, 'OK', JSON.stringify(r)); assert.equal(r.sent, 4);
   assert.deepEqual(docs.map(d => [d.files[0].filename, d.platform, d.type, d.autoBook, d.docType]), [
+    ['Lieferando_Rechnung_364054841_2026-10-25_2026-10-31.pdf', 'LIEFERANDO', 'PLATFORM_STATEMENT', false, 'invoice'],
     ['Lieferando_Rechnung_364967282_2026-11-01_2026-11-07.pdf', 'LIEFERANDO', 'PLATFORM_STATEMENT', false, 'invoice'],
     ['Lieferando_Gutschrift_364990001_2026-11-09.pdf', 'LIEFERANDO', 'PLATFORM_STATEMENT', false, 'credit_invoice'],
     ['Lieferando_Rechnung_367661752_2026-11-22_2026-11-28.pdf', 'LIEFERANDO', 'PLATFORM_STATEMENT', false, 'invoice']]);
-  assert.equal(Buffer.from(docs[0].files[0].data, 'base64').toString(), pdfOf('364967282').toString());
+  assert.equal(Buffer.from(docs[1].files[0].data, 'base64').toString(), pdfOf('364967282').toString());
   const again = await withProfile(cfg, ctx => B.runBridge({ context: ctx, cfg, log: () => {} }));
-  assert.deepEqual([again.status, again.sent, again.skipped, docs.length, alerts.length], ['OK', 0, 3, 3, 0]);
+  assert.deepEqual([again.status, again.sent, again.skipped, docs.length, alerts.length], ['OK', 0, 4, 4, 0]);
 });
 
 test('abgemeldet + Zugangsdaten → Keycloak-Login selbst ausgefüllt, dann Rechnungen geholt', async t => {
@@ -107,7 +112,7 @@ test('abgemeldet + Zugangsdaten → Keycloak-Login selbst ausgefüllt, dann Rech
   const cfg = cfgFor('relog'); writeLogin(cfg, 'chef@iugene.de', 'ENC-GOOD');
   const r = await withProfile(cfg, ctx => B.runBridge({ context: ctx, cfg, log: () => {}, decrypt: fakeDecrypt }));
   if (r === 'skip') return t.skip('Browser startet nicht');
-  assert.equal(r.status, 'OK', JSON.stringify(r)); assert.equal(logins, 1); assert.equal(docs.length, 3); assert.equal(alerts.length, 0);
+  assert.equal(r.status, 'OK', JSON.stringify(r)); assert.equal(logins, 1); assert.equal(docs.length, 4); assert.equal(alerts.length, 0);
 });
 
 test('falsches Passwort → genau ein Versuch, dann Telegram-Hinweis; ohne Zugangsdaten → gleich Hinweis', async t => {

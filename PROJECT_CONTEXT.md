@@ -168,6 +168,12 @@
     - `lanch-login-save.ps1` صار فيه `-Name/-Portal/-Dir`.
   - اختبارات: `tests/lieferando-bridge.test.js` (6) على Partner Hub وهمي (جدول متأخر، Keycloak، كلمة سر غلط، جدول ما بيطلع).
   - تنبيه بالصفحة: Lieferando بدها وثائق تحقق (KYC) خلال 40 يوم، وإلا بتسكّر الدفعات. هاد شغل المالك.
+  - **تصحيح بعد أول تجربة حقيقية (نفس اليوم):**
+    - الاختيار صار حسب **تاريخ الفاتورة** («Datum»)، مو بداية الفترة. السبب: فاتورة 01.11 (فترة 25.–31.10) كانت عم تنضيّع.
+    - كل PDF من Lieferando هو **ملف واحد**: الصفحة 1 فاتورة العمولة، والصفحة 2 Einzelauflistung (المبيعات، كاش/أونلاين، تيبس، Rückbuchung، التحويل للبنك).
+    - صار في تعليمة خاصة بـ `platform-statement.js` PROMPT: SETTLEMENT، grossSales=Gesamt، refunds=Rückbuchung، commission=Zwischensumme/MwSt/Gesamtbetrag، payout=Auszahlung، otherFees=null.
+    - انقرو 5 فواتير حقيقية لشهر 11 بـ Gemini (`gemini-flash-latest`)، وكلها طابقت: الأونلاين + التيبس − Rückbuchung − الفاتورة = التحويل، بالسنت.
+    - الـ EÜR بتوزّع الكشف حسب أيام الفترة. يعني فاتورة 01.11 بتروح لأكتوبر، وأيام 29–30.11 بتجي من فاتورة 06.12.
 
 ## قواعد التنسيق الموازي (Claude Code + Antigravity)
 

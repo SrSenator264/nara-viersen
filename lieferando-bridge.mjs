@@ -40,15 +40,16 @@ export function bridgeConfig(env = process.env) {
   };
 }
 
-// Tabellenzeilen → Aufträge: ab fromDate (Zeitraum «Von», sonst Datum), älteste zuerst. Gutschriften (ohne Zeitraum) zählen nach Datum.
+// Tabellenzeilen → Aufträge: ab fromDate nach RECHNUNGSDATUM («Datum») — so bucht die Buchhaltung (Rechnung vom 01.11. für 25.–31.10. gehört in den November).
+// Nur wenn das Datum fehlt, zählt der Zeitraum «Von». Älteste zuerst.
 const money = v => { const s = String(v || '').replace(/[€\s]/g, ''); const n = Number(/,\d{1,2}$/.test(s) ? s.replace(/\./g, '').replace(',', '.') : s); return Number.isFinite(n) ? n : null; };
 export function lieferandoJobs(rows, { fromDate = '' } = {}) {
   return (Array.isArray(rows) ? rows : []).filter(r => r && /^\d{4,}$/.test(String(r.id || '')))
-    .map(r => ({ ...r, day: isDay(r.from) ? r.from : isDay(r.date) ? r.date : null, amount: money(r.amount) }))
+    .map(r => ({ ...r, day: isDay(r.date) ? r.date : isDay(r.from) ? r.from : null, amount: money(r.amount) }))
     .filter(r => r.day && (!fromDate || r.day >= fromDate))
-    .map(r => ({ key: 'LIEFERANDO|' + r.id, id: String(r.id), date: r.date, from: isDay(r.from) ? r.from : null, to: isDay(r.to) ? r.to : null, amount: r.amount, credit: /credit|gutschrift/i.test(String(r.note || '')) || (r.amount != null && r.amount < 0),
+    .map(r => ({ key: 'LIEFERANDO|' + r.id, id: String(r.id), day: r.day, date: r.date, from: isDay(r.from) ? r.from : null, to: isDay(r.to) ? r.to : null, amount: r.amount, credit: /credit|gutschrift/i.test(String(r.note || '')) || (r.amount != null && r.amount < 0),
       filename: `Lieferando_${/credit|gutschrift/i.test(String(r.note || '')) || (r.amount != null && r.amount < 0) ? 'Gutschrift' : 'Rechnung'}_${r.id}_${isDay(r.from) && isDay(r.to) ? r.from + '_' + r.to : r.date}.pdf` }))
-    .sort((a, b) => (a.from || a.date).localeCompare(b.from || b.date) || a.id.localeCompare(b.id));
+    .sort((a, b) => a.day.localeCompare(b.day) || a.id.localeCompare(b.id));
 }
 
 const onLogin = (page, cfg) => { try { const u = new URL(page.url()); return u.hostname.endsWith(cfg.loginHost) || /\/auth\/realms\//.test(u.pathname); } catch { return false; } };
