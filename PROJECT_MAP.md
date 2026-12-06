@@ -47,7 +47,7 @@ Stand: 2026-12-06. Neu erzeugen: `node scripts/project-map.mjs`. Nicht von Hand 
 - `web-prototype/datenschutz.html` — Datenschutzerklärung – Flamo Viersen
 - `web-prototype/impressum.html` — Impressum – Flamo Viersen
 
-## Code (Server & Frontend) (201)
+## Code (Server & Frontend) (203)
 
 - `accounting-agent.js` — المحاسب الذكي: وكيل مخصص للحسابات بس. · benutzt von: manager-agent.js, server.js
 - `accounting-anomalies.js` — "شي مو طبيعي" بالحسابات. قراءة بس، كل نتيجة = تنبيه مع سبب، والقرار عند عمر. · benutzt von: accounting-agent.js, accounting-weekly.js, server.js
@@ -79,7 +79,7 @@ Stand: 2026-12-06. Neu erzeugen: `node scripts/project-map.mjs`. Nicht von Hand 
 - `business-day.js` — "يوم الشغل": المحل بيسكّر بعد نص الليل، فأي شي قبل ساعة البداية (افتراضياً 5 الصبح) · benutzt von: accounting-agent.js, accounting-anomalies.js, accounting-export.js, accounting-health.js, analytics.js
 - `catalog-import-jobs.js` — Stapel alter Rechnungen: Dateien ablegen, im Hintergrund nacheinander lesen, Vorschau halten. · benutzt von: server.js
 - `catalog-import-ui.js` — Tab «Alte Rechnungen → Artikel & Preise» in inventory-foundation.html. · benutzt von: inventory-foundation.html
-- `catalog-import.js` — alte Einkaufsrechnungen → Artikelstamm + Preisverlauf (nur Stammdaten). · benutzt von: catalog-import-jobs.js, doc-router.js, price-unit.js, price-watch.js, server.js
+- `catalog-import.js` — alte Einkaufsrechnungen → Artikelstamm + Preisverlauf (nur Stammdaten). · benutzt von: catalog-import-jobs.js, doc-router.js, item-cards.js, price-unit.js, price-watch.js
 - `catalog.js` — Legacy preview records followed by sourced corrections. Owner approval still required before launch. · benutzt von: kasse.html
 - `clean-options.mjs` — clean-options.mjs (v2) — ترتيب قوائم الإضافات على الهيكل المتفق عليه:
 - `cogs-diff.js` — NUR LESEN: alte automatische Wareneinsatz-Buchungen (journalEntries, sourceRef «COGS:<Bewegung>»)
@@ -125,6 +125,8 @@ Stand: 2026-12-06. Neu erzeugen: `node scripts/project-map.mjs`. Nicht von Hand 
 - `invoice-archive.js` — «Rechnungs-Archiv»: freigegebene Rechnungen je Lieferant (mit Logo), darin nach Monat. · benutzt von: server.js
 - `invoice-extraction-provider.js` — Belegart: Lieferscheine/Bestellnachweise sind keine Rechnungen (kein Vorsteuerabzug) — Sammelrechnungen nennen die enthaltenen Lieferscheine · benutzt von: deepseek-benchmark.js, doc-router.js, platform-statement.js, server.js
 - `invoice-review-model.js`
+- `item-cards-ui.js` — Tab «🃏 Neue Karten» in inventory-foundation.html: Artikel-Karten aus freigegebenen Rechnungen. · benutzt von: inventory-foundation.html
+- `item-cards.js` — Artikel-Karten aus freigegebenen Einkaufsrechnungen (Vorschlag → Inhaber gibt frei). · benutzt von: server.js
 - `kasse-agent-suite.js` · benutzt von: kasse.html
 - `kasse-closing-wizard.js` — ───────── منطق بحت (بينفحص بـ node بدون متصفح) ───────── · benutzt von: kasse-closing-wizard.html
 - `kasse-customer-directory.js` · benutzt von: kasse.html
@@ -327,7 +329,7 @@ Stand: 2026-12-06. Neu erzeugen: `node scripts/project-map.mjs`. Nicht von Hand 
 - `start-nara.cmd`
 - `Tunnel-Config-Aktualisieren.ps1` — Tunnel-Config-Aktualisieren.ps1
 
-## Dokumente & Pläne (47)
+## Dokumente & Pläne (48)
 
 - `ACCOUNTING_AGENT_SYSTEM.md` — NARA Accounting Agent System
 - `AI_AGENT_SYSTEM.md` — NARA · AI Orchestrator Behavior
@@ -362,6 +364,7 @@ Stand: 2026-12-06. Neu erzeugen: `node scripts/project-map.mjs`. Nicht von Hand 
 - `plans/PLAN_ORDER_CORRECTION.md` — Plan: Order correction ("✏️ تصحيح") from the Sales page
 - `plans/PLAN_PLAYWRIGHT.md` — خطة: Playwright لفحص Flamo + استكشاف المواقع
 - `plans/PLAN_RATINGS.md` — خطة: قسم التقييمات ⭐ + رفع التقييمات
+- `plans/PLAN_SEO.md` — PLAN_SEO — قسم الـ SEO لموقع Flamo
 - `plans/PLAN_SERVERLESS.md` — خطة: Serverless لاستقبال طلبات الموقع لما ينقطع نت المحل (Flamo)
 - `plans/PLAN_STAFF_SHIFTS.md` — PLAN_STAFF_SHIFTS — دوام الموظفين والسواقين (المرحلة 1)
 - `plans/PLAN_TOOLS_SUMMARY.md` — ملخص: كل الأدوات والأفكار اللي ممكن نستعملها (تحديث 2026-11-01)
@@ -377,7 +380,7 @@ Stand: 2026-12-06. Neu erzeugen: `node scripts/project-map.mjs`. Nicht von Hand 
 - `README.md` — NARA – Restaurant Operations Platform
 - `web-prototype/README.md` — Website-Prototyp (Kunden-Seite)
 
-## Tests (175)
+## Tests (176)
 
 - `tests/accounting-agent.test.js`
 - `tests/accounting-books.test.js`
@@ -474,6 +477,7 @@ Stand: 2026-12-06. Neu erzeugen: `node scripts/project-map.mjs`. Nicht von Hand 
 - `tests/invoice-archive.test.js`
 - `tests/invoice-claude-retry.test.js`
 - `tests/invoice-glm.test.js`
+- `tests/item-cards.test.js`
 - `tests/kasse-category-order.test.js`
 - `tests/kasse-extra-attach.test.js`
 - `tests/kasse-gate.test.js`

@@ -344,6 +344,12 @@ http.createServer(naraSafeHandler((req,res)=>{if(req.method!=='GET'&&req.method!
     if(m[1]&&m[2]&&req.method==='POST')return naraJsonBody(req,res,2000000,p=>{const r=CJ.approve(m[1],Array.isArray(p&&p.rows)?p.rows:[],{updateData:updateAdminData,newId:adminId,by});return reply(res,r.status,r.body)});
     return reply(res,405,{error:'method not allowed'});
   }
+  // Artikel-Karten aus freigegebenen Rechnungen: Vorschlag nur lesen; Freigabe nur Inhaber (kein Bestand, keine Bewegung, keine Rechnung, keine Buchung)
+  if(url.pathname==='/api/inventory/card-proposals'&&req.method==='GET'){const IC=require('./item-cards.js'),d=readAdminData();return reply(res,200,{ok:true,...IC.proposals(d),items:(d.inventoryItems||[]).filter(i=>i&&i.active!==false&&!/^(TEST|UI_TEST)/i.test(String(i.id))).map(i=>({id:i.id,name:i.name,baseUnit:i.baseUnit||i.unit||null}))});}
+  if(url.pathname==='/api/inventory/card-proposals/approve'&&req.method==='POST'){
+    if(!(req.naraUser&&req.naraUser.role==='OWNER'))return reply(res,403,{error:'Nur der Inhaber.',code:'FORBIDDEN'});
+    return naraJsonBody(req,res,500000,p=>{const IC=require('./item-cards.js'),picks=Array.isArray(p&&p.picks)?p.picks:[];if(!picks.length||picks.length>1000)return reply(res,422,{error:'NO_PICKS',code:'NO_PICKS'});const out=updateAdminData(d=>IC.approve(d,picks,{newId:adminId,by:req.naraUser.name||'OWNER'}));return reply(res,200,{ok:true,...out});});
+  }
   // Qonto: Status (ist der Zugang gesetzt?) und «Jetzt von der Bank holen» — nur Inhaber, nur Lesen bei Qonto
   if(url.pathname==='/api/accounting/bank/qonto-status'&&req.method==='GET'){const Q=require('./qonto-sync.js'),last=[...(readAdminData().auditEvents||[])].reverse().find(e=>e.type==='BANK_SYNC_QONTO');return reply(res,200,{ok:true,configured:Q.configured(),lastSync:last?{at:last.createdAt,added:(last.details||{}).added||0}:null});}
   if(url.pathname==='/api/accounting/bank/qonto-sync'&&req.method==='POST'){if(!(req.naraUser&&req.naraUser.role==='OWNER'))return reply(res,403,{error:'Nur der Inhaber.',code:'FORBIDDEN'});if(!require('./qonto-sync.js').configured())return reply(res,409,{error:'QONTO_LOGIN / QONTO_SECRET fehlen in .env',code:'QONTO_NOT_CONFIGURED'});return qontoSyncAll(req.naraUser.name||'OWNER').then(r=>reply(res,200,{ok:true,...r})).catch(e=>{console.log('[qonto-sync]',e.message);return reply(res,502,{error:'Qonto nicht erreichbar ('+(e.status||e.message)+')',code:'QONTO_FAILED'})});}
