@@ -26,5 +26,5 @@
 4. **مو blocker:** السحب التلقائي، الردود الآلية، الرسوم البيانية، تذكير تلغرام أسبوعي.
 
 ## بعدين (مهمة لحالها)
-- SEO للموقع (schema + robots + sitemap).
+- SEO للموقع (schema + robots + sitemap): الخطة بـ `plans/PLAN_SEO.md`، وأول أولوية فيها Searchata.
 - كرت «📍 Google Business Profile» (checklist يدوي) — لسا ما انحط بأي مهمة.
