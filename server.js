@@ -352,6 +352,16 @@ http.createServer(naraSafeHandler((req,res)=>{if(req.method!=='GET'&&req.method!
   }
   // 📦 Lager-Startseite: Kacheln + Karten (nur lesen)
   if(url.pathname==='/api/inventory/stock-screen'&&req.method==='GET'){return reply(res,200,{ok:true,...require('./stock-screen.js').build(readAdminData())});}
+  // ✅ Inventur: zählen = Entwurf (Manager + Inhaber), buchen nur Inhaber (stocktake.js)
+  if(url.pathname==='/api/inventory/stocktake'&&req.method==='GET'){const ST=require('./stocktake.js'),d=readAdminData();return reply(res,200,{ok:true,open:ST.view(d)});}
+  if(url.pathname==='/api/inventory/stocktake'&&req.method==='POST'){
+    return naraJsonBody(req,res,5000,p=>{const ST=require('./stocktake.js'),a=String(p&&p.action||''),at=new Date().toISOString(),by=(req.naraUser&&req.naraUser.name)||'OWNER';
+      if(a==='book'&&!(req.naraUser&&req.naraUser.role==='OWNER'))return reply(res,403,{error:'Nur der Inhaber.',code:'FORBIDDEN'});
+      const fns={start:d=>ST.start(d,{kind:String(p.kind||'ALL'),supplierId:p.supplierId?String(p.supplierId):null},{at,by,newId:adminId}),count:d=>ST.count(d,{itemId:String(p.itemId||''),quantity:p.quantity,confirm:p.confirm===true},{at,by}),skip:d=>ST.skip(d,{itemId:String(p.itemId||'')},{at,by}),cancel:d=>ST.cancel(d,{at,by,newId:adminId}),book:d=>ST.book(d,{at,by,newId:adminId})};
+      if(!fns[a])return reply(res,422,{error:'BAD_ACTION',code:'BAD_ACTION'});
+      try{let result;updateAdminData(d=>{result=fns[a](d)});const d=readAdminData();return reply(res,200,{ok:true,result:a==='book'?result:undefined,open:ST.view(d)});}
+      catch(e){if(!e.code)throw e;return reply(res,['OPEN_EXISTS','NO_OPEN','NOT_OPEN','UNUSUAL'].includes(e.code)?409:422,{error:e.code,code:e.code});}});
+  }
   if(url.pathname==='/api/inventory/goods-receipt-settings'&&req.method==='GET'){const GA=require('./goods-receipt-auto.js');return reply(res,200,{ok:true,...GA.settingsOf(readAdminData())});}
   if(url.pathname==='/api/inventory/goods-receipt-settings'&&req.method==='POST'){
     if(!(req.naraUser&&req.naraUser.role==='OWNER'))return reply(res,403,{error:'Nur der Inhaber.',code:'FORBIDDEN'});

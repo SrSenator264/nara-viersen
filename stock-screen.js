@@ -94,4 +94,11 @@ function build(data) {
   return { tiles, suppliers: supplierList, cards };
 }
 
-module.exports = { build, displayPrice };
+// letzter sicherer Einkaufspreis pro Lagereinheit (oder null) — auch für die Inventur
+function lastSafePrice(data, itemId, idx = PU.makeIndex(data)) {
+  const ps = (data.purchasePriceHistory || []).filter(p => p && p.inventoryItemId === itemId).sort((a, b) => str(b.createdAt).localeCompare(str(a.createdAt)));
+  for (const p of ps) { const r = PU.itemUnitPrice(data, p, idx); if (r.price != null && r.price > 0 && SAFE_PRICE.has(r.basis)) return r.price; }
+  return null;
+}
+
+module.exports = { build, displayPrice, showQty, lastSafePrice };
