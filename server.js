@@ -368,6 +368,12 @@ http.createServer(naraSafeHandler((req,res)=>{if(req.method!=='GET'&&req.method!
       try{const out=updateAdminData(d=>CU.setUnit(d,{itemId:String(p&&p.itemId||''),kind:p&&p.kind!=null?String(p.kind):null,contentQty:p&&p.contentQty,contentUnit:p&&p.contentUnit!=null?String(p.contentUnit):''},{at,by,newId:adminId}));return reply(res,200,{ok:true,countUnit:out});}
       catch(e){if(!e.code)throw e;return reply(res,422,{error:e.code,code:e.code});}});
   }
+  // ✏️ Lager-Karte bearbeiten (item-edit.js): Name/Emoji/Mindestbestand/Lieferant Manager + Inhaber; Bestand/Preis/Ausblenden nur Inhaber
+  if(url.pathname==='/api/inventory/item-edit'&&req.method==='POST'){
+    return naraJsonBody(req,res,4000,p=>{const IE=require('./item-edit.js'),at=new Date().toISOString(),by=(req.naraUser&&req.naraUser.name)||'OWNER',role=(req.naraUser&&req.naraUser.role)||'';
+      try{const out=updateAdminData(d=>IE.edit(d,{...(p&&typeof p==='object'?p:{})},{at,by,role,newId:adminId}));return reply(res,200,{ok:true,...out});}
+      catch(e){if(!e.code)throw e;return reply(res,e.status||422,{error:e.code,code:e.code});}});
+  }
   if(url.pathname==='/api/inventory/goods-receipt-settings'&&req.method==='GET'){const GA=require('./goods-receipt-auto.js');return reply(res,200,{ok:true,...GA.settingsOf(readAdminData())});}
   if(url.pathname==='/api/inventory/goods-receipt-settings'&&req.method==='POST'){
     if(!(req.naraUser&&req.naraUser.role==='OWNER'))return reply(res,403,{error:'Nur der Inhaber.',code:'FORBIDDEN'});

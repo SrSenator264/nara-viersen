@@ -13,6 +13,7 @@ const IH = require('./inventory-home.js');
 const PU = require('./price-unit.js');
 const IC = require('./item-cards.js');
 const CU = require('./count-unit.js');
+const IE = require('./item-edit.js');
 
 const str = v => (v == null ? '' : String(v));
 const num = v => { const n = Number(v); return Number.isFinite(n) ? n : 0; };
@@ -71,9 +72,9 @@ function build(data) {
     const lastPrice = last ? last.r.price : null;
     const changePct = last && prev ? round((last.r.price - prev.r.price) / prev.r.price * 100, 1) : null;
     const value = counted && lastPrice != null ? round(stock * lastPrice, 2) : null;
-    // Lieferant: Gebinde → letzter Preis → letzter Wareneingang
+    // Lieferant: auf der Karte gewählt (✏️) → Gebinde → letzter Preis → letzter Wareneingang
     const receipt = mv.find(m => m.type === 'GOODS_RECEIPT' || m.type === 'PURCHASE') || null;
-    const supId = (pack && pack.supplierId) || (last && str(last.p.supplierId)) || (receipt && str(receipt.supplierId)) || '';
+    const supId = (item.supplierId && suppliers.has(str(item.supplierId)) && str(item.supplierId)) || (pack && pack.supplierId) || (last && str(last.p.supplierId)) || (receipt && str(receipt.supplierId)) || '';
     const sup = supId ? suppliers.get(supId) : null;
     if (sup) supCount.set(supId, (supCount.get(supId) || 0) + 1);
 
@@ -88,12 +89,14 @@ function build(data) {
       lastReceiptAt: receipt ? str(receipt.createdAt).slice(0, 10) : null,
       price: displayPrice(lastPrice, item), priceAt: last ? str(last.p.createdAt).slice(0, 10) : null, changePct, value,
       moves: mv.slice(0, 5).map(m => ({ type: str(m.type), qty: IH.formatBase(num(m.quantity), item), at: str(m.createdAt).slice(0, 16), note: str(m.notes).slice(0, 60) })),
+      edit: IE.formValues(item, lastPrice),   // ✏️ Werte fürs Bearbeiten (Anzeige-Einheit)
     };
   });
   cards.sort((a, b) => RANK[a.status] - RANK[b.status] || a.name.localeCompare(b.name, 'de'));
   tiles.value = round(tiles.value, 2);
   const supplierList = [...supCount.entries()].map(([id, count]) => ({ id, name: str(suppliers.get(id).name), count })).sort((a, b) => a.name.localeCompare(b.name, 'de'));
-  return { tiles, suppliers: supplierList, cards };
+  const allSuppliers = [...suppliers.values()].filter(s => s && s.id && s.active !== false).map(s => ({ id: str(s.id), name: str(s.name) })).sort((a, b) => a.name.localeCompare(b.name, 'de'));
+  return { tiles, suppliers: supplierList, allSuppliers, cards };
 }
 
 // letzter sicherer Einkaufspreis pro Lagereinheit (oder null) — auch für die Inventur
