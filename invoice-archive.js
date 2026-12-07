@@ -25,6 +25,13 @@ const BRANDS = [
   { key: 'hornbach', label: 'Hornbach', re: /hornbach/, logo: 'supplier-logos/hornbach.png' },
   { key: 'bauhaus', label: 'Bauhaus', re: /bauhaus/, logo: 'supplier-logos/bauhaus.jpg' },
   { key: 'jet', label: 'JET', re: /\bjet\b/, logo: 'supplier-logos/jet.jpg' },
+  { key: 'tedi', label: 'TEDi', re: /\btedi\b/, logo: 'supplier-logos/tedi.png' },
+  { key: 'rausch', label: 'RAUSCH Packaging', re: /\brausch\b/, logo: 'supplier-logos/rausch.png' },
+  { key: 'gastro-love', label: 'Gastro Love NRW', re: /gastro ?love/, logo: 'supplier-logos/gastro-love.jpg' },
+  { key: 'deutsche-post', label: 'Deutsche Post', re: /deutsche post|\bdhl\b/, logo: 'supplier-logos/deutsche-post.jpg' },
+  { key: 'action', label: 'Action', re: /\baction\b/, logo: 'supplier-logos/action.jpg' },
+  { key: 'telekom', label: 'Telekom Deutschland', re: /telekom/, logo: 'supplier-logos/telekom.png' },
+  { key: 'dm', label: 'dm', re: /^dm\b|dm-?drogerie/, logo: 'supplier-logos/dm.png' },
 ];
 const brandOf = name => { const t = low(name); return BRANDS.find(b => b.re.test(t)) || null; };
 // «MELKAA GmbH (ehem. …)» ohne Rechtsform/Klammer, für Lieferanten ohne Logo (Gruppierung + Anzeige)
