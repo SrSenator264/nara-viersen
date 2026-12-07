@@ -16,6 +16,8 @@
     times: { de: '{n}× gekauft', ar: 'انشرى {n} مرة', en: 'bought {n}×' },
     lastOn: { de: 'zuletzt {d}', ar: 'آخر مرة {d}', en: 'last {d}' },
     same: { de: '→ gleich', ar: '→ نفس السعر', en: '→ same' },
+    wasUp: { de: 'teurer, vorher {p}', ar: 'غلي، كان {p}', en: 'dearer, was {p}' },
+    wasDown: { de: 'billiger, vorher {p}', ar: 'رخص، كان {p}', en: 'cheaper, was {p}' },
     linkTo: { de: '🔗 mit «{n}» verknüpfen', ar: '🔗 ربط مع «{n}»', en: '🔗 link to «{n}»' },
     w_PRICE_UNIT: { de: 'Preis mal Stück, mal Karton?', ar: 'السعر مرة بالقطعة ومرة بالكرتونة؟', en: 'Price per piece vs. per box?' },
     w_PACK_UNKNOWN: { de: 'Inhalt je Gebinde fehlt → ✏️', ar: 'محتوى العبوة ناقص ← ✏️', en: 'Pack content missing → ✏️' },
@@ -24,6 +26,7 @@
     priv: { de: 'Privat (nicht fürs Geschäft)', ar: 'خاص (مو للمحل)', en: 'Private (not for the business)' },
     all: { de: '✅ Alle {n} übernehmen', ar: '✅ اعتمد الكل ({n})', en: '✅ Approve all {n}' },
     askAll: { de: '{n} Karten übernehmen?\nBestand, Rechnungen und Buchhaltung bleiben unverändert.', ar: 'نعتمد {n} بطاقة؟\nالمخزون والفواتير والمحاسبة ما بيتغيّروا.', en: 'Approve {n} cards?\nStock, invoices and accounting stay unchanged.' },
+    askAllGr: { de: '{n} Karten übernehmen?\n📦 Offene Rechnungszeilen dieser Karten (ab Startdatum) kommen danach einmal ins Lager.', ar: 'نعتمد {n} بطاقة؟\n📦 أسطر الفواتير المفتوحة لهالبطاقات (من تاريخ البداية) بتنضاف للمخزون مرة وحدة.', en: 'Approve {n} cards?\n📦 Open invoice lines of these cards (since the start date) then go into stock once.' },
     d_NEW: { de: '✅ angelegt', ar: '✅ انعملت', en: '✅ created' }, d_LINK: { de: '🔗 verknüpft', ar: '🔗 انربطت', en: '🔗 linked' },
     d_IGNORE: { de: '🚫 kein Lager', ar: '🚫 مو للمخزون', en: '🚫 not stock' }, d_PRIVATE: { de: '🏠 privat', ar: '🏠 خاص', en: '🏠 private' },
     eName: { de: 'Name', ar: 'الاسم', en: 'Name' }, eEmoji: { de: 'Emoji', ar: 'إيموجي', en: 'Emoji' },
@@ -37,6 +40,13 @@
     owner: { de: 'Nur der Inhaber kann Karten übernehmen.', ar: 'بس المالك بيقدر يعتمد البطاقات.', en: 'Only the owner can approve cards.' },
     empty: { de: 'Nichts in dieser Liste 🎉', ar: 'ما في شي هون 🎉', en: 'Nothing here 🎉' },
     loose: { de: 'lose', ar: 'فرط', en: 'loose' },
+    grTitle: { de: '📦 Wareneingang automatisch', ar: '📦 إدخال البضاعة تلقائي', en: '📦 Automatic goods receipt' },
+    grOn: { de: '🟢 AN — ab {d}: Rechnungszeilen mit Karte kommen beim Freigeben ins Lager', ar: '🟢 شغّال — من {d}: أسطر الفواتير اللي إلها بطاقة بتنضاف للمخزون وقت الاعتماد', en: '🟢 ON — from {d}: invoice lines with a card go into stock on approval' },
+    grOff: { de: '⚪ AUS — Freigeben ändert den Bestand nicht', ar: '⚪ مطفي — الاعتماد ما بيغيّر المخزون', en: '⚪ OFF — approving does not change stock' },
+    grStart: { de: 'Ab Datum', ar: 'من تاريخ', en: 'From date' },
+    grTurnOn: { de: 'Einschalten', ar: 'شغّل', en: 'Turn on' }, grTurnOff: { de: 'Ausschalten', ar: 'طفّي', en: 'Turn off' },
+    grAskOn: { de: 'Wareneingang ab {d} einschalten?\nZeilen mit Karte aus Rechnungen ab diesem Datum kommen ins Lager (jede nur einmal).', ar: 'نشغّل إدخال البضاعة من {d}؟\nأسطر الفواتير اللي إلها بطاقة من هالتاريخ بتنضاف للمخزون (كل سطر مرة وحدة بس).', en: 'Turn on goods receipt from {d}?\nLines with a card from invoices since that date go into stock (each only once).' },
+    grBooked: { de: '📦 {n} Zeilen ins Lager', ar: '📦 {n} سطر انضافوا للمخزون', en: '📦 {n} lines into stock' },
   };
   const lang = () => (window.NARA_I18N && window.NARA_I18N.language) || localStorage.getItem('nara.language') || 'de';
   const t = (k, v) => String((L[k] && (L[k][lang()] || L[k].de)) || k).replace(/\{(\w+)\}/g, (_, x) => v && v[x] != null ? v[x] : '');
@@ -78,9 +88,14 @@
 #item-cards .ic-btns button.go{background:#dcfce7;border-color:#86efac}
 #item-cards .ic-big{min-height:52px;padding:0 20px;border-radius:14px;border:0;background:#15803d;color:#fff;font-weight:700;font-size:16px;cursor:pointer}
 #item-cards .ic-edit{flex-basis:100%;display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;border-top:1px solid #f1eee8;padding-top:10px}
-#item-cards .ic-done{opacity:.6}`;
+#item-cards .ic-done{opacity:.6}
+#item-cards .ic-gr{display:flex;flex-wrap:wrap;gap:10px;align-items:center;background:#f0fdf4;border:1px solid #bbf7d0;border-radius:16px;padding:10px 14px;margin-top:12px}
+#item-cards .ic-gr.off{background:#fafaf9;border-color:#e7e5e4}
+#item-cards .ic-gr input{min-height:44px;border-radius:12px;border:1px solid #ddd;padding:0 10px;font-size:16px}
+#item-cards .ic-gr button{min-height:44px;padding:0 16px;border-radius:12px;border:1px solid #ddd;background:#fff;font-weight:700;cursor:pointer}`;
   document.head.appendChild(css);
   panel.innerHTML = '<div class="card"><div class="ic-head"><div><h2 id="ic-title" style="margin:0"></h2><p class="muted" id="ic-sum"></p></div><button type="button" class="ic-big" id="ic-all"></button></div>'
+    + '<div class="ic-gr off" id="ic-gr"></div>'
     + '<div class="ic-chips" id="ic-chips"></div><input type="search" class="ic-search" id="ic-q"><p id="ic-msg" role="status"></p><div id="ic-list"></div></div>';
   const $ = id => document.getElementById(id);
   let DATA = { stats: {}, cards: [], items: [] }, FILTER = 'REGULAR', Q = '', OPEN = null;
@@ -94,8 +109,9 @@
   function trend(c) {
     if (c.changePct == null) return '';
     if (c.changePct === 0) return `<span class="ic-badge">${esc(t('same'))}</span>`;
+    // «↓ 25 % · vorher 7,99 €» statt zwei Preise mit Pfeil (in Arabisch kippte die Reihenfolge)
     const up = c.changePct > 0;
-    return `<span class="ic-badge ${up ? 'up' : 'down'}" dir="ltr">${up ? '↑' : '↓'} ${esc(eur(c.firstPrice))} → ${esc(eur(c.lastPrice))}</span>`;
+    return `<span class="ic-badge ${up ? 'up' : 'down'}"><bdi>${up ? '↑' : '↓'} ${esc(Math.round(Math.abs(c.changePct)))} %</bdi> · ${esc(t(up ? 'wasUp' : 'wasDown', { p: eur(c.firstPrice) }))}</span>`;
   }
   function row(c) {
     const pack = [c.packageUnit, size(c)].filter(Boolean).join(' ');
@@ -146,9 +162,34 @@
       });
     });
   }
+  // 📦 Schalter Wareneingang (nur Inhaber kann umschalten)
+  let GR = null;
+  const today = () => new Date().toISOString().slice(0, 10);
+  function drawGr() {
+    const box = $('ic-gr'); if (!GR) { box.hidden = true; return; }
+    box.hidden = false; box.className = 'ic-gr' + (GR.enabled ? '' : ' off');
+    box.innerHTML = `<b>${esc(t('grTitle'))}</b><span style="flex:1 1 260px">${esc(GR.enabled ? t('grOn', { d: day(GR.startAt || '') + (GR.startAt || '').slice(0, 4) }) : t('grOff'))}</span>`
+      + (GR.enabled ? `<button type="button" id="ic-gr-go">${esc(t('grTurnOff'))}</button>`
+        : `<label>${esc(t('grStart'))} <input type="date" id="ic-gr-date" value="${esc(GR.startAt || today())}" dir="ltr"></label><button type="button" id="ic-gr-go">${esc(t('grTurnOn'))}</button>`);
+    $('ic-gr-go').onclick = async () => {
+      const enabled = !GR.enabled, startAt = enabled ? ($('ic-gr-date').value || today()) : undefined;
+      if (enabled && !confirm(t('grAskOn', { d: startAt }))) return;
+      say('⏳');
+      try {
+        const r = await fetch('/api/inventory/goods-receipt-settings', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ enabled, startAt }) });
+        const j = await r.json().catch(() => ({}));
+        if (r.status === 403) return say(t('owner'));
+        if (!r.ok) return say(j.error || t('err'));
+        GR = { enabled: j.enabled, startAt: j.startAt };
+        say(j.receipt && j.receipt.booked ? t('grBooked', { n: j.receipt.booked }) : '✅');
+        drawGr();
+      } catch (e) { say(t('err')); }
+    };
+  }
   async function load() {
     try { const r = await fetch('/api/inventory/card-proposals?ts=' + Date.now()); if (r.ok) DATA = await r.json(); } catch (e) { /* offline */ }
-    draw();
+    try { const r = await fetch('/api/inventory/goods-receipt-settings?ts=' + Date.now()); if (r.ok) GR = await r.json(); } catch (e) { /* offline */ }
+    draw(); drawGr();
   }
   async function send(picks) {
     say('⏳');
@@ -158,7 +199,7 @@
       if (r.status === 403) return say(t('owner'));
       if (!r.ok) return say(j.error || t('err'));
       const errs = (j.errors || []).map(x => t('e_' + x.error));
-      say(t('saved', { i: j.newItems || 0, k: j.linked || 0, g: j.ignored || 0, p: j.prices || 0 }) + (errs.length ? ' — ⚠️ ' + [...new Set(errs)].join(', ') : ''));
+      say(t('saved', { i: j.newItems || 0, k: j.linked || 0, g: j.ignored || 0, p: j.prices || 0 }) + (j.receipt && j.receipt.booked ? ' · ' + t('grBooked', { n: j.receipt.booked }) : '') + (errs.length ? ' — ⚠️ ' + [...new Set(errs)].join(', ') : ''));
       OPEN = null;
     } catch (e) { say(t('err')); }
     load();
@@ -166,9 +207,9 @@
   $('ic-q').oninput = () => { Q = $('ic-q').value.trim().toLowerCase(); draw(); };
   $('ic-all').onclick = () => {
     const picks = visible().filter(c => !c.decision).map(c => ({ key: c.key, action: c.suggestion.action, itemId: c.suggestion.itemId }));
-    if (picks.length && confirm(t('askAll', { n: picks.length }))) send(picks);
+    if (picks.length && confirm(t(GR && GR.enabled ? 'askAllGr' : 'askAll', { n: picks.length }))) send(picks);
   };
-  window.addEventListener('nara-language-changed', draw);
+  window.addEventListener('nara-language-changed', () => { draw(); drawGr(); });
   btn.textContent = t('tab');
   btn.addEventListener('click', load);
   // nach inventory-foundation.js (das zuerst «Start» öffnet)

@@ -181,7 +181,8 @@ document.body.onclick=async e=>{
     const r=await fetch('/api/accounting/invoices/approve',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({invoiceId:ap.dataset.approve})});
     const j=await r.json().catch(()=>({}));
     const why={MISSING_FIELDS:'ناقص: '+(j.fields||[]).map(f=>({supplier:'المورّد',invoiceDate:'التاريخ',totalAmount:'المبلغ الإجمالي'}[f]||f)).join('، '),NET_VAT_MISMATCH:'الصافي + الضريبة ما بيساوي الإجمالي',ALREADY_APPROVED:'معتمدة من قبل',BAD_STATUS:'حالة الفاتورة ما بتسمح'};
-    $('#status').textContent=r.ok?'✅ انعتمدت الفاتورة للمحاسبة':'⚠️ ما انعتمدت: '+(why[j.error]||j.error||r.status);
+    const st=j.stock&&!j.stock.reason?' · 📦 '+(j.stock.booked||0)+' سطر انضافوا للمخزون'+(j.stock.open?' · '+j.stock.open+' بدون بطاقة ← 🃏':''):j.stock&&j.stock.reason==='BEFORE_START'?' · قبل تاريخ بداية إدخال البضاعة':'';
+    $('#status').textContent=r.ok?'✅ انعتمدت الفاتورة للمحاسبة'+st:'⚠️ ما انعتمدت: '+(why[j.error]||j.error||r.status);
     return load()
   }
   const p=e.target.closest('[data-post]');

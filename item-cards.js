@@ -254,4 +254,7 @@ function approve(data, picks, { now = new Date(), newId, by = 'OWNER' } = {}) {
   return out;
 }
 
-module.exports = { SOURCE, MISC_FAMILIES, familyOf, isJunk, codeOf, emojiOf, packOf, proposals, approve };
+// Kartenschlüssel einer einzelnen Rechnungszeile (für den Wareneingang)
+const lineKey = (supplierName, l) => keyOf({ family: familyOf(supplierName), l });
+
+module.exports = { SOURCE, MISC_FAMILIES, familyOf, isJunk, codeOf, emojiOf, packOf, lineKey, proposals, approve };

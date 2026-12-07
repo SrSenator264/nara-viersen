@@ -760,10 +760,11 @@ async function approve(id, by, deps, opts = {}) {
       if (dupInvoice && inv && inv.status === 'CANCELLED' && inv.cancelReason === 'DUPLICATE') Object.assign(inv, { status: 'DRAFT', cancelReason: undefined, cancelledAt: undefined });
       out = approveInvoiceDraft(d, t.id, by, at, newId); if (out.status !== 200) return;
       // Einkaufsrechnung (keine Ausgabe): Standard = Positionen (Name + Menge) festhalten, Lager bleibt unberührt (noch keine Inventur).
-      // Wareneingang automatisch nur, wenn der Inhaber es einschaltet (settings.autoGoodsReceipt) und alle Positionen zugeordnet sind.
+      // 📦 Wareneingang automatisch, wenn der Inhaber es einschaltet: Zeilen mit Karte → Lager, der Rest bleibt offen (goods-receipt-auto.js).
       if (inv && !inv.category) {
-        if (d.settings && d.settings.autoGoodsReceipt === true) { try { stock = require('./goods-receipt-auto.js').tryAutoReceipt(d, inv, { newId, at }); } catch (e) { stock = { booked: false, reason: 'ERROR', total: 0, open: 0, sample: [] }; } out.body.stock = stock; x.summary = { ...(x.summary || {}), stock }; }
-        else { let purchase; try { purchase = require('./purchase-lines.js').recordLines(d, inv, { newId, at }); } catch (e) { purchase = { recorded: false, reason: 'ERROR', positions: 0 }; } out.body.purchase = purchase; x.summary = { ...(x.summary || {}), purchase }; } } }
+        let purchase; try { purchase = require('./purchase-lines.js').recordLines(d, inv, { newId, at }); } catch (e) { purchase = { recorded: false, reason: 'ERROR', positions: 0 }; } out.body.purchase = purchase; x.summary = { ...(x.summary || {}), purchase };
+        const GA = require('./goods-receipt-auto.js');
+        if (GA.settingsOf(d).enabled) { try { stock = GA.receive(d, inv, { newId, at, by }); } catch (e) { stock = { on: true, reason: 'ERROR', booked: 0, open: 0, total: 0, sample: [] }; } out.body.stock = stock; x.summary = { ...(x.summary || {}), stock }; } } }
     else if (t.kind === 'BANK_PREVIEW') {
       const fresh = require('./bank-match.js').markDuplicates(d.bankTransactions || [], (x.bank && x.bank.transactions || []).filter(q => !q.duplicate));
       const added = fresh.filter(q => !q.duplicate).map(q => ({ id: newId('bank'), date: q.date, amountCents: q.amountCents, description: q.description, reference: q.reference, balanceCents: q.balanceCents ?? null, sourceDocumentId: t.id, status: 'UNMATCHED', createdAt: at }));

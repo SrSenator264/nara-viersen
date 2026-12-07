@@ -34,6 +34,11 @@
     purchNone: { de: 'Keine Positionen gelesen — in «Rechnung prüfen» ergänzen', ar: 'ما انقرت بنود — كمّلها بـ «مراجعة الفواتير»', en: 'No lines read — complete them in invoice review' },
     stockOk: { de: 'Lager gebucht: {n} Positionen', ar: 'انحجز بالمخزون: {n} بند', en: 'Stock booked: {n} lines' },
     stockOpen: { de: 'Lager NICHT gebucht: {k} von {n} Positionen noch keinem Artikel zugeordnet — in «Rechnung prüfen» zuordnen', ar: 'المخزون ما انحجز: {k} من {n} بند لسا مو مربوطة بصنف — اربطها بـ «مراجعة الفواتير»', en: 'Stock NOT booked: {k} of {n} lines not assigned to an item yet — assign them in invoice review' },
+    stockAdded: { de: '{n} Zeilen ins Lager', ar: '{n} سطر انضافوا للمخزون', en: '{n} lines into stock' },
+    stockNoCard: { de: '{k} ohne Karte → 🃏', ar: '{k} بدون بطاقة ← 🃏', en: '{k} without card → 🃏' },
+    stockNoQty: { de: '{k} ohne Menge', ar: '{k} بدون كمية', en: '{k} without quantity' },
+    stockDup: { de: '{k} schon über Lieferschein drin', ar: '{k} داخلين من قبل بورقة التوصيل', en: '{k} already in via delivery note' },
+    stockBefore: { de: 'vor dem Startdatum des Wareneingangs — Lager unverändert', ar: 'قبل تاريخ بداية إدخال البضاعة — المخزون ما تغيّر', en: 'before the goods-receipt start date — stock unchanged' },
     stockNone: { de: 'Lager nicht gebucht: keine Positionen gelesen — in «Rechnung prüfen» ergänzen', ar: 'المخزون ما انحجز: ما انقرت بنود — كمّلها بـ «مراجعة الفواتير»', en: 'Stock not booked: no lines read — complete them in invoice review' },
     pagesMerged: { de: 'Alle {n} Seiten zusammengeführt', ar: 'انضمّت كل الصفحات ({n}) بفاتورة وحدة', en: 'All {n} pages combined into one invoice' },
     pagesMissing: { de: 'Erst {h} von {n} Seiten da — die restlichen Seiten noch hochladen', ar: 'وصلت {h} من {n} صفحات — ارفع باقي الصفحات', en: 'Only {h} of {n} pages so far — upload the remaining pages' },
@@ -56,7 +61,7 @@
     askDup: { de: 'Achtung, möglicherweise doppelt:\n{l}\n\nTrotzdem freigeben?', ar: 'انتبه، ممكن تكون مكررة:\n{l}\n\nبدك تعتمدها رغم هيك؟', en: 'Careful, possibly a duplicate:\n{l}\n\nApprove anyway?' },
     approve: { de: 'Freigeben', ar: 'اعتمد', en: 'Approve' }, open: { de: 'Öffnen', ar: 'افتح', en: 'Open' }, retype: { de: 'Art ändern', ar: 'غيّر النوع', en: 'Change type' }, apply: { de: 'Übernehmen', ar: 'طبّق', en: 'Apply' },
     review: { de: 'In «Rechnung prüfen» öffnen (Lesen fehlgeschlagen oder Positionen prüfen)', ar: 'افتحها بـ «مراجعة الفواتير» (القراءة ناقصة أو لازم تراجع البنود)', en: 'Open in invoice review (reading incomplete or lines to check)' },
-    askInv: { de: 'Rechnung für die Buchhaltung freigeben?\n{s}\nKein Wareneingang, kein Lager.', ar: 'نعتمد الفاتورة للمحاسبة؟\n{s}\nبدون إدخال مخزون.', en: 'Approve invoice for accounting?\n{s}\nNo goods receipt, no stock.' },
+    askInv: { de: 'Rechnung für die Buchhaltung freigeben?\n{s}', ar: 'نعتمد الفاتورة للمحاسبة؟\n{s}', en: 'Approve invoice for accounting?\n{s}' },
     askPf: { de: 'Plattform-Abrechnung in die Buchhaltung übernehmen?', ar: 'نحفظ كشف المنصة بالحسابات؟', en: 'Save platform statement to accounting?' },
     askBank: { de: '{n} neue Buchungen übernehmen? (werden als offen importiert, Abgleich danach)', ar: 'نستورد {n} حركة جديدة؟ (بتدخل مفتوحة، والمطابقة بعدين)', en: 'Import {n} new transactions? (as open, match afterwards)' },
     okInv: { de: 'Freigegeben ✅', ar: 'انعتمدت ✅', en: 'Approved ✅' }, okBank: { de: '{n} Buchungen importiert ✅', ar: 'انستوردت {n} حركة ✅', en: '{n} transactions imported ✅' },
@@ -139,16 +144,23 @@
     return '';
   }
   const dupList = l => (l || []).map(d => (d.invoiceNumber || '?') + (d.totalAmount != null ? ' (' + eur(d.totalAmount) + ')' : '') + ' — ' + t('r_' + d.reason)).join('\n');
-  const stockText = s => s.booked ? t('stockOk', { n: s.positions }) : s.reason === 'NO_LINES' || !s.total ? t('stockNone') : t('stockOpen', { k: s.open, n: s.total });
+  // neu (Teil-Wareneingang): booked = Anzahl Zeilen; alt: booked = true/false
+  const stockText = s => {
+    if (typeof s.booked === 'boolean') return s.booked ? t('stockOk', { n: s.positions }) : s.reason === 'NO_LINES' || !s.total ? t('stockNone') : t('stockOpen', { k: s.open, n: s.total });
+    if (s.reason === 'BEFORE_START') return t('stockBefore');
+    if (s.reason === 'NO_LINES' || !s.total) return t('stockNone');
+    return [t('stockAdded', { n: (s.booked || 0) + (s.already || 0) }), s.dup ? t('stockDup', { k: s.dup }) : '', s.open ? t('stockNoCard', { k: s.open }) : '', s.noQty ? t('stockNoQty', { k: s.noQty }) : ''].filter(Boolean).join(' · ');
+  };
+  const stockGood = s => typeof s.booked === 'boolean' ? s.booked : !s.open && !s.noQty && s.reason !== 'ERROR';
   const purchaseText = p => p.recorded ? t('purchOk', { n: p.positions }) : t('purchNone');
   function notes(x) {
     const s = x.summary || {}, out = [], ab = x.autoBook;
     if (x.receiptIndex) out.push('✂️ ' + t('receiptPart', { i: x.receiptIndex }));
     if (ab && ab.ok) out.push(ab.reviewedAt ? '✅ ' + t('aiReviewed', { b: ab.reviewedBy || '—' }) : '🤖 ' + t('aiChecked'));
     else if (ab && !ab.ok && x.status !== 'APPROVED') out.push('⚠️ ' + t('autoFail', { r: ab.reason || '?' }));
-    if (s.purchase && x.status === 'APPROVED') out.push((s.purchase.recorded ? '📋 ' : '⚠️ ') + purchaseText(s.purchase));
+    if (s.purchase && !s.stock && x.status === 'APPROVED') out.push((s.purchase.recorded ? '📋 ' : '⚠️ ') + purchaseText(s.purchase));
     if (x.status === 'FILED') { out.push('📎 ' + t('filedHint')); if (s.linkedInvoiceNumber) out.push('🔗 ' + t('linkedTo', { n: s.linkedInvoiceNumber })); }
-    if (s.stock && x.status === 'APPROVED') out.push((s.stock.booked ? '📦 ' : '⚠️ ') + stockText(s.stock));
+    if (s.stock && x.status === 'APPROVED') out.push((stockGood(s.stock) ? '📦 ' : '⚠️ ') + stockText(s.stock));
     if (s.pages && s.pages.count > 1) out.push(s.pages.files < s.pages.count ? '⚠️ ' + t('pagesMissing', { h: s.pages.files, n: s.pages.count }) : '🔗 ' + t('pagesMerged', { n: s.pages.count }));
     if (s.includedDeliveryNotes) out.push('🔗 ' + t('incl', { n: s.includedDeliveryNotes }));
     if (s.duplicateOf && x.status === 'DUPLICATE') out.push('♻️ ' + t('dupOf', { n: s.duplicateOf.invoiceNumber || '?', f: s.duplicateOf.filename || '—' }));
