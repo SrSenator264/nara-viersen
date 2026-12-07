@@ -350,6 +350,8 @@ http.createServer(naraSafeHandler((req,res)=>{if(req.method!=='GET'&&req.method!
     if(!(req.naraUser&&req.naraUser.role==='OWNER'))return reply(res,403,{error:'Nur der Inhaber.',code:'FORBIDDEN'});
     return naraJsonBody(req,res,500000,p=>{const IC=require('./item-cards.js'),picks=Array.isArray(p&&p.picks)?p.picks:[];if(!picks.length||picks.length>1000)return reply(res,422,{error:'NO_PICKS',code:'NO_PICKS'});const out=updateAdminData(d=>{const r=IC.approve(d,picks,{newId:adminId,by:req.naraUser.name||'OWNER'});r.receipt=require('./goods-receipt-auto.js').receiveOpen(d,{newId:adminId,at:new Date().toISOString(),by:req.naraUser.name||'OWNER'});return r});return reply(res,200,{ok:true,...out});});
   }
+  // 📦 Lager-Startseite: Kacheln + Karten (nur lesen)
+  if(url.pathname==='/api/inventory/stock-screen'&&req.method==='GET'){return reply(res,200,{ok:true,...require('./stock-screen.js').build(readAdminData())});}
   if(url.pathname==='/api/inventory/goods-receipt-settings'&&req.method==='GET'){const GA=require('./goods-receipt-auto.js');return reply(res,200,{ok:true,...GA.settingsOf(readAdminData())});}
   if(url.pathname==='/api/inventory/goods-receipt-settings'&&req.method==='POST'){
     if(!(req.naraUser&&req.naraUser.role==='OWNER'))return reply(res,403,{error:'Nur der Inhaber.',code:'FORBIDDEN'});
