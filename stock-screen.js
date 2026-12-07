@@ -12,6 +12,7 @@
 const IH = require('./inventory-home.js');
 const PU = require('./price-unit.js');
 const IC = require('./item-cards.js');
+const CU = require('./count-unit.js');
 
 const str = v => (v == null ? '' : String(v));
 const num = v => { const n = Number(v); return Number.isFinite(n) ? n : 0; };
@@ -81,6 +82,7 @@ function build(data) {
     return {
       id: item.id, name: str(item.name), emoji: str(item.emoji) || IC.emojiOf(item.name), status, counted, negative: raw < 0,
       unit: str(item.baseUnit || item.unit), stock: showQty(stock, item), packs,
+      countAs: CU.show(stock, item), cu: CU.info(data, item),   // 📏 Bestand in der gewählten Zähleinheit
       min: num(item.minimumStock) > 0 ? IH.formatBase(num(item.minimumStock), item) : null,
       supplierId: sup ? str(sup.id) : null, supplierName: sup ? str(sup.name) : null,
       lastReceiptAt: receipt ? str(receipt.createdAt).slice(0, 10) : null,

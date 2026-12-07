@@ -362,6 +362,12 @@ http.createServer(naraSafeHandler((req,res)=>{if(req.method!=='GET'&&req.method!
       try{let result;updateAdminData(d=>{result=fns[a](d)});const d=readAdminData();return reply(res,200,{ok:true,result:a==='book'?result:undefined,open:ST.view(d)});}
       catch(e){if(!e.code)throw e;return reply(res,['OPEN_EXISTS','NO_OPEN','NOT_OPEN','UNUSUAL'].includes(e.code)?409:422,{error:e.code,code:e.code});}});
   }
+  // 📏 Zähleinheit pro Artikel (Manager + Inhaber): nur Anzeige/Eingabe, Bestand unverändert (count-unit.js)
+  if(url.pathname==='/api/inventory/count-unit'&&req.method==='POST'){
+    return naraJsonBody(req,res,2000,p=>{const CU=require('./count-unit.js'),at=new Date().toISOString(),by=(req.naraUser&&req.naraUser.name)||'OWNER';
+      try{const out=updateAdminData(d=>CU.setUnit(d,{itemId:String(p&&p.itemId||''),kind:p&&p.kind!=null?String(p.kind):null,contentQty:p&&p.contentQty,contentUnit:p&&p.contentUnit!=null?String(p.contentUnit):''},{at,by,newId:adminId}));return reply(res,200,{ok:true,countUnit:out});}
+      catch(e){if(!e.code)throw e;return reply(res,422,{error:e.code,code:e.code});}});
+  }
   if(url.pathname==='/api/inventory/goods-receipt-settings'&&req.method==='GET'){const GA=require('./goods-receipt-auto.js');return reply(res,200,{ok:true,...GA.settingsOf(readAdminData())});}
   if(url.pathname==='/api/inventory/goods-receipt-settings'&&req.method==='POST'){
     if(!(req.naraUser&&req.naraUser.role==='OWNER'))return reply(res,403,{error:'Nur der Inhaber.',code:'FORBIDDEN'});

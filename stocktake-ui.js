@@ -30,6 +30,7 @@
     err: { de: 'Nicht gespeichert — nochmal versuchen', ar: 'ما انحفظ — جرّب مرة تانية', en: 'Not saved — try again' },
     e_NO_ITEMS: { de: 'Keine Artikel in dieser Auswahl', ar: 'ما في أصناف بهالاختيار', en: 'No items in this selection' },
     e_BAD_QTY: { de: 'Zahl ungültig (Stück nur ganze Zahlen)', ar: 'الرقم غلط (القطع بس أرقام صحيحة)', en: 'Invalid number (pieces whole numbers only)' },
+    unit: { de: '📏 Einheit ändern', ar: '📏 غيّر الوحدة', en: '📏 Change unit' },
   };
   const lang = () => (window.NARA_I18N && window.NARA_I18N.language) || localStorage.getItem('nara.language') || 'de';
   const t = (k, v) => String((L[k] && (L[k][lang()] || L[k].de)) || k).replace(/\{(\w+)\}/g, (_, x) => v && v[x] != null ? v[x] : '');
@@ -39,6 +40,9 @@
   const eur = n => n == null ? '–' : new Intl.NumberFormat(loc(), { style: 'currency', currency: 'EUR', signDisplay: 'exceptZero' }).format(n);
   const unit = u => u === 'piece' ? t('piece') : u;
   const qty = q => q ? nf(q.value) + ' ' + unit(q.unit) : '';
+  const CUx = () => window.NaraCountUnit;
+  // Menge (Lagereinheit) → Text in der gewählten Zähleinheit oder kg / l / Stück
+  const showIt = (it, q) => { const cu = it.cu && it.cu.current; return cu && CUx() ? CUx().fmt(q / cu.per, cu.kind) : nf(q / it.input.factor) + ' ' + unit(it.input.unit); };
   const parse = v => { const s = String(v == null ? '' : v).trim().replace(',', '.'); return s === '' ? null : Number(s); };
 
   const panel = document.getElementById('stock');
@@ -56,7 +60,8 @@
 #st-ov .in{display:flex;align-items:center;gap:10px;margin:14px 0}
 #st-ov .in input{flex:1;min-width:0;height:72px;border-radius:18px;border:2px solid #d6d3d1;font-size:34px;font-weight:800;text-align:center;box-sizing:border-box}
 #st-ov .in input:focus{border-color:#15803d;outline:none}
-#st-ov .in span{flex:0 0 112px;font-size:18px;font-weight:700}
+#st-ov .in span{flex:0 0 112px;font-size:18px;font-weight:700}#st-ov .in span small{display:block;font-size:13px;font-weight:600;color:#57534e}
+#st-ov .cub{display:block;margin:6px auto 0;min-height:40px;padding:0 14px;border-radius:999px;border:1px solid #d6d3d1;background:#fff;font-weight:700;cursor:pointer}
 #st-ov .msg{color:#b91c1c;font-weight:700;min-height:22px;text-align:center}
 #st-ov .btns{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}
 #st-ov .btns button,#st-ov .big{min-height:60px;border-radius:16px;border:1px solid #ddd;background:#fff;font-size:18px;font-weight:700;cursor:pointer}
@@ -107,7 +112,13 @@
       const unitLabel = unit(it.input.unit);
       const prev = it.count ? it.count.qty : null;
       let inputs;
-      if (it.pack) {
+      const cu = it.cu && it.cu.current;
+      if (cu) {  // 📏 gewählte Zähleinheit (+ lose in kg / l / Stück)
+        const main = prev != null ? (cu.loose ? Math.floor(prev / cu.per + 1e-9) : Math.round(prev / cu.per * 1000) / 1000) : '';
+        const rest = prev != null && cu.loose ? Math.round((prev - main * cu.per) / it.input.factor * 1000) / 1000 : '';
+        inputs = `<div class="in"><input id="st-c" inputmode="${cu.whole ? 'numeric' : 'decimal'}" value="${esc(main)}" placeholder="0"><span>${esc(CUx().word(cu.kind))}${cu.contentQty ? `<small>${esc(CUx().contentText(cu))}</small>` : ''}</span></div>`
+          + (cu.loose ? `<div class="in"><input id="st-l" inputmode="decimal" value="${esc(rest)}" placeholder="0" aria-label="${esc(t('loose'))}"><span>+ ${esc(unitLabel)} ${esc(t('loose'))}</span></div>` : '');
+      } else if (it.pack) {
         const per = it.pack.per / it.input.factor;  // Inhalt je Gebinde in Eingabe-Einheit
         const packs = prev != null ? Math.floor(prev / it.pack.per + 1e-9) : '', rest = prev != null ? Math.round((prev - packs * it.pack.per) / it.input.factor * 1000) / 1000 : '';
         inputs = `<div class="in"><input id="st-p" inputmode="numeric" value="${esc(packs)}" placeholder="0" aria-label="${esc(it.pack.packageUnit)}"><span>× ${esc(t('packOf', { u: it.pack.packageUnit, s: nf(per) + ' ' + unitLabel }))}</span></div>
@@ -115,9 +126,9 @@
       } else {
         inputs = `<div class="in"><input id="st-q" inputmode="${it.input.unit === 'piece' ? 'numeric' : 'decimal'}" value="${esc(prev != null ? Math.round(prev / it.input.factor * 1000) / 1000 : '')}" placeholder=""><span>${esc(unitLabel)}</span></div>`;
       }
-      const state = it.count ? t('counted', { q: nf(it.count.qty / it.input.factor) + ' ' + unitLabel }) : it.skipped ? t('skipped') : '';
+      const state = it.count ? t('counted', { q: showIt(it, it.count.qty) }) : it.skipped ? t('skipped') : '';
       ov.innerHTML = `<div class="w">${head((I + 1) + ' / ' + n)}<div class="prog"><i style="width:${Math.round(d / n * 100)}%"></i></div>
-        <div class="emo">${esc(it.emoji)}</div><div class="nm">${esc(it.name)}</div><div class="st">${esc(state)}</div>${inputs}
+        <div class="emo">${esc(it.emoji)}</div><div class="nm">${esc(it.name)}</div><div class="st">${esc(state)}</div>${CUx() ? `<button type="button" class="cub" data-a="unit">${esc(t('unit'))}${cu ? ' · ' + esc(CUx().label(cu.kind)) : ''}</button>` : ''}${inputs}
         <p class="msg" id="st-msg"></p>
         <div class="btns"><button type="button" class="go" data-a="next">${esc(t('next'))}</button><button type="button" data-a="back"${I === 0 ? ' disabled' : ''}>${esc(t('back'))}</button><button type="button" data-a="skip">${esc(t('skip'))}</button></div></div>`;
       const first = ov.querySelector('input'); if (first) setTimeout(() => first.focus(), 30);
@@ -144,17 +155,20 @@
   async function act(a) {
     const it = MODE === 'count' ? S.items[I] : null;
     try {
+      if (a === 'unit') { if (await CUx().pick(it)) { const { j } = await api(); if (j.open) S = j.open; draw(); } return; }
       if (a === 'back') { I = Math.max(0, I - 1); return draw(); }
       if (a === 'more') { MODE = 'count'; I = Math.max(0, S.items.findIndex(x => !done(x))); return draw(); }
       if (a === 'skip') { const { status, j } = await api({ action: 'skip', itemId: it.id }); if (status !== 200) return say(j.error || t('err')); S = j.open; return step(); }
       if (a === 'next') {
         let q;
-        if (it.pack) { const p = parse(ov.querySelector('#st-p').value), l = parse(ov.querySelector('#st-l').value); if (p == null && l == null) return say(t('empty')); q = (p || 0) * it.pack.per + (l || 0) * it.input.factor; }
+        const cu = it.cu && it.cu.current;
+        if (cu) { const c = parse(ov.querySelector('#st-c').value), l = cu.loose ? parse(ov.querySelector('#st-l').value) : null; if (c == null && l == null) return say(t('empty')); if (cu.whole && c != null && Math.abs(c - Math.round(c)) > 1e-9) return say(t('e_BAD_QTY')); q = (c || 0) * cu.per + (l || 0) * it.input.factor; }
+        else if (it.pack) { const p = parse(ov.querySelector('#st-p').value), l = parse(ov.querySelector('#st-l').value); if (p == null && l == null) return say(t('empty')); q = (p || 0) * it.pack.per + (l || 0) * it.input.factor; }
         else { const v = parse(ov.querySelector('#st-q').value); if (v == null) return say(t('empty')); q = v * it.input.factor; }
         if (!Number.isFinite(q) || q < 0) return say(t('e_BAD_QTY'));
         q = Math.round(q * 1e6) / 1e6;
         let r = await api({ action: 'count', itemId: it.id, quantity: q });
-        if (r.status === 409 && r.j.code === 'UNUSUAL') { if (!confirm(t('unusual', { q: nf(q / it.input.factor) + ' ' + unit(it.input.unit) }))) return; r = await api({ action: 'count', itemId: it.id, quantity: q, confirm: true }); }
+        if (r.status === 409 && r.j.code === 'UNUSUAL') { if (!confirm(t('unusual', { q: showIt(it, q) }))) return; r = await api({ action: 'count', itemId: it.id, quantity: q, confirm: true }); }
         if (r.status !== 200) return say(r.j.code === 'BAD_QTY' ? t('e_BAD_QTY') : (r.j.error || t('err')));
         S = r.j.open; return step();
       }

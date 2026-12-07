@@ -21,6 +21,7 @@
     empty: { de: 'Nichts gefunden', ar: 'ما في شي', en: 'Nothing found' },
     noItems: { de: 'Noch keine Artikel — im Tab «🃏 Neue Karten» übernehmen.', ar: 'لسا ما في أصناف — اعتمدها من تبويب «🃏 بطاقات جديدة».', en: 'No items yet — approve them in «🃏 New cards».' },
     piece: { de: 'Stk', ar: 'قطعة', en: 'pcs' },
+    cu: { de: '📏 Zähleinheit', ar: '📏 وحدة العدّ', en: '📏 Count unit' }, cuStd: { de: 'Standard', ar: 'الافتراضي', en: 'Default' }, cuChange: { de: 'ändern', ar: 'غيّر', en: 'change' },
     m_GOODS_RECEIPT: { de: '📦 Wareneingang', ar: '📦 إدخال بضاعة', en: '📦 Goods in' }, m_PURCHASE: { de: '🛒 Einkauf', ar: '🛒 شراء', en: '🛒 Purchase' },
     m_COUNT: { de: '🔢 Gezählt', ar: '🔢 جرد', en: '🔢 Counted' }, m_SALE_CONSUMPTION: { de: '🍔 Verkauf', ar: '🍔 مبيع', en: '🍔 Sale' },
     m_SALE_REVERSAL: { de: '↩️ Storno', ar: '↩️ إلغاء', en: '↩️ Reversal' },
@@ -80,6 +81,7 @@
 
   function card(c) {
     const packs = c.packs ? `${nf(c.packs.full, 0)} × ${esc(c.packs.packageUnit)}${c.packs.rest ? ' + ' + esc(qty(c.packs.rest)) : ''}` : '';
+    const CUx = window.NaraCountUnit, cu = c.cu && c.cu.current, ca = c.countAs && CUx ? CUx.fmt(c.countAs.value, c.countAs.kind) : '';
     const sub = [c.supplierName, c.lastReceiptAt ? t('lastIn', { d: day(c.lastReceiptAt) }) : ''].filter(Boolean).join(' · ');
     let det = '';
     if (OPEN === c.id) {
@@ -88,12 +90,13 @@
       det = `<div class="ss-det"><div><b>${esc(t('price'))}</b><span dir="ltr">${c.price ? esc(eur(c.price.value)) + ' / ' + esc(unit(c.price.unit)) : '–'}</span>${ch}</div>
         <div><b>${esc(t('min'))}</b><span dir="ltr">${c.min ? esc(qty(c.min)) : '–'}</span></div>
         <div><b>${esc(t('value'))}</b><span dir="ltr">${esc(eur(c.value))}</span></div>
+        ${CUx ? `<div><b>${esc(t('cu'))}</b><span>${cu ? esc(CUx.label(cu.kind)) : esc(t('cuStd'))}</span>${cu && cu.contentQty ? `<small style="display:block">${esc(CUx.contentText(cu))}</small>` : ''} <button type="button" class="ss-chip" data-cu="${esc(c.id)}">✏️ ${esc(t('cuChange'))}</button></div>` : ''}
         <div class="ss-moves"><b>${esc(t('moves'))}</b>${moves}</div></div>`;
     }
     return `<div class="ss-card ${esc(c.status)}${OPEN === c.id ? ' open' : ''}" data-id="${esc(c.id)}" role="button" tabindex="0">
       <div class="ss-top"><div class="ss-emo">${esc(c.emoji)}</div><div class="ss-name">${esc(c.name)}</div></div>
-      <div class="ss-qty" dir="ltr">${c.counted ? esc(qty(c.stock)) : '? ' + esc(unit(c.stock.unit))}</div>
-      ${packs && c.counted ? `<div class="ss-packs">${packs}</div>` : ''}
+      <div class="ss-qty"><bdi>${!c.counted ? '? ' + esc(ca ? CUx.word(c.countAs.kind) : unit(c.stock.unit)) : esc(ca || qty(c.stock))}</bdi></div>
+      ${c.counted && ca ? `<div class="ss-packs">(<bdi>${esc(qty(c.stock))}</bdi>)</div>` : packs && c.counted ? `<div class="ss-packs">${packs}</div>` : ''}
       <span class="ss-pill">${esc(t('s_' + c.status))}</span>${c.negative ? ` <span class="ss-pill">${esc(t('neg'))}</span>` : ''}
       ${sub ? `<div class="ss-sub">${esc(sub)}</div>` : ''}${det}</div>`;
   }
@@ -114,6 +117,10 @@
     });
     const list = DATA.cards.filter(matches);
     $('ss-grid').innerHTML = !DATA.cards.length ? `<p class="muted">${esc(t('noItems'))}</p>` : list.length ? list.map(card).join('') : `<p class="muted">${esc(t('empty'))}</p>`;
+    $('ss-grid').querySelectorAll('[data-cu]').forEach(b => b.onclick = async e => {
+      e.stopPropagation(); const c = DATA.cards.find(x => x.id === b.dataset.cu);
+      if (c && window.NaraCountUnit && await window.NaraCountUnit.pick(c)) load();
+    });
     $('ss-grid').querySelectorAll('.ss-card').forEach(el => {
       const go = () => { OPEN = OPEN === el.dataset.id ? null : el.dataset.id; draw(); };
       el.onclick = go; el.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(); } };

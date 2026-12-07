@@ -11,6 +11,7 @@ const IH = require('./inventory-home.js');
 const SS = require('./stock-screen.js');
 const PU = require('./price-unit.js');
 const IC = require('./item-cards.js');
+const CU = require('./count-unit.js');
 
 const str = v => (v == null ? '' : String(v));
 const num = v => { const n = Number(v); return Number.isFinite(n) ? n : 0; };
@@ -107,7 +108,7 @@ function view(d, st = current(d)) {
     const pack = IH.packFor(d, item), c = st.counts[id];
     return { id, name: str(item.name), emoji: str(item.emoji) || IC.emojiOf(item.name), unit: str(item.baseUnit || item.unit), input: inputOf(item),
       pack: pack && !(inputOf(item).unit === 'piece' && pack.perPackage === 1) ? { per: pack.perPackage, packageUnit: pack.packageUnit } : null,
-      count: c ? { qty: c.qty, at: c.at, by: c.by } : null, skipped: !!st.skipped[id] };
+      count: c ? { qty: c.qty, at: c.at, by: c.by } : null, skipped: !!st.skipped[id], cu: CU.info(d, item) };
   }).filter(Boolean);
   return { id: st.id, status: st.status, scope: st.scope, startedAt: st.startedAt, startedBy: st.startedBy, items, summary: summary(d, st) };
 }
