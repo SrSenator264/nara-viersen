@@ -374,6 +374,13 @@ http.createServer(naraSafeHandler((req,res)=>{if(req.method!=='GET'&&req.method!
       try{const out=updateAdminData(d=>IE.edit(d,{...(p&&typeof p==='object'?p:{})},{at,by,role,newId:adminId}));return reply(res,200,{ok:true,...out});}
       catch(e){if(!e.code)throw e;return reply(res,e.status||422,{error:e.code,code:e.code});}});
   }
+  // 🚚 Lieferanten-Seite (supplier-screen.js): Karten lesen; einen Lieferanten bearbeiten (Manager + Inhaber, Ausblenden nur Inhaber)
+  if(url.pathname==='/api/inventory/suppliers-screen'&&req.method==='GET'){return reply(res,200,{ok:true,...require('./supplier-screen.js').build(readAdminData())});}
+  if(url.pathname==='/api/inventory/supplier-edit'&&req.method==='POST'){
+    return naraJsonBody(req,res,4000,p=>{const SC=require('./supplier-screen.js'),at=new Date().toISOString(),by=(req.naraUser&&req.naraUser.name)||'OWNER',role=(req.naraUser&&req.naraUser.role)||'';
+      try{const out=updateAdminData(d=>SC.edit(d,{...(p&&typeof p==='object'?p:{})},{at,by,role,newId:adminId}));return reply(res,200,{ok:true,...out});}
+      catch(e){if(!e.code)throw e;return reply(res,e.status||422,{error:e.code,code:e.code});}});
+  }
   if(url.pathname==='/api/inventory/goods-receipt-settings'&&req.method==='GET'){const GA=require('./goods-receipt-auto.js');return reply(res,200,{ok:true,...GA.settingsOf(readAdminData())});}
   if(url.pathname==='/api/inventory/goods-receipt-settings'&&req.method==='POST'){
     if(!(req.naraUser&&req.naraUser.role==='OWNER'))return reply(res,403,{error:'Nur der Inhaber.',code:'FORBIDDEN'});

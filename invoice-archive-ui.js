@@ -60,6 +60,8 @@
     finally { clearTimeout(timer); }
     // aktuelles Jahr vorauswählen, wenn es Rechnungen gibt
     const y = String(new Date().getFullYear()); if (!year && S.years.includes(y) && S.years.length > 1) year = y;
+    // Direkt-Link von der Lieferanten-Seite: invoice-archive.html#s=<key> → diese Firma öffnen, alle Jahre
+    const hs = /^#s=(.+)$/.exec(location.hash); if (hs && !current) { const k = decodeURIComponent(hs[1]); if (S.suppliers.some(s => s.key === k)) { current = k; year = ''; } }
     try { current ? detail() : list(); } catch (e) { fail(String(e && e.message || e)); }
   }
   load();
