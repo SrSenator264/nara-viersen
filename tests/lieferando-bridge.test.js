@@ -15,6 +15,7 @@ const ROWS = [ // [id, Datum, Von, Bis, Betrag, Hinweis]
   ['363160121', '2026-10-25', '2026-10-18', '2026-10-24', '€ 1587.76', ''], // Oktober → nicht holen
 ];
 let B, hub, ingest, hubBase, ingestBase, tmp, chromium, launchOpts, logins = 0, pdfHits = 0, showTable = true;
+let popup = 'none', forbiddenHits = 0; // popup: 'none' | 'closable' | 'stuck' — Fenster wie Lieferandos «Unternehmensbestätigung fällig»
 const docs = [], alerts = [];
 const cookieOf = req => (/ph_session=(\w+)/.exec(req.headers.cookie || '') || [])[1];
 const LOGIN_PATH = '/auth/realms/restaurant/protocol/openid-connect/auth';
@@ -30,7 +31,24 @@ const invoicesPage = () => `<html><body><h1>Rechnungen</h1><table id="t"><tr><th
     document.querySelectorAll('pie-icon-button').forEach(b => b.addEventListener('click', async () => {
       const blob = await (await fetch('/pdf/' + b.dataset.invoiceId)).blob();
       const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = b.dataset.invoiceId + '.pdf'; document.body.appendChild(a); a.click(); }));
+    if (${JSON.stringify(popup)} !== 'none') showPopup(${JSON.stringify(popup)} === 'stuck');
   }, 1500);
+  // nachgebautes <pie-modal>: Schließen-Knopf im Shadow DOM, Häkchen + Bestätigen im Inhalt (dürfen nie gedrückt werden)
+  function showPopup(stuck) {
+    customElements.define('pie-modal', class extends HTMLElement { connectedCallback() {
+      const s = this.attachShadow({ mode: 'open' });
+      s.innerHTML = '<style>:host{position:fixed;inset:0;display:block;background:rgba(0,0,0,.4)}</style><div style="background:#fff;margin:80px auto;width:320px;padding:10px"><button class="c-modal-closeBtn" data-test-id="modal-close-button">x</button><slot></slot></div>';
+      s.querySelector('button').addEventListener('click', () => { if (stuck) return; const next = this.dataset.next; this.remove(); if (next) setTimeout(() => addModal(next, ''), 200); });
+    } });
+    // wie im echten Partner Hub: nach dem ersten Fenster kommt gleich das nächste (Werbung)
+    addModal('<p>Ihre Unternehmensbestätigung ist fällig</p>', '<p>Neue Ausrüstung gratis!</p>');
+  }
+  function addModal(text, next) {
+    const m = document.createElement('pie-modal'); m.className = 'appglobal-modal'; if (next) m.dataset.next = next;
+    m.innerHTML = text + '<label><input type="checkbox" id="ack"> Ich verstehe die Folgen.</label><button id="confirm">Bestätigen</button>';
+    m.querySelector('#ack').addEventListener('click', () => fetch('/forbidden/ack')); m.querySelector('#confirm').addEventListener('click', () => fetch('/forbidden/confirm'));
+    document.body.appendChild(m);
+  }
 </script></body></html>`;
 
 test.before(async () => {
@@ -47,6 +65,7 @@ test.before(async () => {
       });
     }
     if (req.url.startsWith('/reporting/invoices')) { if (cookieOf(req) !== 'ok') { res.writeHead(302, { location: LOGIN_PATH + '?client_id=restaurant-portal' }); return res.end(); } return html(200, invoicesPage()); }
+    if (req.url.startsWith('/forbidden/')) { forbiddenHits++; res.writeHead(204); return res.end(); }
     if (req.url.startsWith('/pdf/')) { if (cookieOf(req) !== 'ok') { res.writeHead(401); return res.end(); } pdfHits++; res.writeHead(200, { 'content-type': 'application/pdf' }); return res.end(pdfOf(req.url.slice(5))); }
     res.writeHead(404); res.end();
   }).listen(0);
@@ -138,6 +157,37 @@ test('Tabelle kommt nie → nach der Wartezeit ERROR + Hinweis, nichts gesendet'
     assert.equal(r.status, 'ERROR'); assert.match(r.error, /Keine Rechnungstabelle nach 4 s/);
     assert.deepEqual(alerts, [{ platform: 'LIEFERANDO', type: 'ERROR' }]); assert.equal(docs.length, 0);
   } finally { showTable = true; }
+});
+
+const loggedIn = ctx => ctx.addCookies([{ name: 'ph_session', value: 'ok', url: hubBase, expires: Math.floor(Date.now() / 1000) + 86400 }]);
+
+test('Fenster über der Tabelle → nur mit ✕ geschlossen (nie Häkchen/Bestätigen), danach alle Rechnungen geholt', async t => {
+  if (!chromium) return t.skip('kein Playwright');
+  docs.length = 0; alerts.length = 0; forbiddenHits = 0; popup = 'closable';
+  try {
+    const cfg = cfgFor('popup'), lines = [];
+    const r = await withProfile(cfg, async ctx => { await loggedIn(ctx); return B.runBridge({ context: ctx, cfg, log: s => lines.push(s) }); });
+    if (r === 'skip') return t.skip('Browser startet nicht');
+    assert.equal(r.status, 'OK', JSON.stringify(r)); assert.equal(r.sent, 4); assert.equal(docs.length, 4);
+    assert.equal(lines.filter(s => /Fenster .* mit ✕ geschlossen/.test(s)).length, 2, 'beide Fenster nacheinander: ' + lines.join('\n'));
+    assert.equal(forbiddenHits, 0, 'Häkchen/Bestätigen nie gedrückt'); assert.equal(alerts.length, 0);
+  } finally { popup = 'none'; }
+});
+
+test('Fenster lässt sich nicht schließen → ERROR + Hinweis, nichts gesendet, nichts als erledigt gemerkt, kein Absturz', async t => {
+  if (!chromium) return t.skip('kein Playwright');
+  docs.length = 0; alerts.length = 0; forbiddenHits = 0; popup = 'stuck';
+  const crashes = []; const onRej = e => crashes.push(e); process.on('unhandledRejection', onRej);
+  try {
+    const cfg = cfgFor('stuck');
+    const r = await withProfile(cfg, async ctx => { await loggedIn(ctx); return B.runBridge({ context: ctx, cfg, log: () => {} }); });
+    if (r === 'skip') return t.skip('Browser startet nicht');
+    assert.equal(r.status, 'ERROR'); assert.equal(r.sent, 0); assert.match(r.error, /Fenster verdeckt/);
+    assert.deepEqual(alerts, [{ platform: 'LIEFERANDO', type: 'ERROR' }]); assert.equal(docs.length, 0); assert.equal(forbiddenHits, 0);
+    assert.deepEqual(JSON.parse(fs.readFileSync(cfg.stateFile, 'utf8')).links, {}, 'beim nächsten Lauf wird alles neu versucht');
+    await new Promise(res => setTimeout(res, 300));
+    assert.deepEqual(crashes, []);
+  } finally { popup = 'none'; process.off('unhandledRejection', onRej); }
 });
 
 test('Skripte: Lieferando läuft mit der LANCH-Aufgabe (Knopf + montags), Passwort nur DPAPI, nie geloggt', () => {

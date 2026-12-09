@@ -62,15 +62,38 @@ async function readRows(page) {
     return { id: btn.getAttribute('data-invoice-id'), date: td[2], from: td[3], to: td[4], amount: td[5], note: td.slice(8).join(' ') };
   }).filter(Boolean));
 }
+// Fenster über der Tabelle (z. B. Lieferandos «Unternehmensbestätigung fällig», 12/2026): nur mit ✕ schließen.
+// Nie ein Häkchen setzen oder «Bestätigen» drücken — das entscheidet der Inhaber selbst im Partner Hub.
+export const POPUP_CLOSE = 'pie-modal [data-test-id="modal-close-button"]';
+async function rowButtonFree(page, id) {
+  return page.evaluate(sel => {
+    const b = document.querySelector(sel); if (!b) return false;
+    b.scrollIntoView({ block: 'center' });
+    const r = b.getBoundingClientRect(), t = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+    return !!t && (t === b || b.contains(t));
+  }, `${ROW_BTN}[data-invoice-id="${id}"]`).catch(() => false);
+}
+export async function closePopups(page, { log = () => {} } = {}) {
+  const btns = page.locator(POPUP_CLOSE);
+  let closed = 0;
+  for (let i = 0, n = await btns.count().catch(() => 0); i < n; i++) {
+    const b = btns.nth(i);
+    if (await b.isVisible().catch(() => false) && await b.click({ timeout: 5000 }).then(() => true, () => false)) closed++;
+  }
+  if (closed) { log(`[LIEFERANDO] ${closed} Fenster über der Tabelle mit ✕ geschlossen`); await page.waitForTimeout(800); }
+  return closed;
+}
+
 // PDF holen: Knopf klicken, dann gilt was zuerst kommt — Download-Ereignis oder eine Antwort mit PDF-Inhalt
 async function downloadPdf(page, id, { timeout = 45000 } = {}) {
   const btn = page.locator(`${ROW_BTN}[data-invoice-id="${id}"]`).first();
   const viaDownload = page.waitForEvent('download', { timeout }).then(async d => { const s = await d.createReadStream(); const parts = []; for await (const c of s) parts.push(c); return Buffer.concat(parts); });
   const viaResponse = page.waitForResponse(r => /application\/(pdf|octet-stream)/i.test(String(r.headers()['content-type'] || '')), { timeout }).then(async r => Buffer.from(await r.body()));
   const first = Promise.any([viaDownload, viaResponse]);
-  viaDownload.catch(() => {}); viaResponse.catch(() => {});
+  // auch «first» abfangen: scheitert der Klick, darf das spätere Ablaufen der Wartezeit den Prozess nicht abstürzen lassen
+  viaDownload.catch(() => {}); viaResponse.catch(() => {}); first.catch(() => {});
   await btn.scrollIntoViewIfNeeded().catch(() => {});
-  await btn.click();
+  await btn.click({ timeout: 15000 });
   return first;
 }
 
@@ -92,6 +115,12 @@ export async function collectLieferando(page, cfg, { postDoc, alert, state, maxP
     for (const j of jobs) {
       if (sent >= maxPerRun) break;
       if (state.links[j.key]) { skipped++; continue; }
+      // Fenster kommen nacheinander (erst «Unternehmensbestätigung», dann Werbung …): bis zu 5 Runden schließen
+      for (let k = 0; k < 5 && !await rowButtonFree(page, j.id); k++) if (!await closePopups(page, { log })) break;
+      if (!await rowButtonFree(page, j.id)) {
+        await alert(id, 'ERROR');
+        return { id, status: 'ERROR', sent, skipped, found: jobs.length, error: 'Ein Fenster verdeckt die Rechnungstabelle und lässt sich nicht mit ✕ schließen — bitte im Partner Hub selbst nachsehen' };
+      }
       let buf = null;
       try {
         buf = await downloadPdf(page, j.id);
