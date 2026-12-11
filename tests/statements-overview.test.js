@@ -80,6 +80,29 @@ test('Bank: Auszug mit Datei, Qonto ohne Datei, CSV getrennt; ignorierte/ersetzt
   assert.ok(!JSON.stringify(r).match(/"(gone|ign|inv)"/));
 });
 
+test('Bank: leere Kopie desselben Auszugs verschwindet, der mit Buchungen bleibt ohne Warnung; sonst verschwindet nichts', () => {
+  const doc = (id, x) => ({ id, type: 'BANK_STATEMENT', pageFiles: [id + '.pdf'], originalFilenames: ['wise_EUR.pdf'], bankName: 'Wise', periodFrom: '2026-10-01', periodTo: '2026-10-31', createdAt: '2026-11-25T10:00:00Z', ...x });
+  const show = (documents, withTx) => { const d = { documents, bankTransactions: withTx.map((id, i) => ({ id: 't' + i, date: '2026-10-05', amountCents: -100, sourceDocumentId: id })) }, before = JSON.stringify(d); const r = monthOf(SO.build(d, { today: '2026-12-11' }), '2026-10').bank; assert.equal(JSON.stringify(d), before); return r.statements.map(s => [s.id, s.count, s.duplicate]); };
+  const full = doc('full', { createdAt: '2026-11-26T10:00:00Z' });
+  assert.deepEqual(show([doc('leer'), full], ['full']), [['full', 1, false]]);
+  assert.deepEqual(show([full, doc('leer', { createdAt: '2026-11-27T10:00:00Z' })], ['full']), [['full', 1, false]], 'Reihenfolge egal');
+  assert.deepEqual(show([doc('leer')], []), [['leer', 0, false]], 'leer ohne zweite Kopie bleibt');
+  assert.deepEqual(show([doc('leer'), full], []).length, 2, 'beide leer → beide bleiben');
+  assert.deepEqual(show([doc('a'), full], ['a', 'full']).length, 2, 'beide mit Buchungen → beide bleiben');
+  assert.deepEqual(show([doc('usd', { originalFilenames: ['wise_USD.pdf'] }), full], ['full']).length, 2, 'anderes Konto, gleicher Zeitraum → bleibt');
+  assert.deepEqual(show([doc('nov', { periodTo: '2026-10-30' }), full], ['full']).length, 2, 'anderer Zeitraum → bleibt');
+});
+
+test('Uber-Woche ohne Datei öffnet den Monatsbericht des Auszahlungsmonats; eigene Datei geht vor; ohne Bericht kein Knopf', () => {
+  const mon = (id, a, b, x) => st(id, 'UBER_EATS', a, b, { documentKind: 'MONTHLY_SUMMARY', documentFile: id + '.pdf', ...x });
+  const d = { platformStatements: [st('w1', 'UBER_EATS', '2026-09-28', '2026-10-04'), st('w2', 'UBER_EATS', '2026-10-19', '2026-10-25'), st('w3', 'UBER_EATS', '2026-10-26', '2026-11-01'), st('own', 'UBER_EATS', '2026-10-05', '2026-10-11', { documentFile: 'own.pdf' }),
+    st('sep', 'UBER_EATS', '2026-09-14', '2026-09-20'), st('dez', 'UBER_EATS', '2026-11-30', '2026-12-06'), st('lf', 'LIEFERANDO', '2026-10-19', '2026-10-25'), st('leer', 'UBER_EATS', null, null),
+    mon('okt', '2026-10-01', '2026-10-31'), mon('nov', '2026-11-01', '2026-11-30'), mon('dezOhne', '2026-12-01', '2026-12-31', { documentFile: undefined })] };
+  const f = id => SO.filesOf(d, id);
+  assert.deepEqual([f('w1'), f('w2'), f('w3'), f('own')], [['okt.pdf'], ['okt.pdf'], ['nov.pdf'], ['own.pdf']]);
+  for (const id of ['sep', 'dez', 'lf', 'leer', 'dezOhne']) assert.deepEqual(f(id), [], id);
+});
+
 test('fileFor: Plattform, Eingang, Bank; nie andere Belege und nie außerhalb von documents/', t => {
   const docs = fs.mkdtempSync(path.join(os.tmpdir(), 'nara-so-')); t.after(() => fs.rmSync(docs, { recursive: true, force: true }));
   fs.mkdirSync(path.join(docs, 'platforms')); fs.writeFileSync(path.join(docs, 'platforms/p.pdf'), 'PDF'); fs.writeFileSync(path.join(docs, 'platforms/u.csv'), 'CSV'); fs.writeFileSync(path.join(docs, 'b1.pdf'), 'B1'); fs.writeFileSync(path.join(docs, 'b2.png'), 'B2'); fs.writeFileSync(path.join(docs, 'inv.pdf'), 'INV');

@@ -34,6 +34,12 @@ function inboxFileFor(st, inbox) {
   const hits = known.length ? known : re ? usable.filter(x => re.test(str(x.filename))) : [];
   return new Set(hits.map(x => x.sha256 || x.id)).size === 1 ? hits[0].file : null;
 }
+// Uber-Woche ohne eigene Datei: sie steht als Seite im Monatsbericht des Monats, in dem ausgezahlt wurde (Tag nach Wochenende, 26.10.-01.11. -> November)
+function uberMonthOf(data, st) {
+  const end = num(st.periodTo); if (st.platform !== 'UBER_EATS' || st.documentKind !== 'SETTLEMENT' || end == null) return null;
+  const m = iso(end + 1).slice(0, 7);
+  return (data.platformStatements || []).find(x => x.platform === 'UBER_EATS' && x.documentKind === 'MONTHLY_SUMMARY' && x.periodFrom === m + '-01' && str(x.periodTo).slice(0, 7) === m && filesOf(data, x.id).length) || null;
+}
 function filesOf(data, id) {
   const inbox = data.platformInbox || [], docs = data.documents || [];
   const st = (data.platformStatements || []).find(x => x.id === id);
@@ -41,7 +47,8 @@ function filesOf(data, id) {
     if (st.documentFile) return [st.documentFile];
     const rec = st.documentId && inbox.find(x => x.id === st.documentId); if (rec && rec.file) return [rec.file];
     const doc = st.documentId && docs.find(x => x.id === st.documentId && x.type === 'PLATFORM_STATEMENT'); if (doc && (doc.pageFiles || []).length) return doc.pageFiles;
-    const found = st.documentId ? null : inboxFileFor(st, inbox); return found ? [found] : [];
+    const found = st.documentId ? null : inboxFileFor(st, inbox); if (found) return [found];
+    const month = uberMonthOf(data, st); return month ? filesOf(data, month.id) : [];
   }
   const pin = inbox.find(x => x.id === id); if (pin) return pin.file ? [pin.file] : [];
   const bank = docs.find(x => x.id === id && x.type === 'BANK_STATEMENT'); return (bank && bank.pageFiles) || [];
@@ -107,11 +114,14 @@ function build(data, { today, docsDir = null } = {}) {
   for (const x of txs) if (x.sourceDocumentId) { if (!byDoc.has(x.sourceDocumentId)) byDoc.set(x.sourceDocumentId, []); byDoc.get(x.sourceDocumentId).push(x); }
   const inbox = new Map((data.documentInbox || []).map(x => [x.id, x])), seen = new Set();
   const live = d => { if (d.type !== 'BANK_STATEMENT' || d.superseded) return false; const r = d.routedFrom && inbox.get(d.routedFrom); return !r || (r.status !== 'DISMISSED' && !!r.target && r.target.id === d.id); };
+  // Derselbe Auszug zweimal hochgeladen: die leere Kopie (ohne Buchungen) weglassen, wenn die andere Buchungen hat
+  const bankKey = d => d.periodFrom && d.periodTo ? [str(d.bankName).toLowerCase(), d.periodFrom, d.periodTo].join('|') : null, nameOf = d => str((d.originalFilenames || [])[0]);
+  const liveDocs = (data.documents || []).filter(live), emptyCopy = d => !byDoc.has(d.id) && !!bankKey(d) && !!nameOf(d) && liveDocs.some(o => byDoc.has(o.id) && bankKey(o) === bankKey(d) && nameOf(o) === nameOf(d));
   const bankIds = new Set();
-  for (const d of (data.documents || []).filter(live).sort((a, b) => str(a.createdAt).localeCompare(str(b.createdAt)))) {
+  for (const d of liveDocs.filter(x => !emptyCopy(x)).sort((a, b) => str(a.createdAt).localeCompare(str(b.createdAt)))) {
     const t = byDoc.get(d.id) || [], days = t.map(x => num(x.date)), sp = span(d) || (days.length ? [Math.min(...days), Math.max(...days)] : null);
-    const ms = sp ? monthsOf(...sp) : [monthOfStamp(d.createdAt)].filter(Boolean), key = d.periodFrom && d.periodTo ? [str(d.bankName).toLowerCase(), d.periodFrom, d.periodTo].join('|') : null;
-    const r = { id: d.id, bankName: d.bankName || null, filename: str((d.originalFilenames || [])[0]) || null, from: sp ? iso(sp[0]) : null, to: sp ? iso(sp[1]) : null, count: t.length, pages: pages(d.id), twoMonths: ms.length > 1, duplicate: !!key && seen.has(key) };
+    const ms = sp ? monthsOf(...sp) : [monthOfStamp(d.createdAt)].filter(Boolean), key = bankKey(d);
+    const r = { id: d.id, bankName: d.bankName || null, filename: nameOf(d) || null, from: sp ? iso(sp[0]) : null, to: sp ? iso(sp[1]) : null, count: t.length, pages: pages(d.id), twoMonths: ms.length > 1, duplicate: !!key && seen.has(key) };
     if (key) seen.add(key); bankIds.add(d.id);
     for (const m of ms) month(m).bank.statements.push(r);
   }
@@ -133,4 +143,4 @@ function build(data, { today, docsDir = null } = {}) {
   };
 }
 
-module.exports = { build, fileFor, filesOf, gaps,STALE_DAYS };
+module.exports = { build, fileFor, filesOf, gaps, STALE_DAYS };
