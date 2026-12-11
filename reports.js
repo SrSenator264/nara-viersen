@@ -48,7 +48,16 @@ eqOther:{de:'Sonstige Kosten',ar:'مصاريف تانية',en:'Other costs'},eqO
 eqAfa:{de:'Abschreibung',ar:'استهلاك الأجهزة',en:'Depreciation'},eqAfaX:{de:'Teure Geräte werden über ihre Nutzungsjahre verteilt.',ar:'الأجهزة الغالية بتنوزّع كلفتها على سنين استعمالها.',en:'Expensive equipment is spread over its useful life.'},
 eqProfit:{de:'Gewinn',ar:'الربح',en:'Profit'},eqLoss:{de:'Verlust',ar:'خسارة',en:'Loss'},eqProfitX:{de:'Was übrig bleibt — vor Einkommen- und Gewerbesteuer.',ar:'اللي بيضل — قبل ضريبة الدخل والضريبة التجارية.',en:'What is left — before income and trade tax.'},
 eqVat:{de:'MwSt ans Finanzamt (Zahllast)',ar:'الضريبة اللي لازم تندفع للمالية',en:'VAT to pay (net)'},eqVatX:{de:'Durchlaufend: von Kunden kassiert minus Vorsteuer aus Rechnungen. Weder Gewinn noch Verlust.',ar:'مصاري مارقة: انقبضت من الزباين ناقص الضريبة يلي دفعناها بالفواتير. مو ربح ولا خسارة.',en:'Pass-through: collected from customers minus input VAT on invoices. Neither profit nor loss.'},
-eqCheck:{de:'Rechnung geht auf ✓',ar:'الحساب مظبوط ✓',en:'The maths adds up ✓'},eqCheckBad:{de:'Rechnung geht nicht auf — bitte dem Team melden',ar:'الحساب مو راكب — خبّر الفريق',en:'The maths does not add up — please report it'}
+eqCheck:{de:'Rechnung geht auf ✓',ar:'الحساب مظبوط ✓',en:'The maths adds up ✓'},eqCheckBad:{de:'Rechnung geht nicht auf — bitte dem Team melden',ar:'الحساب مو راكب — خبّر الفريق',en:'The maths does not add up — please report it'},
+// 📊 Monatsübersicht (month-summary.js): dieselben Zahlen, nach Größe sortiert
+sumH:{de:'Monatsübersicht',ar:'ملخص الشهر',en:'Month summary'},sumNet:{de:'netto, ohne MwSt',ar:'صافي بدون ضريبة',en:'net, excl. VAT'},
+sumIncome:{de:'Umsatz',ar:'المبيعات',en:'Sales'},sumOrders:{de:'ca. {n} Bestellungen',ar:'حوالي {n} طلب',en:'about {n} orders'},
+sumExpenses:{de:'Ausgaben',ar:'المصاريف',en:'Expenses'},sumSmall:{de:'Sonstiges (kleine Posten)',ar:'غيره (بنود صغيرة)',en:'Other (small items)'},
+sumProfit:{de:'Gewinn vor Einkommensteuer',ar:'الربح قبل ضريبة الدخل',en:'Profit before income tax'},sumLoss:{de:'Verlust',ar:'خسارة',en:'Loss'},
+sumShares:{de:'Plattform-Gebühren {f} % vom Umsatz · Ware {g} % vom Umsatz',ar:'رسوم المنصات {f}% من المبيعات · البضاعة {g}% من المبيعات',en:'Platform fees {f}% of sales · goods {g}% of sales'},
+sumVatH:{de:'Umsatzsteuer',ar:'ضريبة القيمة المضافة',en:'VAT'},sumVatLine:{de:'USt auf Umsätze {o} − Vorsteuer {i}',ar:'ضريبة على المبيعات {o} − ضريبة دفعتها على المشتريات {i}',en:'Output VAT {o} − input VAT {i}'},
+sumVatRefund:{de:'Erstattung vom Finanzamt: {v}',ar:'بترجعلك من الـ Finanzamt: {v}',en:'Refund from the tax office: {v}'},sumVatPay:{de:'An das Finanzamt zahlen: {v}',ar:'لازم تدفع للـ Finanzamt: {v}',en:'Pay to the tax office: {v}'},sumVatZero:{de:'Keine Zahllast',ar:'ما عليك ولا إلك شي',en:'Nothing to pay or refund'},
+sumNotes:{de:'Hinweise',ar:'ملاحظات',en:'Notes'}
 };
 const CATS=['GOODS','RENT','ENERGY','TELECOM','INSURANCE','PLATFORM_FEES','WAGES','VEHICLE','MARKETING','EQUIPMENT_SMALL','BANK_FEES','FEES','OTHER','AFA'];
 const PLN={LIEFERANDO:'Lieferando',UBER_EATS:'Uber Eats',WOLT:'Wolt',LANCH:'Lanch',JUST_VIRTUAL:'Just Smashed'};
@@ -83,13 +92,28 @@ function simpleView(){const r=report;if(!r){$('simple').innerHTML='';return;}con
     +row('=',m.profit>=0?t('eqProfit'):t('eqLoss'),t('eqProfitX'),m.profit,'total '+(m.profit>=0?'pos':'neg'))
     +`<p class="eq-check ${m.ok?'ok':'bad'}">${esc(m.ok?t('eqCheck'):t('eqCheckBad'))}</p>`
     +(vat?row('ⓘ',t('eqVat'),t('eqVatX'),vat.payableCents,'vat'):'')+`</div>`;}
+// 📊 Monatsübersicht: Umsatz → Ausgaben → Gewinn → USt → Hinweise (Zahlen aus dem Bericht, nur sortiert)
+const ICON={LIEFERANDO:'🟠',UBER_EATS:'⚫',LANCH:'🟢',JUST_VIRTUAL:'🍔',WOLT:'🔵',OWN:'🏪',MANUAL:'✍️',CREDITS:'♻️',GOODS:'🥩',PLATFORM_FEES:'📱',MARKETING:'🖨️',RENT:'🏠',WAGES:'👥',ENERGY:'⚡',VEHICLE:'🚗',TELECOM:'☎️',INSURANCE:'🛡️',EQUIPMENT_SMALL:'🔧',BANK_FEES:'🏦',FEES:'🏛️',AFA:'📉',SMALL:'🔧'};
+const eur0=c=>`${Math.round(Number(c||0)/100).toLocaleString('de-DE')} €`;
+function summaryView(){const el=$('summary');if(!el)return;const s=report&&window.MonthSummary?MonthSummary.build(report):null;if(!s){el.innerHTML='';el.hidden=true;return;}el.hidden=false;
+  const name=x=>x.key==='OWN'?t('own'):x.key==='MANUAL'?t('manual'):x.key==='CREDITS'?t('credits'):x.key==='SMALL'?t('sumSmall'):x.kind==='PLATFORM'?(PLN[x.key]||x.key):t(`c_${x.key}`);
+  const rows=list=>list.map(x=>`<div><span>${ICON[x.key]||'•'} ${esc(name(x))}</span><strong>${eur0(x.cents)}</strong></div>`).join('');
+  const block=(h,total,body,sub)=>`<div class="sum-block"><h3><span>${esc(h)}</span><strong>${eur0(total)}</strong></h3>${sub?`<p class="mute">${esc(sub)}</p>`:''}<div class="sum-rows">${body}</div></div>`;
+  const pos=s.profitCents>=0,shares=s.feesPct==null?'':t('sumShares',{f:s.feesPct,g:s.goodsPct==null?'—':s.goodsPct});
+  const vat=s.vat?`<div class="sum-block"><h3><span>🧾 ${esc(t('sumVatH'))}</span></h3><p>${esc(t('sumVatLine',{o:eur0(s.vat.outputCents),i:eur0(s.vat.inputCents)}))}</p><p class="sum-vat ${s.vat.direction==='REFUND'?'pos':s.vat.direction==='PAY'?'neg':''}"><b>${esc(s.vat.direction==='REFUND'?t('sumVatRefund',{v:eur0(s.vat.cents)}):s.vat.direction==='PAY'?t('sumVatPay',{v:eur0(s.vat.cents)}):t('sumVatZero'))}</b></p></div>`:'';
+  const notes=s.warnings.length?`<div class="sum-block"><h3><span>⚠️ ${esc(t('sumNotes'))}</span></h3><ul>${s.warnings.map(w=>`<li>${esc(warnText(w))}</li>`).join('')}</ul></div>`:'';
+  el.innerHTML=`<h2>📊 ${esc(t('sumH'))} <small class="mute" dir="ltr">${esc(s.from||'')} → ${esc(s.to||'')}</small></h2><p class="mute">${esc(t('sumNet'))}</p>`
+    +block('💶 '+t('sumIncome'),s.incomeTotal,rows(s.income),s.orders?t('sumOrders',{n:s.orders.toLocaleString('de-DE')}):'')
+    +block('💸 '+t('sumExpenses'),s.expensesTotal,rows(s.expenses))
+    +`<div class="sum-block sum-profit ${pos?'pos':'neg'}"><h3><span>${pos?'✅':'🔻'} ${esc(pos?t('sumProfit'):t('sumLoss'))}</span><strong>${eur0(s.profitCents)}</strong></h3>${shares?`<p>${esc(shares)}</p>`:''}</div>`
+    +vat+notes;}
 const warnText=w=>t(`w_${w}`,{p:(report.uncoveredPlatforms||[]).map(p=>PLN[p]||p).join(', '),r:report.vat?report.vat.salesRate:''});
 function paint(){if(!report)return;const ex=report.expenses||{};$('sales').textContent=money(report.salesCents);$('purchases').textContent=money(ex.GOODS);$('labor').textContent=money(ex.WAGES);$('profit').textContent=money(report.profitCents);$('profit').style.color=report.profitCents>=0?'#18834b':'#c83b1d';
   const rows=lines().map(l=>l.h?`<div class="sec"><strong>${esc(l.h)}</strong></div>`:`<div${l.b?' class="tot"':''}><span>${esc(l.k)}${l.sub?` <small class="mute">· ${esc(l.sub)}</small>`:''}</span><strong${l.res?` style="color:${l.v>=0?'#18834b':'#c83b1d'}"`:''}>${money(l.v)}</strong></div>`).join('');
   $('details').innerHTML=`<div><span>${esc(t('period'))}</span><strong dir="ltr">${report.from} → ${report.to}</strong></div>${rows}${report.cogsCents?`<div class="info"><span>${esc(t('cogsInfo'))}</span><span>${money(report.cogsCents)}</span></div>`:''}`;
   const warn=(report.warnings||[]).map(w=>`<li>${esc(warnText(w))}</li>`).join('');
   $('warnings').innerHTML=(warn?`<h2>⚠️ ${esc(t('warnH'))}</h2><ul>${warn}</ul>`:'')+`<p class="mute">${esc(t('review'))}</p>`;
-  simpleView();}
+  simpleView();summaryView();}
 async function loadReport(){const r=await fetch(`/api/reports/profit-loss?from=${$('from').value}&to=${$('to').value}`);const j=await r.json();if(!r.ok)throw Error(j.error||t('err'));report=j.report;paint();}
 function setMonth(){const m=$('month').value;if(!/^\d{4}-\d{2}$/.test(m))return;const [y,mo]=m.split('-').map(Number),last=new Date(Date.UTC(y,mo,0)).getUTCDate();$('from').value=m+'-01';$('to').value=m+'-'+String(last).padStart(2,'0');loadReport().catch(e=>$('details').textContent=e.message);}
 function exportReport(){if(!report){alert(t('showFirst'));return;}const rows=[[t('item'),t('value')],[t('period'),report.from+' - '+report.to],...lines().map(l=>l.h?[l.h,'']:[l.k,(l.v/100).toFixed(2).replace('.',',')]),...(report.warnings||[]).map(w=>[t('warnH'),warnText(w)])];const csv='﻿'+rows.map(r=>r.map(x=>'"'+String(x).replace(/"/g,'""')+'"').join(';')).join('\r\n'),a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));a.download=`flamo-guv-${report.from}-${report.to}.csv`;a.click();}

@@ -19,6 +19,17 @@
 .eq-check{margin:2px 0 6px;font-weight:700}.eq-check.ok{color:var(--green)}.eq-check.bad{color:var(--accent)}
 @media(max-width:600px){.eq-row{gap:10px;padding:10px}.eq-row>strong{font-size:17px}}
 
+/* 📊 Monatsübersicht (month-summary.js) */
+.sum-panel{margin-bottom:20px}.sum-panel h2 small{font-size:14px;font-weight:600}.sum-panel>p.mute{margin:-6px 0 14px}
+.sum-block{border:1px solid var(--line);border-radius:12px;padding:14px 16px;margin-bottom:12px}
+.sum-block h3{display:flex;justify-content:space-between;gap:12px;margin:0 0 6px;font-size:18px}
+.sum-block h3 strong,.sum-rows strong{font-variant-numeric:tabular-nums;white-space:nowrap}
+.sum-block p{margin:4px 0}.sum-block ul{margin:4px 0 0;padding-inline-start:20px;line-height:1.7}
+.sum-rows div{display:flex;justify-content:space-between;gap:12px;padding:7px 0;border-bottom:1px solid var(--line)}.sum-rows div:last-child{border-bottom:0}
+.sum-profit.pos{border:2px solid var(--green)}.sum-profit.pos h3 strong{color:var(--green)}
+.sum-profit.neg{border:2px solid var(--accent)}.sum-profit.neg h3 strong{color:var(--accent)}
+.sum-vat.pos{color:var(--green)}.sum-vat.neg{color:var(--accent)}
+
 /* 📊 Umsatz-Analyse (reports-analytics.js) — eine Serie = Flamo-Farbe, Heatmap = eine Farbe hell → dunkel */
 .an-tabs{max-width:1200px;margin:18px auto 0;padding:0 34px;display:flex;gap:8px;flex-wrap:wrap}
 .an-tabs button{min-height:44px;padding:0 16px;border-radius:999px;border:1px solid var(--line);background:#fff;color:var(--ink);font:inherit;font-weight:700;cursor:pointer}
