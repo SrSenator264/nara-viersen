@@ -62,6 +62,59 @@ test('driving: learns that a zone is slower than the estimate', () => {
   assert.equal(data.dispatchLearning.samples.at(-1).ratio, 3, 'crazy trips are capped');
 });
 
+test('time slots: Berlin time in summer and winter, after midnight belongs to the evening before', () => {
+  assert.equal(D.slotOf('2026-07-07T15:30:00Z'), 'WD-EVE');  // الصيف 17:30
+  assert.equal(D.slotOf('2026-12-08T15:30:00Z'), 'WD-DAY');  // الشتا 16:30
+  assert.equal(D.slotOf('2026-12-08T16:00:00Z'), 'WD-EVE');  // 17:00 بالضبط
+  assert.equal(D.slotOf('2026-12-11T19:00:00Z'), 'WE-LATE'); // الجمعة 20:00
+  assert.equal(D.slotOf('2026-12-10T23:30:00Z'), 'WD-LATE'); // الجمعة 00:30 = ليلة الخميس
+  assert.equal(D.slotOf('2026-12-13T23:30:00Z'), 'WE-LATE'); // الاثنين 00:30 = ليلة الأحد
+  assert.equal(D.slotOf(Date.parse('2026-12-11T11:00:00Z')), 'WE-DAY');
+});
+
+const FRI = '2026-12-11T17:30:00Z', TUE = '2026-12-08T11:30:00Z';
+const trips = (data, n, at, ratio, zone = '41751') => { for (let i = 0; i < n; i++) D.record(data, { zone, estMin: 10, actualMin: 10 * ratio, at }); };
+
+test('Friday evening and Tuesday noon get their own factor, also in the real travel time', () => {
+  const data = {};
+  trips(data, 8, FRI, 1.6); trips(data, 8, TUE, 0.9);
+  const m = D.model(data);
+  assert.equal(D.factorFor(m, '41751', D.slotOf(FRI)), 1.6);
+  assert.equal(D.factorFor(m, '41751', D.slotOf(TUE)), 0.9);
+  const a = { lat: 51.25, lng: 6.39 }, b = { lat: 51.28, lng: 6.37, zone: '41751' };
+  const fri = S.travelModel(data, Date.parse(FRI)).travel(a, b), tue = S.travelModel(data, TUE).travel(a, b);
+  assert.ok(Math.abs(fri / tue - 1.6 / 0.9) < 1e-9);
+});
+
+test('a slot with fewer than 8 trips falls back to the zone, then to the overall factor', () => {
+  const data = {};
+  trips(data, 7, FRI, 2); trips(data, 20, TUE, 1);
+  const m = D.model(data);
+  assert.equal(D.factorFor(m, '41751', D.slotOf(FRI)), 1, 'zone factor');
+  assert.equal(D.factorFor(m, '41063', D.slotOf(FRI)), m.global);
+});
+
+test('more than 400 trips: rush hour memory survives, total is real, file stays small', () => {
+  const data = {};
+  trips(data, 10, FRI, 1.6); trips(data, 600, TUE, 1);
+  const L = data.dispatchLearning, m = D.model(data);
+  assert.equal(m.samples, 610);
+  assert.equal(L.samples.length, 400);
+  assert.equal(L.slots['41751|WD-DAY'].length, 60);
+  assert.equal(D.factorFor(m, '41751', D.slotOf(FRI)), 1.6, 'Friday was not forgotten');
+});
+
+test('old data without slots keeps working, and reading never changes it', () => {
+  const old = { dispatchLearning: { samples: Array.from({ length: 9 }, () => ({ zone: '41749', ratio: 1.4, at: FRI })) } };
+  const before = JSON.stringify(old), m = D.model(old);
+  assert.equal(JSON.stringify(old), before);
+  assert.equal(m.samples, 9);
+  assert.equal(D.factorFor(m, '41749', D.slotOf(FRI)), 1.4);
+  trips(old, 1, FRI, 1.4, '41749');
+  assert.equal(D.model(old).samples, 10);
+  assert.equal(old.dispatchLearning.slots['41749|WE-EVE'].length, 10);
+});
+
 // تدفق كامل: خطة ← إرسال ← طلوع ← تسليم (تعلّم) ← رجعة
 test('full flow: plan, send to driver, start, deliver, learn, come back', () => {
   const data = {

@@ -31,7 +31,7 @@ const isDelivery = o => !/pick|abhol|collect/i.test(str(o.type || o.orderType));
 // اقتراح لطلب واحد
 function quote(data, o, now = Date.now()) {
   const S = settings(data);
-  const tm = dispatch.travelModel(data);
+  const tm = dispatch.travelModel(data, now);
   const cart = Array.isArray(o.cart) ? o.cart : [];
   // أبكر وقت بيجهز فيه إذا بلّشنا فيه هلق (مع الطابور، بدون هالطلب نفسه)
   const others = { ...data, orders: (data.orders || []).filter(x => String(x.id) !== String(o.id)) };

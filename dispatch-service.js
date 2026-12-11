@@ -69,12 +69,12 @@ const prefsOf = data => { data.dispatchPrefs ??= { orders: {}, drivers: {} }; da
 const orderPref = (data, id) => ((data.dispatchPrefs || {}).orders || {})[String(id)] || {};
 const driverPref = (data, id) => ((data.dispatchPrefs || {}).drivers || {})[String(id)] || {};
 
-// تقدير وقت المشوار: خط مستقيم × معامل طرق ÷ سرعة، مضروب بما تعلّمه البرنامج لهالمنطقة
-function travelModel(data) {
+// تقدير وقت المشوار: خط مستقيم × معامل طرق ÷ سرعة، مضروب بما تعلّمه البرنامج لهالمنطقة بهالوقت (يوم + ساعة)
+function travelModel(data, at = Date.now()) {
   const cfg = { ...engine.DEFAULTS, ...((data.settings && data.settings.dispatch) || {}) };
-  const m = learning.model(data);
+  const m = learning.model(data), slot = learning.slotOf(at);
   const base = (a, b) => engine.haversineKm(a, b) * cfg.roadFactor / cfg.speedKmh * 60;
-  return { cfg, model: m, base, travel: (a, b) => base(a, b) * learning.factorFor(m, b && b.zone) };
+  return { cfg, model: m, base, travel: (a, b) => base(a, b) * learning.factorFor(m, b && b.zone, slot) };
 }
 
 function buildInput(data, now = Date.now()) {
@@ -84,7 +84,7 @@ function buildInput(data, now = Date.now()) {
   const positions = data.driverPositions || {};
   const busy = new Set(routes.flatMap(r => (r.orderIds || []).map(String)));
   const { list, assumed } = activeDrivers(data);
-  const tm = travelModel(data);
+  const tm = travelModel(data, now);
 
   const pausedDrivers = list.filter(e => driverPref(data, e.id).paused).map(e => ({ id: e.id, name: e.name }));
   const drivers = list.filter(e => !driverPref(data, e.id).paused).map(e => {
@@ -186,7 +186,7 @@ function driverOf(data, id) {
 }
 // ETA تقريبي بعد التعديل: من المحل، بالترتيب
 function recomputeEtas(data, route, now) {
-  const tm = travelModel(data), cache = data.geocodeCache || {}, shop = shopOf(data);
+  const tm = travelModel(data, now), cache = data.geocodeCache || {}, shop = shopOf(data);
   let t = Date.parse(now) + tm.cfg.handoverMin * MIN, at = shop; const etas = {};
   for (const id of route.orderIds) {
     const o = findOrder(data, id), p = o && pointOf(o, cache);
@@ -448,7 +448,7 @@ function permutationsOf(arr) {
 
 // ترتيب المحطات اللي لسا ما انسلّمت: أقل مجموع أوقات وصول من نقطة البداية (موقع السائق إذا طالع، وإلا المحل). المسلَّم بيضل أول القائمة.
 function optimizeOpenStops(data, route, from, now) {
-  const cache = data.geocodeCache || {}, tm = travelModel(data), shop = shopOf(data);
+  const cache = data.geocodeCache || {}, tm = travelModel(data, now), shop = shopOf(data);
   const stopMin = tm.model.stopMin || tm.cfg.stopMin;
   const ids = (route.orderIds || []).map(String), ord = ids.map(id => findOrder(data, id));
   const done = ids.filter((id, i) => !ord[i] || ord[i].deliveredAt), open = ids.filter((id, i) => ord[i] && !ord[i].deliveredAt);

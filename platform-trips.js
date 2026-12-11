@@ -56,7 +56,8 @@ function missingAddresses(data) {
   return [...out];
 }
 
-function learn(data, now = Date.now()) {
+// record: وين بتروح العينة (الافتراضي: ذاكرة التعلّم نفسها؛ إعادة التعلّم بتجمعها بقائمة)
+function learn(data, now = Date.now(), record = trip => learning.record(data, trip)) {
   const L = (data.dispatchLearning ??= { samples: [] });
   L.platformSeen ??= {};
   const cache = data.geocodeCache || {};
@@ -85,7 +86,7 @@ function learn(data, now = Date.now()) {
       const actualMin = (t.dl - startT) / MIN;
       const tapTogether = prevDl != null ? t.dl - prevDl < 30000 : t.dl - t.pu < 30000;
       if (!tapTogether && actualMin >= LEG_MIN && actualMin <= LEG_MAX) {
-        learning.record(data, { zone: str((t.o.delivery || {}).postal || (t.o.delivery || {}).postalCode).slice(0, 5), estMin: tm.base(from, to), actualMin, km: engine.haversineKm(from, to), driverId: 'LIEFERANDO:' + t.who, at: new Date(t.dl).toISOString() });
+        record({ zone: str((t.o.delivery || {}).postal || (t.o.delivery || {}).postalCode).slice(0, 5), estMin: tm.base(from, to), actualMin, km: engine.haversineKm(from, to), driverId: 'LIEFERANDO:' + t.who, at: new Date(t.dl).toISOString() });
         L.platformSeen[t.o.id] = 'LEARNED'; res.learned++;
       } else { L.platformSeen[t.o.id] = 'SKIPPED'; res.skipped++; }
       from = to; prevDl = t.dl;
@@ -99,4 +100,26 @@ function learn(data, now = Date.now()) {
   return res;
 }
 
-module.exports = { timesFromLieferando, backfillFromRaw, missingAddresses, learn, LEG_MIN, LEG_MAX };
+// مرة وحدة: منتعلّم من جديد من كل طلبات Lieferando القديمة (مع الأرشيف)، لأن الذاكرة القديمة كانت بتمسح كل شي قبل آخر 400.
+// allOrders = طلبات الملف الأساسي + الأرشيف بدون تكرار (order-archive.withArchive). بترجع null إذا انعملت من قبل أو ما في شي نتعلّمه.
+function relearnOnce(data, allOrders, now = Date.now()) {
+  const old = data.dispatchLearning || {};
+  if (old.relearnedAt) return null;
+  const scratch = { settings: data.settings, geocodeCache: data.geocodeCache, orders: allOrders, dispatchLearning: { samples: [], stopSamples: old.stopSamples || [] } };
+  const samples = [];
+  const res = learn(scratch, now, trip => { const s = learning.makeSample(trip); if (s) samples.push(s); });
+  if (!samples.length) return null;
+  // عينات سواقينّا بتضل متل ما هي، وعينات Lieferando القديمة بس إذا ما رجعنا تعلّمناها (نفس وقت التسليم = نفس المشوار)
+  const times = new Set(samples.map(s => s.at));
+  const kept = (old.samples || []).filter(s => !(/^LIEFERANDO:/.test(str(s.driverId)) && times.has(s.at)));
+  const L = learning.rebuild(data, [...samples, ...kept]);
+  // منعلّم بس على طلبات الملف الأساسي: المؤرشف ما بيمرّ على learn() مرة تانية
+  const current = new Set((data.orders || []).map(o => String(o.id)));
+  L.platformSeen ??= {};
+  for (const [id, v] of Object.entries(scratch.dispatchLearning.platformSeen)) if (current.has(id)) L.platformSeen[id] = v;
+  L.platformLearned = samples.length;
+  L.relearnedAt = new Date(now).toISOString();
+  return { ...res, total: L.total };
+}
+
+module.exports = { timesFromLieferando, backfillFromRaw, missingAddresses, learn, relearnOnce, LEG_MIN, LEG_MAX };

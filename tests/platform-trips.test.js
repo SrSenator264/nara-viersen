@@ -38,3 +38,39 @@ test('an unfinished tour waits; orders without position wait for geocoding', () 
   assert.equal(T.learn(d2, base + 3600000).missingPos, 1);
   assert.deepEqual(T.missingAddresses(d2), ['Hauptstraße 5, 41747 Viersen, Deutschland']);
 });
+
+test('relearn once from old orders + archive: nothing twice, own driver trips stay', () => {
+  const fs = require('node:fs'), os = require('node:os'), path = require('node:path'), OA = require('../order-archive.js');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'trips-'));
+  try {
+    const all = Array.from({ length: 500 }, (_, i) => ord('o' + i, 51.27, 6.39, i * 60, i * 60 + 10));
+    // أول 100 بالأرشيف، وواحد منهم (o99) لسا بالمكانين
+    fs.writeFileSync(path.join(dir, '2026-10.json'), JSON.stringify({ orders: all.slice(0, 100) }));
+    const data = { orders: all.slice(0) };
+    const later = base + 600 * 3600000;
+    assert.equal(T.learn(data, later).learned, 500);
+    data.orders = all.slice(99);
+    // متل الداتا القديمة: آخر 400 بس، بدون خانات ولا عدد كلي، ومعها مشوار من تطبيقنا
+    const L0 = data.dispatchLearning;
+    const own = { zone: '41749', ratio: 1.2, estMin: 5, actualMin: 6, km: 1, driverId: 'd1', at: at(5) };
+    data.dispatchLearning = { samples: [...L0.samples.slice(1), own], platformSeen: L0.platformSeen, platformLearned: 500 };
+    const r = T.relearnOnce(data, OA.withArchive(data, dir).orders, later);
+    assert.equal(r.learned, 500);
+    assert.equal(r.total, 501);
+    assert.equal(data.dispatchLearning.total, 501);
+    assert.equal(data.dispatchLearning.samples.length, 400);
+    assert.equal(T.relearnOnce(data, OA.withArchive(data, dir).orders, later), null, 'only once');
+    assert.equal(T.learn(data, later).learned, 0, 'normal learning adds nothing again');
+    assert.equal(data.dispatchLearning.total, 501);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('relearn keeps old trips whose order is gone, and does nothing on an empty system', () => {
+  const gone = { zone: '41749', ratio: 1.1, driverId: 'LIEFERANDO:Motaz F.', at: at(-500) };
+  const data = { orders: [ord('a', 51.27, 6.39, 0, 8)], dispatchLearning: { samples: [gone] } };
+  assert.equal(T.relearnOnce(data, data.orders, base + 4 * 3600000).total, 2);
+  assert.deepEqual(data.dispatchLearning.samples[0], gone);
+  const empty = { orders: [] };
+  assert.equal(T.relearnOnce(empty, [], base), null);
+  assert.deepEqual(empty, { orders: [] });
+});
