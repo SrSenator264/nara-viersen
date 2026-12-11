@@ -7,6 +7,7 @@ const { sameStatement } = require('./platform-ingest.js');
 const DAY = 86400000;
 const COVERS = ['SETTLEMENT', 'COMMISSION_INVOICE', 'MONTHLY_SUMMARY']; // wie euer-draft.js: nur diese Arten decken Tage ab
 const STALE_DAYS = 60; // so lange nichts mehr gekommen → Plattform ruht (Hinweis statt rote Wochen ohne Ende)
+const GRACE = { JUST_VIRTUAL: 10 }; // kommt montags, 9 Tage nach Wochenende (E-Mails KW 46-48/2026)
 const TYPES = { '.pdf': 'application/pdf', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png', '.csv': 'text/plain; charset=utf-8' };
 
 const str = v => (v == null ? '' : String(v));
@@ -18,13 +19,27 @@ function monthsOf(a, b) { const out = []; for (let n = a; n <= b; n++) { const m
 const monthOfStamp = s => { const m = /^\d{4}-\d{2}/.exec(str(s)); return m ? m[0] : null; };
 
 // ---------- Dateien ----------
+// Von Hand gespeicherte Abrechnung ohne Datei-Verweis: das Original liegt oft noch im Plattform-Eingang (KI konnte es nicht lesen).
+// Zuordnung nur über die Rechnungsnummer im Dateinamen (LANCH: Periode + Art) und nur, wenn genau EINE Datei passt — sonst lieber keine.
+const escRe = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+function nameTest(st) {
+  const no = str(st.invoiceNumber).trim();
+  if (st.platform === 'LANCH') { const m = /^67_(\d{2}-\d{2}-\d)(G|R)(?:-|$)/.exec(no); return m ? new RegExp('^LANCH_' + (m[2] === 'G' ? 'Gutschrift' : 'Rechnung') + '_' + m[1] + '\\.', 'i') : null; }
+  return /^\d{6,}$/.test(no) ? new RegExp('(?:^|\\D)' + escRe(no) + '(?:\\D|$)') : null;
+}
+function inboxFileFor(st, inbox) {
+  const re = nameTest(st); if (!re) return null;
+  const hits = inbox.filter(x => x.file && x.status !== 'REJECTED' && x.platform === st.platform && re.test(str(x.filename)));
+  return new Set(hits.map(x => x.sha256 || x.id)).size === 1 ? hits[0].file : null;
+}
 function filesOf(data, id) {
   const inbox = data.platformInbox || [], docs = data.documents || [];
   const st = (data.platformStatements || []).find(x => x.id === id);
   if (st) {
     if (st.documentFile) return [st.documentFile];
     const rec = st.documentId && inbox.find(x => x.id === st.documentId); if (rec && rec.file) return [rec.file];
-    const doc = st.documentId && docs.find(x => x.id === st.documentId && x.type === 'PLATFORM_STATEMENT'); return (doc && doc.pageFiles) || [];
+    const doc = st.documentId && docs.find(x => x.id === st.documentId && x.type === 'PLATFORM_STATEMENT'); if (doc && (doc.pageFiles || []).length) return doc.pageFiles;
+    const found = st.documentId ? null : inboxFileFor(st, inbox); return found ? [found] : [];
   }
   const pin = inbox.find(x => x.id === id); if (pin) return pin.file ? [pin.file] : [];
   const bank = docs.find(x => x.id === id && x.type === 'BANK_STATEMENT'); return (bank && bank.pageFiles) || [];
@@ -47,7 +62,7 @@ function gaps(list, today) {
   if (now - last > STALE_DAYS) return { missing, next: null, staleSince: iso(last) };
   // Nach der letzten Abrechnung: im üblichen Takt (Woche, halber Monat …) weiterzählen. Rot erst, wenn sie da sein müsste.
   const lens = spans.filter(x => x.kind !== 'MONTHLY_SUMMARY').map(x => x.s[1] - x.s[0] + 1).sort((a, b) => a - b);
-  const len = Math.max(7, lens.length ? lens[Math.floor(lens.length / 2)] : 30), grace = len <= 7 ? 5 : 10;
+  const len = Math.max(7, lens.length ? lens[Math.floor(lens.length / 2)] : 30), grace = GRACE[list[0].platform] || (len <= 7 ? 5 : 10);
   let next = null;
   for (let a = last + 1; a <= now; a += len) {
     const b = a + len - 1;
@@ -116,4 +131,4 @@ function build(data, { today, docsDir = null } = {}) {
   };
 }
 
-module.exports = { build, fileFor, gaps, STALE_DAYS };
+module.exports = { build, fileFor, filesOf, gaps,STALE_DAYS };

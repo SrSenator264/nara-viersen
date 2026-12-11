@@ -21,15 +21,16 @@ test('Ordnung: neuester Monat zuerst, je Plattform, neueste Abrechnung oben; Bet
   assert.equal(platOf(r, '2026-10', 'LIEFERANDO').statements[0].feesCents, null, 'unbekannt ist nicht 0');
 });
 
-test('Fehlende Woche: Just Smashed 29.11.–05.12. ist am 11.12. rot und steht in beiden Monaten', () => {
-  const r = SO.build({ platformStatements: smashed() }, { today: '2026-12-11' });
+test('Fehlende Woche: Just Smashed 29.11.–05.12. ist ab 15.12. rot (kommt 9 Tage nach Wochenende) und steht in beiden Monaten', () => {
+  const r = SO.build({ platformStatements: smashed() }, { today: '2026-12-15' });
   assert.deepEqual(r.missing, [{ platform: 'JUST_VIRTUAL', from: '2026-11-29', to: '2026-12-05' }]);
   assert.equal(platOf(r, '2026-11', 'JUST_VIRTUAL').missing.length, 1); assert.equal(platOf(r, '2026-12', 'JUST_VIRTUAL').missing.length, 1);
-  assert.deepEqual(platOf(r, '2026-12', 'JUST_VIRTUAL').next, { from: '2026-12-06', to: '2026-12-12', expectedBy: '2026-12-17' });
+  assert.deepEqual(platOf(r, '2026-12', 'JUST_VIRTUAL').next, { from: '2026-12-06', to: '2026-12-12', expectedBy: '2026-12-22' });
 });
 
 test('Noch nicht fällig ist nicht rot: laufende Woche, halber Monat bei LANCH', () => {
-  assert.deepEqual(SO.build({ platformStatements: smashed() }, { today: '2026-12-09' }).missing, []);
+  assert.deepEqual(SO.build({ platformStatements: smashed() }, { today: '2026-12-14' }).missing, []);
+  const lf = weeks.map(([a, b], i) => st('lf' + i, 'LIEFERANDO', a, b)); assert.equal(SO.gaps(lf, '2026-12-09').missing.length, 0); assert.equal(SO.gaps(lf, '2026-12-10').missing.length, 1);
   const lanch = [st('a', 'LANCH', '2026-11-01', '2026-11-15'), st('b', 'LANCH', '2026-11-16', '2026-11-30')];
   const g = SO.gaps(lanch, '2026-12-11');
   assert.deepEqual(g.missing, []); assert.deepEqual(g.next, { from: '2026-12-01', to: '2026-12-15', expectedBy: '2026-12-25' });
@@ -50,9 +51,9 @@ test('Ruhende Plattform: nach 60 Tagen ein Hinweis statt roter Wochen ohne Ende'
 
 test('Wartet im Eingang: sichtbar als «wartet», zählt nicht als fehlend; Abgelehntes erscheint nicht', () => {
   const pin = status => ({ platformStatements: smashed(), platformInbox: [{ id: 'pin_1', status, file: 'platforms/pin_1.pdf', createdAt: '2026-12-08T10:00:00Z', items: [{ statement: st(undefined, 'JUST_VIRTUAL', '2026-11-29', '2026-12-05') }] }] });
-  const r = SO.build(pin('PENDING_APPROVAL'), { today: '2026-12-11' });
+  const r = SO.build(pin('PENDING_APPROVAL'), { today: '2026-12-15' });
   assert.deepEqual(r.missing, []); assert.equal(platOf(r, '2026-12', 'JUST_VIRTUAL').statements[0].pending, true); assert.equal(platOf(r, '2026-12', 'JUST_VIRTUAL').statements[0].id, 'pin_1');
-  assert.equal(SO.build(pin('REJECTED'), { today: '2026-12-11' }).missing.length, 1);
+  assert.equal(SO.build(pin('REJECTED'), { today: '2026-12-15' }).missing.length, 1);
 });
 
 test('Grenzfälle: zwei Monate, doppelt, ohne Zeitraum, ohne Datei, kaputtes Datum, leere Daten', () => {
@@ -92,7 +93,23 @@ test('fileFor: Plattform, Eingang, Bank; nie andere Belege und nie außerhalb vo
   assert.equal(platOf(r, '2026-11', 'LANCH').statements[0].pages, 1); assert.ok(platOf(r, '2026-11', 'WOLT').statements.every(s => s.pages === 0), 'fehlende Datei → kein Knopf');
 });
 
-test('Seite: freigegeben, dreisprachig, verlinkt aus Buchhaltung und Bank; Servermodul nicht öffentlich', () => {
+test('Von Hand gespeichert: Original aus dem Plattform-Eingang über die Nummer; mehrdeutig oder fremd → keine Datei; Daten unverändert', () => {
+  const pin = (platform, filename, x) => ({ id: filename, platform, filename, file: 'platforms/' + filename, sha256: filename, status: 'NEEDS_REVIEW', items: [], ...x });
+  const lf = [['368570932', '2026-11-29', '2026-12-05'], ['367661752', '2026-11-22', '2026-11-28'], ['366761372', '2026-11-15', '2026-11-21'], ['365864032', '2026-11-08', '2026-11-14'], ['364967282', '2026-11-01', '2026-11-07']];
+  const s = (id, platform, invoiceNumber) => st(id, platform, '2026-11-01', '2026-11-15', { invoiceNumber });
+  const d = { platformStatements: [...lf.map(([no, a, b]) => st('lf' + no, 'LIEFERANDO', a, b, { invoiceNumber: no })), s('lg', 'LANCH', '67_26-11-1G'), s('lr', 'LANCH', '67_26-11-1R-A'),
+    s('part', 'LIEFERANDO', '6857093'), s('other', 'JUST_VIRTUAL', '368570932'), s('two', 'LIEFERANDO', '111222333'), s('same', 'LIEFERANDO', '444555666'), s('rej', 'LIEFERANDO', '777888999'), s('none', 'UBER_EATS', null), s('l3', 'LANCH', '67_26-12-1G')],
+  platformInbox: [...lf.map(([no, a, b]) => pin('LIEFERANDO', `Lieferando_Rechnung_${no}_${a}_${b}.pdf`)), pin('LANCH', 'LANCH_Gutschrift_26-11-1.pdf'), pin('LANCH', 'LANCH_Rechnung_26-11-1.pdf'), pin('LANCH', 'LANCH_Gutschrift_26-11-2.pdf'),
+    pin('LIEFERANDO', 'a_111222333.pdf'), pin('LIEFERANDO', 'b_111222333.pdf'), pin('LIEFERANDO', 'c_444555666.pdf', { sha256: 'x' }), pin('LIEFERANDO', 'd_444555666.pdf', { sha256: 'x' }), pin('LIEFERANDO', 'e_777888999.pdf', { status: 'REJECTED' })] };
+  const before = JSON.stringify(d), f = id => SO.filesOf(d, id);
+  for (const [no, a, b] of lf) assert.deepEqual(f('lf' + no), [`platforms/Lieferando_Rechnung_${no}_${a}_${b}.pdf`]);
+  assert.deepEqual(f('lg'), ['platforms/LANCH_Gutschrift_26-11-1.pdf']); assert.deepEqual(f('lr'), ['platforms/LANCH_Rechnung_26-11-1.pdf']);
+  assert.equal(f('same').length, 1, 'zweimal dieselbe Datei ist eindeutig');
+  for (const id of ['part', 'other', 'two', 'rej', 'none', 'l3']) assert.deepEqual(f(id), [], id);
+  SO.build(d, { today: '2026-12-11' }); assert.equal(JSON.stringify(d), before);
+});
+
+test('Seite: freigegeben,dreisprachig, verlinkt aus Buchhaltung und Bank; Servermodul nicht öffentlich', () => {
   assert.deepEqual(A.PAGE_ROLES['statements.html'], A.ACCT); assert.deepEqual(A.policyFor('GET', '/api/accounting/statements'), A.ACCT);
   assert.equal(A.staticAllowed('statements-overview.js'), false);
   assert.ok((read('accounting-home.html').match(/statements\.html/g) || []).length >= 3); assert.match(read('banking.html'), /href="statements\.html"/);
