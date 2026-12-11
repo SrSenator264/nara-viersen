@@ -1,7 +1,8 @@
 // nara-lang.js — لغة وحدة لكل شاشات NARA (de / ar / en).
-// - كل قسم إلو لغته لحاله (الكاشير غير المطبخ غير السواق…): <script src="nara-lang.js" data-section="kasse">
-//   المفتاح: localStorage 'nara-lang-<section>' (الكاشير: 'nara-kasse-language'، المطبخ: 'nara-kitchen-lang' للتوافق).
-//   وكل جهاز بيحفظ اختياره لحاله.
+// - لغة وحدة لكل الصفحات: المفتاح localStorage 'nara-lang'. بتختار من أي صفحة → كل الصفحات بنفس اللغة. كل جهاز بيحفظ اختياره لحاله.
+// - كل اختيار بينكتب كمان بالمفاتيح القديمة (MIRRORS)، لأنو في ملفات بتقراها مباشرة.
+// - data-section: بس للأجهزة القديمة: لحد أول اختيار جديد، كل قسم بيضل على لغته القديمة (LEGACY).
+// - تاب تاني مفتوح: بيوصله التغيير لحاله (حدث 'nara-lang') بدون إعادة تحميل، كي ما تضيع طلبية مفتوحة.
 // - العربي: لهجة شامية. الكلمات اللي ما بتترجم (أسماء شوارع، منتجات، Lieferando، BBQ، PIN، QR…) بتضل بحروف لاتينية.
 // الاستعمال:
 //   NARA_LANG.get()                         → 'de' | 'ar' | 'en'
@@ -11,27 +12,41 @@
 //   NARA_LANG.mountSwitcher(el)             → أزرار DE · ع · EN
 (function () {
   const OK = ['de', 'ar', 'en'];
-  const LEGACY = { kasse: 'nara-kasse-language', kitchen: 'nara-kitchen-lang' };
+  const GLOBAL = 'nara-lang';
+  const MIRRORS = ['nara-lang-app', 'nara.language', 'nara-language', 'nara-kasse-language', 'nara-kitchen-lang', 'flamo-guide-lang', 'nara_lang'];
+  const LEGACY = {
+    kasse: ['nara-kasse-language'],
+    kitchen: ['nara-kitchen-lang', 'nara-kasse-language', 'nara.language', 'nara-lang-app'],
+    guide: ['flamo-guide-lang', 'nara-kasse-language'],
+    inventory: ['nara.language'],
+    join: ['nara_lang'],
+  };
   const me = document.currentScript;
   const section = (me && me.dataset && me.dataset.section) || (document.documentElement.dataset.langSection) || 'app';
-  const KEYS = [LEGACY[section] || ('nara-lang-' + section)];
+  const KEYS = [GLOBAL].concat(LEGACY[section] || ['nara-lang-' + section]);
+  const load = k => { try { const v = localStorage.getItem(k); return OK.includes(v) ? v : null; } catch (e) { return null; } };
+  const save = (k, v) => { try { localStorage.setItem(k, v); } catch (e) { /* ignore */ } };
   function read() {
-    for (const k of KEYS) { try { const v = localStorage.getItem(k); if (OK.includes(v)) return v; } catch (e) { /* ignore */ } }
+    for (const k of KEYS) { const v = load(k); if (v) return v; }
     return 'de';
   }
   let cur = read();
+  // صفحة كتبت المفتاح الموحّد لحاله → منكمّل المفاتيح القديمة
+  if (load(GLOBAL)) for (const k of MIRRORS) if (load(k) !== cur) save(k, cur);
   function applyDir() {
     try { document.documentElement.lang = cur; document.documentElement.dir = cur === 'ar' ? 'rtl' : 'ltr'; } catch (e) { /* ignore */ }
   }
+  const announce = () => { try { window.dispatchEvent(new CustomEvent('nara-lang', { detail: cur })); } catch (e) { /* ignore */ } };
   const api = {
     get: () => cur,
     section,
     set(l) {
       if (!OK.includes(l)) return;
       cur = l;
-      for (const k of KEYS) { try { localStorage.setItem(k, l); } catch (e) { /* ignore */ } }
+      for (const k of MIRRORS) save(k, l);
+      save(GLOBAL, l);
       applyDir();
-      try { window.dispatchEvent(new CustomEvent('nara-lang', { detail: l })); } catch (e) { /* ignore */ }
+      announce();
     },
     t(d) { if (!d) return ''; return d[cur] != null ? d[cur] : (d.de != null ? d.de : (d.en || '')); },
     // "Einzel / بدون منيو" → de/en: "Einzel", ar: "بدون منيو"
@@ -63,4 +78,11 @@
   };
   applyDir();
   window.NARA_LANG = api;
+  // اللغة تغيّرت بتاب تاني
+  window.addEventListener('storage', e => {
+    if (e.key !== GLOBAL || !OK.includes(e.newValue) || e.newValue === cur) return;
+    cur = e.newValue; applyDir(); announce();
+  });
+  // زر الرجوع: المتصفح ممكن يرجّع الصفحة من ذاكرته باللغة القديمة
+  window.addEventListener('pageshow', e => { if (e.persisted && load(GLOBAL) && load(GLOBAL) !== cur) location.reload(); });
 })();

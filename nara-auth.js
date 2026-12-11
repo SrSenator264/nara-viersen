@@ -4,10 +4,10 @@
   var script = document.currentScript;
   var pageRoles = String((script && script.dataset.roles) || '').split(',').filter(Boolean);
   // اللغة: NARA_LANG إذا موجود، وإلا localStorage مباشرة (هالملف بينحقن قبل nara-lang.js)
-  // كل قسم إلو لغته (متل nara-lang.js): المفتاح حسب الصفحة
+  // لغة وحدة لكل الصفحات ('nara-lang'). مفتاح القسم بس للأجهزة القديمة، لحد أول اختيار جديد.
   var PAGE = (location.pathname.split('/').pop() || 'index.html').replace(/\.html$/, '');
   var SECTION = /^kasse/.test(PAGE) ? 'kasse' : PAGE === 'kitchen' ? 'kitchen' : PAGE === 'live-orders' ? 'live' : /^(dispatch|driver|connect)$/.test(PAGE) ? PAGE : 'app';
-  var LANG_KEYS = [SECTION === 'kasse' ? 'nara-kasse-language' : SECTION === 'kitchen' ? 'nara-kitchen-lang' : 'nara-lang-' + SECTION];
+  var LANG_KEYS = ['nara-lang', SECTION === 'kasse' ? 'nara-kasse-language' : SECTION === 'kitchen' ? 'nara-kitchen-lang' : 'nara-lang-' + SECTION];
   function lang() {
     try { if (window.NARA_LANG && window.NARA_LANG.get) return window.NARA_LANG.get(); } catch (e) { /* ignore */ }
     for (var i = 0; i < LANG_KEYS.length; i++) { try { var v = localStorage.getItem(LANG_KEYS[i]); if (v === 'de' || v === 'ar' || v === 'en') return v; } catch (e) { /* ignore */ } }

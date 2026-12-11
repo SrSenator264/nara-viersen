@@ -146,16 +146,9 @@ button:disabled{opacity:.5}
       expandT:'Expand all orders',soundT:'Sound',autoprintT:'Auto print',langT:'Language'}
   };
   const store={get(k,d){try{const v=localStorage.getItem(k);return v==null?d:v}catch(e){return d}},set(k,v){try{localStorage.setItem(k,v)}catch(e){}}};
-  // اللغة المشتركة (nara-lang). إذا لسا ما انحفظت، منستعمل مفتاح المطبخ القديم ومننقله.
+  // اللغة المشتركة لكل الصفحات (nara-lang.js). فتح الشاشة لحاله ما بيحفظ شي، بس الاختيار.
   const LANGS=['de','ar','en'],NL=window.NARA_LANG;
-  // لغة المطبخ لحالها (غير الكاشير والسواق). إذا لسا ما انختارت: نفس لغة هالجهاز بباقي البرنامج، وإلا ألماني متل كل الشاشات.
-  let lang=(function(){
-    const old=store.get('nara-kitchen-lang',null);
-    const shared=['nara-kasse-language','nara.language','nara-lang-app'].map(k=>store.get(k,null)).find(v=>LANGS.includes(v));
-    const l=LANGS.includes(old)?old:(shared||'de');
-    if(NL)NL.set(l);
-    return l;
-  })();
+  let lang=NL?NL.get():'de';
   let sound=store.get('nara-kitchen-sound','1')==='1',autoPrint=store.get('nara-kitchen-autoprint','0')==='1',expandAll=store.get('nara-kitchen-expand','0')==='1';
   let view='NEW',orders=[],known=null,skew=0,busy=false,openIds=new Set(),hlItem=null;
   // نصوص بيانات مخلوطة "ألماني / عربي" → القسم المناسب للعرض بس
@@ -319,7 +312,9 @@ button:disabled{opacity:.5}
   $('#expand').onclick=()=>{expandAll=!expandAll;store.set('nara-kitchen-expand',expandAll?'1':'0');$('#expand').setAttribute('aria-pressed',expandAll);render(new Set())};
   $('#sound').onclick=()=>{sound=!sound;store.set('nara-kitchen-sound',sound?'1':'0');$('#sound').setAttribute('aria-pressed',sound);$('#sound').textContent=sound?'🔔':'🔕';if(sound)beep()};
   $('#autoprint').onclick=()=>{autoPrint=!autoPrint;store.set('nara-kitchen-autoprint',autoPrint?'1':'0');$('#autoprint').setAttribute('aria-pressed',autoPrint)};
-  $('#lang').onclick=()=>{lang=LANGS[(LANGS.indexOf(lang)+1)%LANGS.length];if(NL)NL.set(lang);else store.set('nara-kitchen-lang',lang);applyLang();render(new Set());if(orders.length||known)setStatus(t('updated')+' '+hhmm(new Date(Date.now()+skew))+' · '+orders.length+' '+t('orders'))};
+  const showLang=l=>{lang=l;applyLang();render(new Set());if(orders.length||known)setStatus(t('updated')+' '+hhmm(new Date(Date.now()+skew))+' · '+orders.length+' '+t('orders'))};
+  $('#lang').onclick=()=>{const l=LANGS[(LANGS.indexOf(lang)+1)%LANGS.length];if(NL)NL.set(l);else{store.set('nara-kitchen-lang',l);showLang(l)}};
+  window.addEventListener('nara-lang',()=>showLang(NL.get()));
   $('#sound').setAttribute('aria-pressed',sound);$('#sound').textContent=sound?'🔔':'🔕';$('#autoprint').setAttribute('aria-pressed',autoPrint);$('#expand').setAttribute('aria-pressed',expandAll);
   window.addEventListener('resize',layout);layout();applyLang();show(store.get('nara-kitchen-view','NEW'));
   setInterval(()=>{$('#clock').textContent=hhmm(new Date(Date.now()+skew))},1000);

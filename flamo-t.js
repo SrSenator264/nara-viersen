@@ -10,7 +10,7 @@
   let DICT = {};
   const lang = () => {
     try { if (window.NARA_LANG && NARA_LANG.get) return NARA_LANG.get(); } catch (e) { /* ignore */ }
-    for (const k of ['nara-lang-app', 'nara-language', 'nara.language']) { try { const v = localStorage.getItem(k); if (OK.includes(v)) return v; } catch (e) { /* ignore */ } }
+    for (const k of ['nara-lang', 'nara-lang-app', 'nara-language', 'nara.language']) { try { const v = localStorage.getItem(k); if (OK.includes(v)) return v; } catch (e) { /* ignore */ } }
     return 'de';
   };
   const t = (key, vars) => {

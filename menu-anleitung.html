@@ -2,7 +2,7 @@
 <html lang="de" dir="ltr"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="robots" content="noindex,nofollow">
-<script src="nara-lang.js?v=20261009b" data-section="kasse"></script>
+<script src="nara-lang.js?v=20261211a" data-section="guide"></script>
 <title>Flamo · Menü-Anleitung</title>
 <style>
 @font-face{font-family:LalezarX;src:url(fonts/lalezar.woff) format('woff');font-weight:400}
@@ -245,7 +245,8 @@ const AR_DIG='٠١٢٣٤٥٦٧٨٩';
 const dig=(n,L)=>L==='ar'?String(n).replace(/\d/g,d=>AR_DIG[d]):String(n);
 const params=new URLSearchParams(location.search);
 const printLang=['de','ar','en'].includes(params.get('print'))?params.get('print'):null;
-let lang=printLang||(()=>{try{const a=localStorage.getItem('flamo-guide-lang')||localStorage.getItem('nara-kasse-language');if(['de','ar','en'].includes(a))return a}catch(e){}return 'de'})();
+let lang=printLang||NARA_LANG.get();
+window.addEventListener('nara-lang',()=>{if(!printLang){lang=NARA_LANG.get();render()}});
 let cur=Math.max(0,Math.min(STEPS.length-1,(parseInt(location.hash.slice(1),10)||1)-1));
 
 function card(s,n){
@@ -269,7 +270,7 @@ function render(){
 }
 function go(i){cur=Math.max(0,Math.min(STEPS.length-1,i));history.replaceState(null,'','#'+(cur+1));render();window.scrollTo(0,0)}
 document.addEventListener('click',e=>{
- const l=e.target.closest('[data-l]');if(l){lang=l.dataset.l;try{localStorage.setItem('flamo-guide-lang',lang)}catch(_){}render();return}
+ const l=e.target.closest('[data-l]');if(l){NARA_LANG.set(l.dataset.l);return}
  if(e.target.closest('[data-pdf]')){window.open(location.pathname+'?print='+lang,'_blank');return}
  const g=e.target.closest('[data-go]');if(g){go(cur+Number(g.dataset.go));return}
  const d=e.target.closest('[data-i]');if(d)go(Number(d.dataset.i));
