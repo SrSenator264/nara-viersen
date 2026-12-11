@@ -62,3 +62,18 @@ test('reports.html lädt month-summary.js vor reports.js, Karte steht ganz oben,
   assert.match(js, /function summaryView\(\)/); assert.match(js, /simpleView\(\);summaryView\(\);/);
   assert.doesNotMatch(read('month-summary.js'), /[؀-ۿ]/, 'kein arabischer Text im Modul (Texte im Wörterbuch)');
 });
+
+test('Druck/PDF: nur die Übersicht, A4, getönte Blöcke, nicht zerschnitten, Kopf + Fuß in der App-Sprache', () => {
+  const css = read('reports.css'), print = css.slice(css.indexOf('/* 🖨️ Druck'));
+  assert.ok(print.length > 200, 'eigener Druckteil vorhanden');
+  assert.match(print, /@page\{size:A4/);
+  assert.match(print, /main\.reports-page:not\(\[hidden\]\)>\*:not\(#summary\)\{display:none!important\}/, 'alles außer der Übersicht ausgeblendet');
+  assert.match(print, />\*:not\(main\.reports-page\)\{display:none!important\}/, 'Seitenleiste / Knöpfe ausgeblendet');
+  assert.match(print, /print-color-adjust:exact/, 'Tönung wird mitgedruckt');
+  assert.match(print, /break-inside:avoid/, 'Blöcke werden nicht zwischen Seiten geteilt');
+  for (const c of ['sum-income', 'sum-expenses', 'sum-vatbox', 'sum-notes', 'sum-print-head', 'sum-print-foot']) assert.ok(print.includes('.' + c), c);
+  assert.match(css, /\.sum-print-head,\.sum-print-foot\{display:none\}/, 'Kopf/Fuß nur im Druck');
+  const js = read('reports.js');
+  assert.match(js, /sumPrintTitle:\{de:/); assert.match(js, /classList\.toggle\('has-summary',!!s\)/);
+  assert.match(js, /l==='ar'\?'ar-SY-u-nu-latn'/, 'Arabisch: syrische Monatsnamen, westliche Ziffern');
+});

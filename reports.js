@@ -57,7 +57,8 @@ sumProfit:{de:'Gewinn vor Einkommensteuer',ar:'الربح قبل ضريبة ال
 sumShares:{de:'Plattform-Gebühren {f} % vom Umsatz · Ware {g} % vom Umsatz',ar:'رسوم المنصات {f}% من المبيعات · البضاعة {g}% من المبيعات',en:'Platform fees {f}% of sales · goods {g}% of sales'},
 sumVatH:{de:'Umsatzsteuer',ar:'ضريبة القيمة المضافة',en:'VAT'},sumVatLine:{de:'USt auf Umsätze {o} − Vorsteuer {i}',ar:'ضريبة على المبيعات {o} − ضريبة دفعتها على المشتريات {i}',en:'Output VAT {o} − input VAT {i}'},
 sumVatRefund:{de:'Erstattung vom Finanzamt: {v}',ar:'بترجعلك من الـ Finanzamt: {v}',en:'Refund from the tax office: {v}'},sumVatPay:{de:'An das Finanzamt zahlen: {v}',ar:'لازم تدفع للـ Finanzamt: {v}',en:'Pay to the tax office: {v}'},sumVatZero:{de:'Keine Zahllast',ar:'ما عليك ولا إلك شي',en:'Nothing to pay or refund'},
-sumNotes:{de:'Hinweise',ar:'ملاحظات',en:'Notes'}
+sumNotes:{de:'Hinweise',ar:'ملاحظات',en:'Notes'},
+sumPrintTitle:{de:'Monatsübersicht {m}',ar:'ملخص شهر {m}',en:'Month summary {m}'},sumPrinted:{de:'Gedruckt am {d}',ar:'انطبع بتاريخ {d}',en:'Printed on {d}'}
 };
 const CATS=['GOODS','RENT','ENERGY','TELECOM','INSURANCE','PLATFORM_FEES','WAGES','VEHICLE','MARKETING','EQUIPMENT_SMALL','BANK_FEES','FEES','OTHER','AFA'];
 const PLN={LIEFERANDO:'Lieferando',UBER_EATS:'Uber Eats',WOLT:'Wolt',LANCH:'Lanch',JUST_VIRTUAL:'Just Smashed'};
@@ -94,19 +95,26 @@ function simpleView(){const r=report;if(!r){$('simple').innerHTML='';return;}con
     +(vat?row('ⓘ',t('eqVat'),t('eqVatX'),vat.payableCents,'vat'):'')+`</div>`;}
 // 📊 Monatsübersicht: Umsatz → Ausgaben → Gewinn → USt → Hinweise (Zahlen aus dem Bericht, nur sortiert)
 const ICON={LIEFERANDO:'🟠',UBER_EATS:'⚫',LANCH:'🟢',JUST_VIRTUAL:'🍔',WOLT:'🔵',OWN:'🏪',MANUAL:'✍️',CREDITS:'♻️',GOODS:'🥩',PLATFORM_FEES:'📱',MARKETING:'🖨️',RENT:'🏠',WAGES:'👥',ENERGY:'⚡',VEHICLE:'🚗',TELECOM:'☎️',INSURANCE:'🛡️',EQUIPMENT_SMALL:'🔧',BANK_FEES:'🏦',FEES:'🏛️',AFA:'📉',SMALL:'🔧'};
-const eur0=c=>`${Math.round(Number(c||0)/100).toLocaleString('de-DE')} €`;
-function summaryView(){const el=$('summary');if(!el)return;const s=report&&window.MonthSummary?MonthSummary.build(report):null;if(!s){el.innerHTML='';el.hidden=true;return;}el.hidden=false;
+// Beträge/Zeiträume als eigener LTR-Abschnitt (⁦…⁩): im arabischen Text bleibt «38.952 €» so stehen (nicht «€ 38.952»)
+const ltr=s=>`⁦${s}⁩`;
+const eur0=c=>ltr(`${Math.round(Number(c||0)/100).toLocaleString('de-DE')} €`);
+// Druck: Monatsname in der gewählten Sprache (Arabisch: syrische Monatsnamen, westliche Ziffern)
+const printLocale=()=>{const l=window.FT&&FT.lang?FT.lang():'de';return l==='ar'?'ar-SY-u-nu-latn':l==='en'?'en-GB':'de-DE';};
+function periodLabel(from,to){const f=String(from||''),e=String(to||'');if(/^\d{4}-\d{2}-01$/.test(f)&&e.slice(0,7)===f.slice(0,7)&&Number(e.slice(8))===new Date(Date.UTC(+f.slice(0,4),+f.slice(5,7),0)).getUTCDate()){try{return new Intl.DateTimeFormat(printLocale(),{month:'long',year:'numeric',timeZone:'UTC'}).format(new Date(f+'T12:00:00Z'))}catch(x){}}return ltr(`${f} → ${e}`);}
+function summaryView(){const el=$('summary');if(!el)return;const s=report&&window.MonthSummary?MonthSummary.build(report):null;document.body.classList.toggle('has-summary',!!s);if(!s){el.innerHTML='';el.hidden=true;return;}el.hidden=false;
+  let printed='';try{printed=new Intl.DateTimeFormat(printLocale(),{day:'numeric',month:'long',year:'numeric'}).format(new Date())}catch(x){printed=today()}
   const name=x=>x.key==='OWN'?t('own'):x.key==='MANUAL'?t('manual'):x.key==='CREDITS'?t('credits'):x.key==='SMALL'?t('sumSmall'):x.kind==='PLATFORM'?(PLN[x.key]||x.key):t(`c_${x.key}`);
   const rows=list=>list.map(x=>`<div><span>${ICON[x.key]||'•'} ${esc(name(x))}</span><strong>${eur0(x.cents)}</strong></div>`).join('');
-  const block=(h,total,body,sub)=>`<div class="sum-block"><h3><span>${esc(h)}</span><strong>${eur0(total)}</strong></h3>${sub?`<p class="mute">${esc(sub)}</p>`:''}<div class="sum-rows">${body}</div></div>`;
+  const block=(h,total,body,sub,cls)=>`<div class="sum-block ${cls||''}"><h3><span>${esc(h)}</span><strong>${eur0(total)}</strong></h3>${sub?`<p class="mute">${esc(sub)}</p>`:''}<div class="sum-rows">${body}</div></div>`;
   const pos=s.profitCents>=0,shares=s.feesPct==null?'':t('sumShares',{f:s.feesPct,g:s.goodsPct==null?'—':s.goodsPct});
-  const vat=s.vat?`<div class="sum-block"><h3><span>🧾 ${esc(t('sumVatH'))}</span></h3><p>${esc(t('sumVatLine',{o:eur0(s.vat.outputCents),i:eur0(s.vat.inputCents)}))}</p><p class="sum-vat ${s.vat.direction==='REFUND'?'pos':s.vat.direction==='PAY'?'neg':''}"><b>${esc(s.vat.direction==='REFUND'?t('sumVatRefund',{v:eur0(s.vat.cents)}):s.vat.direction==='PAY'?t('sumVatPay',{v:eur0(s.vat.cents)}):t('sumVatZero'))}</b></p></div>`:'';
-  const notes=s.warnings.length?`<div class="sum-block"><h3><span>⚠️ ${esc(t('sumNotes'))}</span></h3><ul>${s.warnings.map(w=>`<li>${esc(warnText(w))}</li>`).join('')}</ul></div>`:'';
-  el.innerHTML=`<h2>📊 ${esc(t('sumH'))} <small class="mute" dir="ltr">${esc(s.from||'')} → ${esc(s.to||'')}</small></h2><p class="mute">${esc(t('sumNet'))}</p>`
-    +block('💶 '+t('sumIncome'),s.incomeTotal,rows(s.income),s.orders?t('sumOrders',{n:s.orders.toLocaleString('de-DE')}):'')
-    +block('💸 '+t('sumExpenses'),s.expensesTotal,rows(s.expenses))
+  const vat=s.vat?`<div class="sum-block sum-vatbox"><h3><span>🧾 ${esc(t('sumVatH'))}</span></h3><p>${esc(t('sumVatLine',{o:eur0(s.vat.outputCents),i:eur0(s.vat.inputCents)}))}</p><p class="sum-vat ${s.vat.direction==='REFUND'?'pos':s.vat.direction==='PAY'?'neg':''}"><b>${esc(s.vat.direction==='REFUND'?t('sumVatRefund',{v:eur0(s.vat.cents)}):s.vat.direction==='PAY'?t('sumVatPay',{v:eur0(s.vat.cents)}):t('sumVatZero'))}</b></p></div>`:'';
+  const notes=s.warnings.length?`<div class="sum-block sum-notes"><h3><span>⚠️ ${esc(t('sumNotes'))}</span></h3><ul>${s.warnings.map(w=>`<li>${esc(warnText(w))}</li>`).join('')}</ul></div>`:'';
+  el.innerHTML=`<header class="sum-print-head"><div class="brand">🔥 Flamo Viersen</div><h1>📊 ${esc(t('sumPrintTitle',{m:periodLabel(s.from,s.to)}))}</h1><p>${esc(t('sumNet'))} · ${esc(t('sumPrinted',{d:printed}))}</p></header>`
+    +`<h2>📊 ${esc(t('sumH'))} <small class="mute" dir="ltr">${esc(s.from||'')} → ${esc(s.to||'')}</small></h2><p class="mute sum-net">${esc(t('sumNet'))}</p>`
+    +block('💶 '+t('sumIncome'),s.incomeTotal,rows(s.income),s.orders?t('sumOrders',{n:s.orders.toLocaleString('de-DE')}):'','sum-income')
+    +block('💸 '+t('sumExpenses'),s.expensesTotal,rows(s.expenses),'','sum-expenses')
     +`<div class="sum-block sum-profit ${pos?'pos':'neg'}"><h3><span>${pos?'✅':'🔻'} ${esc(pos?t('sumProfit'):t('sumLoss'))}</span><strong>${eur0(s.profitCents)}</strong></h3>${shares?`<p>${esc(shares)}</p>`:''}</div>`
-    +vat+notes;}
+    +vat+notes+`<p class="sum-print-foot">Flamo · ${esc(t('review'))}</p>`;}
 const warnText=w=>t(`w_${w}`,{p:(report.uncoveredPlatforms||[]).map(p=>PLN[p]||p).join(', '),r:report.vat?report.vat.salesRate:''});
 function paint(){if(!report)return;const ex=report.expenses||{};$('sales').textContent=money(report.salesCents);$('purchases').textContent=money(ex.GOODS);$('labor').textContent=money(ex.WAGES);$('profit').textContent=money(report.profitCents);$('profit').style.color=report.profitCents>=0?'#18834b':'#c83b1d';
   const rows=lines().map(l=>l.h?`<div class="sec"><strong>${esc(l.h)}</strong></div>`:`<div${l.b?' class="tot"':''}><span>${esc(l.k)}${l.sub?` <small class="mute">· ${esc(l.sub)}</small>`:''}</span><strong${l.res?` style="color:${l.v>=0?'#18834b':'#c83b1d'}"`:''}>${money(l.v)}</strong></div>`).join('');
