@@ -107,6 +107,10 @@ test('Von Hand gespeichert: Original aus dem Plattform-Eingang über die Nummer;
   assert.equal(f('same').length, 1, 'zweimal dieselbe Datei ist eindeutig');
   for (const id of ['part', 'other', 'two', 'rej', 'none', 'l3']) assert.deepEqual(f(id), [], id);
   SO.build(d, { today: '2026-12-11' }); assert.equal(JSON.stringify(d), before);
+  // Uber: keine Nummer im Dateinamen, aber beim Hochladen als genau diese Abrechnung erkannt
+  const u = { platformStatements: [st('ub', 'UBER_EATS', '2026-11-01', '2026-11-30', { invoiceNumber: '#0E0A7C3F', documentKind: 'MONTHLY_SUMMARY' })], platformInbox: [pin('UBER_EATS', 'Nov 2026_IU GENE.pdf', { status: 'DUPLICATE', items: [{ statement: {}, duplicateOf: 'ub' }] }), pin('UBER_EATS', 'Okt 2026_IU GENE.pdf')] };
+  assert.deepEqual(SO.filesOf(u, 'ub'), ['platforms/Nov 2026_IU GENE.pdf']);
+  u.platformInbox[0].items[0].duplicateOf = 'anders'; assert.deepEqual(SO.filesOf(u, 'ub'), []);
 });
 
 test('Seite: freigegeben,dreisprachig, verlinkt aus Buchhaltung und Bank; Servermodul nicht öffentlich', () => {

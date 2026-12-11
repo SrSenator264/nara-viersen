@@ -28,8 +28,10 @@ function nameTest(st) {
   return /^\d{6,}$/.test(no) ? new RegExp('(?:^|\\D)' + escRe(no) + '(?:\\D|$)') : null;
 }
 function inboxFileFor(st, inbox) {
-  const re = nameTest(st); if (!re) return null;
-  const hits = inbox.filter(x => x.file && x.status !== 'REJECTED' && x.platform === st.platform && re.test(str(x.filename)));
+  const usable = inbox.filter(x => x.file && x.status !== 'REJECTED' && x.platform === st.platform);
+  // Beim Hochladen gelesen und als genau diese Abrechnung erkannt (DUPLICATE) → sicherster Treffer, auch ohne Nummer im Dateinamen (Uber)
+  const known = usable.filter(x => st.id && (x.items || []).some(i => i.duplicateOf === st.id)), re = nameTest(st);
+  const hits = known.length ? known : re ? usable.filter(x => re.test(str(x.filename))) : [];
   return new Set(hits.map(x => x.sha256 || x.id)).size === 1 ? hits[0].file : null;
 }
 function filesOf(data, id) {
