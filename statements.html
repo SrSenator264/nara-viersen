@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="de" dir="ltr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Flamo · Alle Abrechnungen</title>
+<script src="/nara-lang.js?v=20261018" data-section="accounting"></script>
+<script src="/flamo-t.js"></script>
+<link rel="stylesheet" href="flamo-night.css?v=20261031b"><script src="flamo-night.js?v=20261031b"></script>
+<style>
+:root{--bg:#f4f2ef;--card:#fff;--ink:#1d2327;--mute:#6b7378;--line:#e7e3de;--brand:#ef491d;--ok:#16884a;--bad:#d1342f;--soft:#fff4ea}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 FlamoAr,"Segoe UI",system-ui,Arial,sans-serif}
+button{font:inherit;color:inherit}
+header{padding:14px 16px;background:#fff;box-shadow:0 1px 0 var(--line)}
+header h1{margin:0;font-size:1.3rem;color:var(--brand)}
+header p{margin:2px 0 0;color:var(--mute);font-size:.92rem}
+main{max-width:860px;margin:0 auto;padding:14px;display:flex;flex-direction:column;gap:14px}
+.card{background:var(--card);border-radius:18px;padding:16px;box-shadow:0 1px 0 var(--line)}
+.card h2{margin:0 0 8px;font-size:1.15rem}
+.mute{color:var(--mute);font-size:.9rem}
+.lack{border:2px solid #f3b8b5}
+.lack h2{color:var(--bad)}
+.good h2{color:var(--ok);margin:0}
+.chips{display:flex;gap:8px;flex-wrap:wrap}
+.chip{border:0;border-radius:999px;padding:8px 16px;min-height:40px;background:#fff;box-shadow:0 1px 0 var(--line);cursor:pointer;font-weight:700}
+.chip.on{background:var(--brand);color:#fff}
+details.mon>summary{cursor:pointer;font-size:1.15rem;font-weight:800;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+details.mon>summary .bad{font-size:.85rem;background:#fdecea;color:var(--bad);border-radius:999px;padding:3px 10px}
+.grp{margin-top:14px}
+.grp h3{margin:0 0 4px;font-size:1rem;display:flex;align-items:center;gap:8px}
+.grp h3 img{width:34px;height:34px;object-fit:contain;border-radius:8px;background:#fff}
+.row{display:flex;gap:10px;align-items:center;padding:10px;border-top:1px solid var(--line);flex-wrap:wrap}
+.row .e{width:26px;text-align:center}
+.row .d{flex:1;min-width:190px}
+.row .d small{display:block;color:var(--mute);word-break:break-word}
+.row.miss{background:#fdecea;border-radius:12px;border-top:0;margin-top:6px;color:var(--bad)}
+.row.next{color:var(--mute)}
+.tag{display:inline-block;font-size:.76rem;border-radius:8px;padding:1px 8px;background:#eef0ea;color:var(--ink);margin-inline-start:6px}
+.tag.warn{background:#ffe8cc;color:#9a5200}
+.btn{display:inline-flex;align-items:center;min-height:40px;border-radius:12px;background:var(--soft);color:var(--brand);font-weight:800;padding:0 14px;text-decoration:none;border:0;cursor:pointer}
+.links{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.none{color:#9aa0a3;font-size:.88rem}
+</style>
+<link rel="stylesheet" href="flamo-font.css?v=20261109a"></head>
+<body>
+<header><h1>📂 <span data-t="h1"></span></h1><p data-t="sub"></p></header>
+<main id="list"><section class="card mute" data-t="loading"></section></main>
+<script>
+FT.init({
+  title:{de:'Alle Abrechnungen',ar:'كل الكشوف',en:'All statements'},
+  h1:{de:'Alle Abrechnungen',ar:'كل الكشوف',en:'All statements'},
+  sub:{de:'Plattformen und Bank an einem Ort, nach Monat. Nur ansehen.',ar:'المنصات والبنك بمكان واحد، حسب الشهر. للعرض بس.',en:'Platforms and bank in one place, by month. View only.'},
+  loading:{de:'Wird geladen…',ar:'عم يحمّل…',en:'Loading…'},
+  fail:{de:'Konnte nicht geladen werden',ar:'ما قدرت أحمّل الكشوف',en:'Could not load'},
+  retry:{de:'Nochmal',ar:'جرّب كمان مرة',en:'Try again'},
+  empty:{de:'Noch keine Abrechnungen gespeichert',ar:'لسا ما في كشوف محفوظة',en:'No statements saved yet'},
+  lackH:{de:'Fehlende Abrechnungen ({n})',ar:'كشوف ناقصة ({n})',en:'Missing statements ({n})'},
+  lackHint:{de:'Im Portal der Plattform herunterladen und hier hochladen.',ar:'نزّلها من بوابة المنصة وارفعها من هون.',en:'Download from the platform portal and upload here.'},
+  upload:{de:'Abrechnung hochladen',ar:'ارفع كشف منصة',en:'Upload statement'},
+  toBank:{de:'Bank öffnen',ar:'افتح البنك',en:'Open bank'},
+  allGood:{de:'Keine Abrechnung fehlt',ar:'ما في ولا كشف ناقص',en:'No statement is missing'},
+  stale:{de:'{p}: seit {d} nichts mehr gekommen',ar:'{p}: ما إجا شي من بعد {d}',en:'{p}: nothing since {d}'},
+  all:{de:'Alle',ar:'الكل',en:'All'},
+  plats:{de:'Plattformen',ar:'المنصات',en:'Platforms'},
+  bank:{de:'Bank',ar:'البنك',en:'Bank'},
+  lackN:{de:'{n} fehlt',ar:'ناقص {n}',en:'{n} missing'},
+  miss:{de:'Abrechnung fehlt',ar:'الكشف ناقص',en:'Statement missing'},
+  next:{de:'Noch nicht fällig, erwartet bis {d}',ar:'لسا ما إجا وقتو، متوقع لحد {d}',en:'Not due yet, expected by {d}'},
+  open:{de:'Datei öffnen',ar:'افتح الملف',en:'Open file'},
+  noFile:{de:'keine Datei',ar:'ما في ملف محفوظ',en:'no file saved'},
+  ownerOnly:{de:'nur Inhaber',ar:'للمالك بس',en:'owner only'},
+  two:{de:'über zwei Monate',ar:'بين شهرين',en:'spans two months'},
+  dup:{de:'doppelt?',ar:'ممكن مكرر',en:'duplicate?'},
+  wait:{de:'wartet auf Freigabe',ar:'ناطر موافقتك',en:'waiting for approval'},
+  noPeriod:{de:'ohne Zeitraum',ar:'بدون فترة',en:'no period'},
+  sales:{de:'Umsatz',ar:'المبيعات',en:'Sales'},
+  fees:{de:'Gebühren',ar:'العمولة',en:'Fees'},
+  payout:{de:'Auszahlung',ar:'المبلغ المحوّل',en:'Payout'},
+  k_SETTLEMENT:{de:'Abrechnung',ar:'كشف حساب',en:'Settlement'},
+  k_COMMISSION_INVOICE:{de:'Provisionsrechnung',ar:'فاتورة عمولة',en:'Commission invoice'},
+  k_MONTHLY_SUMMARY:{de:'Monatsbericht',ar:'ملخص شهري',en:'Monthly report'},
+  k_OTHER:{de:'Dokument',ar:'مستند',en:'Document'},
+  stmt:{de:'Kontoauszug',ar:'كشف حساب بنكي',en:'Bank statement'},
+  tx:{de:'{n} Buchungen',ar:'{n} حركة',en:'{n} transactions'},
+  noTx:{de:'keine Buchungen daraus übernommen',ar:'ما انستورد منو حركات',en:'no transactions imported from it'},
+  a_QONTO:{de:'Qonto (automatisch geholt)',ar:'Qonto (بيجي تلقائي)',en:'Qonto (pulled automatically)'},
+  a_OTHER:{de:'Andere Buchungen (CSV)',ar:'حركات تانية (CSV)',en:'Other transactions (CSV)'},
+  in:{de:'Eingang',ar:'دخل',en:'In'},
+  out:{de:'Ausgang',ar:'طلع',en:'Out'},
+  noBank:{de:'Keine Bankdaten in diesem Monat',ar:'ما في حركات بنك بهالشهر',en:'No bank data this month'},
+  noPlat:{de:'Keine Plattform-Abrechnung in diesem Monat',ar:'ما في كشوف منصات بهالشهر',en:'No platform statement this month'},
+  other:{de:'Andere',ar:'غيرها',en:'Other'},
+},{onChange(){draw()}});
+
+const $=id=>document.getElementById(id);
+const t=(k,v)=>FT.t(k,v);
+const tk=(k,v)=>FT.t(k,v); // dynamic keys
+const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+// Zahlen/Daten immer links-nach-rechts (sonst verdreht sie der arabische Text)
+const ltr=s=>'⁦'+s+'⁩';
+const eur=c=>ltr(new Intl.NumberFormat('de-DE',{style:'currency',currency:'EUR'}).format((Number(c)||0)/100));
+const dot=d=>{const m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(String(d||''));return m?m[3]+'.'+m[2]+'.'+m[1]:'?'};
+const range=(a,b)=>a||b?ltr((a&&b&&a.slice(0,4)===b.slice(0,4)?dot(a).slice(0,6):dot(a))+' – '+dot(b)):t('noPeriod');
+const monthName=m=>{try{return new Intl.DateTimeFormat({ar:'ar-SY-u-nu-latn',en:'en-GB'}[FT.lang()]||'de-DE',{month:'long',year:'numeric',timeZone:'UTC'}).format(new Date(m+'-01T00:00:00Z'))}catch(e){return m}};
+const NAMES={LIEFERANDO:'Lieferando',UBER_EATS:'Uber Eats',WOLT:'Wolt',SIDES:'Sides / Loco',LANCH:'LANCH (Loco Chicken)',JUST_VIRTUAL:'Just Smashed'};
+const LOGOS={LIEFERANDO:'supplier-logos/lieferando.webp',LANCH:'supplier-logos/loco-chicken.webp',SIDES:'supplier-logos/loco-chicken.webp',JUST_VIRTUAL:'supplier-logos/just-smashed.png'};
+const pname=p=>NAMES[p]||(p==='OTHER'?t('other'):p);
+let S=null,ERR='',only='all';
+
+const file=(id,pages)=>!pages?`<span class="none">${esc(t('noFile'))}</span>`:!S.canOpen?`<span class="none">🔒 ${esc(t('ownerOnly'))}</span>`:Array.from({length:pages},(_,i)=>`<a class="btn" href="/api/accounting/statements/file?id=${encodeURIComponent(id)}&page=${i+1}" target="_blank" rel="noopener">📄 ${esc(pages>1?ltr((i+1)+'/'+pages):t('open'))}</a>`).join('');
+const tags=s=>(s.pending?`<span class="tag warn">⏳ ${esc(t('wait'))}</span>`:'')+(s.duplicate?`<span class="tag warn">⚠️ ${esc(t('dup'))}</span>`:'')+(s.twoMonths?`<span class="tag">↔️ ${esc(t('two'))}</span>`:'');
+function platRow(s){
+  const n=[[s.grossCents,'sales'],[s.feesCents,'fees'],[s.payoutCents,'payout']].filter(x=>x[0]!=null).map(x=>tk(x[1])+' '+eur(x[0])).join(' · ');
+  return `<div class="row"><span class="e">${s.pending?'⏳':'✅'}</span><span class="d"><b>${esc(range(s.from,s.to))}</b>${tags(s)}<small>${esc(tk('k_'+s.kind))}${s.number?' · '+esc(ltr(s.number)):''}</small>${n?`<small>${esc(n)}</small>`:''}</span>${file(s.id,s.pages)}</div>`;
+}
+const missRow=(x,p)=>`<div class="row miss"><span class="e">🔴</span><span class="d"><b>${p?esc(pname(p))+' · ':''}${esc(range(x.from,x.to))}</b>${p?'':`<small style="color:inherit">${esc(t('miss'))}</small>`}</span></div>`;
+function platGroup(p){
+  return `<div class="grp"><h3>${LOGOS[p.platform]?`<img src="${LOGOS[p.platform]}" alt="">`:'🛵'} ${esc(pname(p.platform))}</h3>${p.missing.map(x=>missRow(x)).join('')}${p.next?`<div class="row next"><span class="e">🕒</span><span class="d"><b>${esc(range(p.next.from,p.next.to))}</b><small>${esc(t('next',{d:ltr(dot(p.next.expectedBy))}))}</small></span></div>`:''}${p.statements.map(platRow).join('')}</div>`;
+}
+function bankGroup(b){
+  const rows=b.auto.map(a=>`<div class="row"><span class="e">🔄</span><span class="d"><b>${esc(tk('a_'+a.source))}</b><small>${esc(t('tx',{n:a.count}))} · ${esc(t('in'))} ${esc(eur(a.inCents))} · ${esc(t('out'))} ${esc(eur(a.outCents))}</small></span><a class="btn" href="banking.html">🏦 ${esc(t('toBank'))}</a></div>`).join('')
+    +b.statements.map(s=>`<div class="row"><span class="e">🏦</span><span class="d"><b>${esc(s.bankName||t('stmt'))} · ${esc(range(s.from,s.to))}</b>${tags(s)}<small>${esc(s.count?t('tx',{n:s.count}):t('noTx'))}${s.filename?' · '+esc(ltr(s.filename)):''}</small></span>${file(s.id,s.pages)}</div>`).join('');
+  return `<div class="grp"><h3>🏦 ${esc(t('bank'))}</h3>${rows||`<p class="mute">${esc(t('noBank'))}</p>`}</div>`;
+}
+function draw(){
+  const el=$('list');
+  if(ERR){el.innerHTML=`<section class="card"><p>⚠️ ${esc(t('fail'))} <small class="mute">${esc(ltr(ERR))}</small></p><button class="btn" id="again" type="button">↻ ${esc(t('retry'))}</button></section>`;$('again').onclick=load;return}
+  if(!S)return;
+  const links=`<div class="links"><a class="btn" href="accounting-home.html#c-plat">📥 ${esc(t('upload'))}</a></div>`;
+  const stale=S.stale.map(x=>`<p class="mute">💤 ${esc(t('stale',{p:pname(x.platform),d:ltr(dot(x.since))}))}</p>`).join('');
+  const top=S.missing.length?`<section class="card lack" id="lack"><h2>🔴 ${esc(t('lackH',{n:S.missing.length}))}</h2><p class="mute">${esc(t('lackHint'))}</p>${S.missing.map(x=>missRow(x,x.platform)).join('')}${links}${stale}</section>`
+    :S.months.some(m=>m.platforms.length)?`<section class="card good" id="lack"><h2>✅ ${esc(t('allGood'))}</h2>${stale}</section>`:'';
+  const chips=`<div class="chips">${[['all','📂'],['plats','🛵'],['bank','🏦']].map(([k,i])=>`<button class="chip${only===k?' on':''}" type="button" data-only="${k}">${i} ${esc(tk(k))}</button>`).join('')}</div>`;
+  const opened=new Set([...el.querySelectorAll('details.mon')].filter(d=>d.open).map(d=>d.dataset.m)),first=!el.querySelector('details.mon');
+  el.innerHTML=top+(S.months.length?chips+S.months.map((m,i)=>{
+    const n=m.platforms.reduce((a,p)=>a+p.missing.length,0);
+    return `<details class="card mon" data-m="${esc(m.month)}"${first?(i<2?' open':''):opened.has(m.month)?' open':''}><summary>🗓️ ${esc(monthName(m.month))}${n&&only!=='bank'?` <span class="bad">🔴 ${esc(t('lackN',{n}))}</span>`:''}</summary>${only==='bank'?'':m.platforms.map(platGroup).join('')||`<p class="mute">${esc(t('noPlat'))}</p>`}${only==='plats'?'':bankGroup(m.bank)}</details>`}).join(''):`<section class="card mute">${esc(t('empty'))}${links}</section>`);
+  el.querySelectorAll('[data-only]').forEach(b=>b.onclick=()=>{only=b.dataset.only;draw()});
+}
+async function load(){
+  try{const r=await fetch('/api/accounting/statements',{cache:'no-store'}),j=await r.json().catch(()=>null);if(!r.ok||!j)ERR='HTTP '+r.status;else{S=j;ERR=''}}catch(e){ERR=String(e&&e.message||e)}
+  draw();
+}
+load();
+</script>
+<script src="flamo-home.js?v=20261031a" defer></script></body>
+</html>

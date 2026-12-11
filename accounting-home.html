@@ -116,6 +116,7 @@ main{max-width:760px;margin:0 auto;padding:14px;display:flex;flex-direction:colu
   <section class="card">
     <h2>🧰 <span data-t="tools"></span></h2>
     <div class="tiles">
+      <a class="tile" href="statements.html" style="background:var(--soft)"><span>📂</span><b data-t="tStm"></b><small data-t="tStmHint"></small></a>
       <a class="tile" href="accounting-simple.html" style="background:var(--soft)"><span>🔢</span><b data-t="tSimple"></b><small data-t="tSimpleHint"></small></a>
       <a class="tile" href="accounting-agent.html" style="background:var(--soft)"><span>🤖</span><b data-t="tAgent"></b><small data-t="tAgentHint"></small></a>
       <a class="tile" href="accounting.html"><span>📒</span><b data-t="tJournal"></b><small data-t="tJournalHint"></small></a>
@@ -303,6 +304,8 @@ FT.init({
   tCloseHint:{de:'Z-Bon jeden Abend',ar:'Z-Bon كل ليلة',en:'Z report every night'},
   tSales:{de:'Umsätze',ar:'المبيعات',en:'Sales'},
   tSalesHint:{de:'Kasse und Plattformen getrennt',ar:'الكاشير والمنصات منفصلين',en:'Till and platforms separate'},
+  tStm:{de:'Alle Abrechnungen',ar:'كل الكشوف',en:'All statements'},
+  tStmHint:{de:'Plattformen & Bank · Datei öffnen',ar:'المنصات والبنك · PDF',en:'Platforms & bank · open file'},
   tArchive:{de:'Rechnungs-Archiv',ar:'أرشيف الفواتير',en:'Invoice archive'},
   tArchiveHint:{de:'Firmen · Monate · PDF',ar:'شركات · أشهر · ملفات',en:'Companies · months · PDF'},
   tUsage:{de:'Verbrauch & Bestand',ar:'الاستهلاك والمخزون',en:'Usage & stock'},
@@ -353,7 +356,7 @@ function drawPlat(){
   const prev=PPS.map((x,i)=>`<div class="check" style="background:var(--soft);border-radius:12px;padding:10px"><span class="e">🤖</span>${plLine(x.statement,x.comparison)}<button class="btn plSave" type="button" data-i="${i}">💾 ${esc(t('plSave'))}</button></div>`).join('');
   const groups=[...new Set(PL.map(s=>s.platform))]; // all statements, grouped by platform
   const list=groups.map(p=>{const L=PL.filter(s=>s.platform===p);return `<details class="plGrp"${groups.length===1?' open':''}><summary><b>${esc(PLN[p]||p)}</b> <small class="mute">(${L.length})</small></summary>${L.map(s=>`<div class="check"><span class="e">${s.comparison&&s.comparison.ok?'✅':'🛵'}</span>${plLine(s,s.comparison)}</div>`).join('')}</details>`}).join('');
-  el.innerHTML=`<h2>🛵 ${esc(t('plTitle'))}</h2><p class="mute">${esc(t('plHint'))}</p><label class="up">📄 ${esc(t('plUp'))}<input type="file" id="plFile" accept=".pdf,.csv,application/pdf,text/csv,image/png,image/jpeg"></label><p class="mute" role="status">${esc(PMSG)}</p>${prev}${list?`<details class="plSaved" id="plSaved"><summary>📂 <b>${esc(t('plSaved',{n:PL.length}))}</b></summary>${list}</details>`:(!PPS.length?`<p class="mute">${esc(t('plNone'))}</p>`:'')}`;
+  el.innerHTML=`<h2>🛵 ${esc(t('plTitle'))}</h2><p class="mute">${esc(t('plHint'))}</p><label class="up">📄 ${esc(t('plUp'))}<input type="file" id="plFile" accept=".pdf,.csv,application/pdf,text/csv,image/png,image/jpeg"></label><p class="mute" role="status">${esc(PMSG)}</p>${prev}${list?`<details class="plSaved" id="plSaved"><summary>📂 <b>${esc(t('plSaved',{n:PL.length}))}</b></summary>${list}</details><a class="up" href="statements.html" style="text-decoration:none;color:inherit">📂 ${esc(t('tStm'))}</a>`:(!PPS.length?`<p class="mute">${esc(t('plNone'))}</p>`:'')}`;
   $('plFile').onchange=async()=>{const f=$('plFile').files[0];if(!f)return;PMSG=t('plReading');PPS=[];drawPlat();
     try{const data=await new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>ok(String(r.result));r.onerror=no;r.readAsDataURL(f)});
       const r=await fetch('/api/accounting/platform-statement/read',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({filename:f.name,mime:f.type,data})});const j=await r.json().catch(()=>({}));
@@ -523,6 +526,7 @@ load();
     qClose:{de:'Tagesabschluss',ar:'تقفيلة اليوم',en:'Daily closing'},
     qPl:{de:'Gewinn & Verlust',ar:'الربح والخسارة',en:'Profit & loss'},
     qAsk:{de:'Buchhalter fragen',ar:'اسأل المحاسب',en:'Ask the accountant'},
+    qStm:{de:'Alle Abrechnungen',ar:'كل الكشوف',en:'All statements'},
     qPlat:{de:'Plattform-Abrechnung',ar:'كشف منصة',en:'Platform statement'}
   };
   const L=()=>{try{const l=window.NARA_LANG&&NARA_LANG.get();return ['de','ar','en'].includes(l)?l:'de'}catch(e){return 'de'}};
@@ -532,7 +536,7 @@ load();
   const get=u=>fetch(u,{cache:'no-store'}).then(r=>r.ok?r.json():null).catch(()=>null);
   // was fehlt → Link (gleiche Seiten wie der Rest der Buchhaltung)
   const LINK={docs:'#doc-router',prices:'inventory-foundation.html#invoices',inbox:'#pst-inbox',closings:'kasse-settlement.html',bank:'banking.html',belege:'inventory-foundation.html',journal:'accounting.html',
-    NO_PURCHASE_INVOICES:'#doc-router',NO_RENT:'#fxList',NO_PAYROLL:'staff.html',NO_PLATFORM_FEES:'#c-plat',PLATFORM_STATEMENT_GAPS:'#c-plat',VAT_SALES_RATE_ASSUMED:'accounting.html',CATEGORIES_GUESSED:'banking.html'};
+    NO_PURCHASE_INVOICES:'#doc-router',NO_RENT:'#fxList',NO_PAYROLL:'staff.html',NO_PLATFORM_FEES:'#c-plat',PLATFORM_STATEMENT_GAPS:'statements.html',VAT_SALES_RATE_ASSUMED:'accounting.html',CATEGORIES_GUESSED:'banking.html'};
   const ICON={docs:'📂',prices:'📈',inbox:'📥',closings:'📊',bank:'🏦',belege:'🧾',journal:'📒',NO_PURCHASE_INVOICES:'🧾',NO_RENT:'🏠',NO_PAYROLL:'👥',NO_PLATFORM_FEES:'🛵',PLATFORM_STATEMENT_GAPS:'🛵',VAT_SALES_RATE_ASSUMED:'％',CATEGORIES_GUESSED:'🏷️'};
   let data={};
   function render(){
@@ -562,7 +566,7 @@ load();
       +(todo.length>shown.length?'<p class="mute">+'+(todo.length-shown.length)+' '+esc(s('more'))+'</p>':'')+dlHtml;
   }
   function quick(){
-    const Q=[['#doc-router','🧾','qBeleg'],['banking.html','🏦','qBank'],['kasse-settlement.html','📊','qClose'],['reports.html','📈','qPl'],['#c-plat','🛵','qPlat'],['accounting-agent.html','🤖','qAsk']];
+    const Q=[['statements.html','📂','qStm'],['#doc-router','🧾','qBeleg'],['banking.html','🏦','qBank'],['kasse-settlement.html','📊','qClose'],['reports.html','📈','qPl'],['#c-plat','🛵','qPlat'],['accounting-agent.html','🤖','qAsk']];
     document.getElementById('st-quick').innerHTML=Q.map(([h,e,k])=>'<a href="'+h+'"><span>'+e+'</span>'+esc(s(k))+'</a>').join('');
   }
   async function load(){

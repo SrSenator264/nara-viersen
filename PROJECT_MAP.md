@@ -1,8 +1,8 @@
 # PROJECT_MAP — Flamo (automatisch erzeugt)
 
-Stand: 2026-12-06. Neu erzeugen: `node scripts/project-map.mjs`. Nicht von Hand bearbeiten.
+Stand: 2026-12-11. Neu erzeugen: `node scripts/project-map.mjs`. Nicht von Hand bearbeiten.
 
-## Seiten (HTML) (42)
+## Seiten (HTML) (43)
 
 - `accounting-agent.html` — Flamo · KI-Buchhalter
 - `accounting-home.html` — Flamo · Buchhaltung
@@ -38,6 +38,7 @@ Stand: 2026-12-06. Neu erzeugen: `node scripts/project-map.mjs`. Nicht von Hand 
 - `reports.html` — Flamo · GuV
 - `sales.html` — Flamo · Verkäufe
 - `staff.html`
+- `statements.html` — Flamo · Alle Abrechnungen
 - `status.html` — Flamo · Status
 - `stock-rules.html` — Flamo · Verbrauch & Bestand
 - `team.html` — Flamo · Team
@@ -47,7 +48,7 @@ Stand: 2026-12-06. Neu erzeugen: `node scripts/project-map.mjs`. Nicht von Hand 
 - `web-prototype/datenschutz.html` — Datenschutzerklärung – Flamo Viersen
 - `web-prototype/impressum.html` — Impressum – Flamo Viersen
 
-## Code (Server & Frontend) (203)
+## Code (Server & Frontend) (214)
 
 - `accounting-agent.js` — المحاسب الذكي: وكيل مخصص للحسابات بس. · benutzt von: manager-agent.js, server.js
 - `accounting-anomalies.js` — "شي مو طبيعي" بالحسابات. قراءة بس، كل نتيجة = تنبيه مع سبب، والقرار عند عمر. · benutzt von: accounting-agent.js, accounting-weekly.js, server.js
@@ -79,12 +80,14 @@ Stand: 2026-12-06. Neu erzeugen: `node scripts/project-map.mjs`. Nicht von Hand 
 - `business-day.js` — "يوم الشغل": المحل بيسكّر بعد نص الليل، فأي شي قبل ساعة البداية (افتراضياً 5 الصبح) · benutzt von: accounting-agent.js, accounting-anomalies.js, accounting-export.js, accounting-health.js, analytics.js
 - `catalog-import-jobs.js` — Stapel alter Rechnungen: Dateien ablegen, im Hintergrund nacheinander lesen, Vorschau halten. · benutzt von: server.js
 - `catalog-import-ui.js` — Tab «Alte Rechnungen → Artikel & Preise» in inventory-foundation.html. · benutzt von: inventory-foundation.html
-- `catalog-import.js` — alte Einkaufsrechnungen → Artikelstamm + Preisverlauf (nur Stammdaten). · benutzt von: catalog-import-jobs.js, doc-router.js, item-cards.js, price-unit.js, price-watch.js
+- `catalog-import.js` — alte Einkaufsrechnungen → Artikelstamm + Preisverlauf (nur Stammdaten). · benutzt von: catalog-import-jobs.js, doc-router.js, goods-receipt-auto.js, item-cards.js, price-unit.js
 - `catalog.js` — Legacy preview records followed by sourced corrections. Owner approval still required before launch. · benutzt von: kasse.html
 - `clean-options.mjs` — clean-options.mjs (v2) — ترتيب قوائم الإضافات على الهيكل المتفق عليه:
 - `cogs-diff.js` — NUR LESEN: alte automatische Wareneinsatz-Buchungen (journalEntries, sourceRef «COGS:<Bewegung>»)
 - `compact-benchmark-evidence.py`
 - `compact-ocr-evidence.py`
+- `count-unit-ui.js` — 📏 Zähleinheit wählen (Inventur + Lager-Karte): window.NaraCountUnit.pick(item) → Promise<true wenn gespeichert>. · benutzt von: inventory-foundation.html
+- `count-unit.js` — 📏 Zähleinheit pro Artikel: 🔢 Stück · 🛍️ Beutel · 📦 Karton · 🥫 Dose · 🍾 Flasche · 🪣 Eimer · kg · g · l · ml · benutzt von: server.js, stock-screen.js, stocktake.js
 - `customer-book.js` — سجل الزباين (جدول + بطاقة بتتحفظ أوتوماتيك). · benutzt von: server.js
 - `customer-chef.js` — Customer-facing Chef Flamo layer: conversation UX and order-building shortcuts.
 - `customer-db.js` — قاعدة الزباين الخارجية: ملف لحالو (data/customers-db.json) منفصل عن nara-admin.json. · benutzt von: server.js
@@ -117,16 +120,17 @@ Stand: 2026-12-06. Neu erzeugen: `node scripts/project-map.mjs`. Nicht von Hand 
 - `flamo-nav.js` — EIN Navigations-System für alle internen Flamo-Seiten (Seitenleiste, Zurück-Knopf, Suche, Status).
 - `flamo-night.js` · benutzt von: accounting-agent.html, accounting-home.html, accounting.html, banking.html, driver.html
 - `flamo-t.js` — kleine Übersetzungshilfe für Seiten mit eigenem Wörterbuch (de · ar · en). · benutzt von: accounting-agent.html, accounting-home.html, accounting.html, admin-foundation.html, banking.html
-- `goods-receipt-auto.js` — Beim Freigeben einer Einkaufsrechnung (Beleg-Eingang) den Wareneingang automatisch buchen, · benutzt von: doc-router.js
+- `goods-receipt-auto.js` — 📦 Wareneingang automatisch beim Freigeben einer Einkaufsrechnung. · benutzt von: doc-router.js, server.js
 - `inventory-foundation.js` · benutzt von: inventory-foundation.html
 - `inventory-home-ui.js` — «Start» in inventory-foundation.html (Tab overview): zwei Kacheln (was fehlt · Belege zum Prüfen) + Bestellliste je Lieferant. · benutzt von: inventory-foundation.html
-- `inventory-home.js` — «Start» im Lager (inventory-foundation.html): was fehlt, was bestellen, je Lieferant. · benutzt von: inventory-foundation.html
+- `inventory-home.js` — «Start» im Lager (inventory-foundation.html): was fehlt, was bestellen, je Lieferant. · benutzt von: count-unit.js, inventory-foundation.html, item-edit.js, stock-screen.js, stocktake.js
 - `invoice-archive-ui.js` — Rechnungs-Archiv (invoice-archive.html): Firmen mit Logo → Rechnungen je Monat → PDF öffnen. Nur Lesen. · benutzt von: invoice-archive.html
-- `invoice-archive.js` — «Rechnungs-Archiv»: freigegebene Rechnungen je Lieferant (mit Logo), darin nach Monat. · benutzt von: server.js
+- `invoice-archive.js` — «Rechnungs-Archiv»: freigegebene Rechnungen je Lieferant (mit Logo), darin nach Monat. · benutzt von: server.js, supplier-screen.js
 - `invoice-extraction-provider.js` — Belegart: Lieferscheine/Bestellnachweise sind keine Rechnungen (kein Vorsteuerabzug) — Sammelrechnungen nennen die enthaltenen Lieferscheine · benutzt von: deepseek-benchmark.js, doc-router.js, platform-statement.js, server.js
 - `invoice-review-model.js`
 - `item-cards-ui.js` — Tab «🃏 Neue Karten» in inventory-foundation.html: Artikel-Karten aus freigegebenen Rechnungen. · benutzt von: inventory-foundation.html
-- `item-cards.js` — Artikel-Karten aus freigegebenen Einkaufsrechnungen (Vorschlag → Inhaber gibt frei). · benutzt von: server.js
+- `item-cards.js` — Artikel-Karten aus freigegebenen Einkaufsrechnungen (Vorschlag → Inhaber gibt frei). · benutzt von: goods-receipt-auto.js, server.js, stock-screen.js, stocktake.js
+- `item-edit.js` — ✏️ Lager-Karte bearbeiten (DoD vom Inhaber, 7.12.2026). · benutzt von: server.js, stock-screen.js
 - `kasse-agent-suite.js` · benutzt von: kasse.html
 - `kasse-closing-wizard.js` — ───────── منطق بحت (بينفحص بـ node بدون متصفح) ───────── · benutzt von: kasse-closing-wizard.html
 - `kasse-customer-directory.js` · benutzt von: kasse.html
@@ -184,6 +188,7 @@ Stand: 2026-12-06. Neu erzeugen: `node scripts/project-map.mjs`. Nicht von Hand 
 - `menu-sync.js` — Adds NEW items from the code catalog (menu-source.js) to the stored menu. · benutzt von: server.js
 - `menu-translations-lib.js` — Übersetzungs-Entwürfe (EN/AR) fürs Menü. Aus server.js herausgelöst (testbar, Verhalten unverändert). · benutzt von: server.js
 - `monitor.js` — Wächter für den Geschäfts-PC, damit du aus der Ferne siehst, wenn etwas hängt: · benutzt von: server.js
+- `month-summary.js` — «📊 Monatsübersicht» auf reports.html: ordnet die Zahlen des GuV-Berichts (/api/reports/profit-loss) nur um. · benutzt von: reports.html
 - `nara-3d-scene.js`
 - `nara-agent-suite.js` · benutzt von: server.js
 - `nara-auth.js` — اللغة: NARA_LANG إذا موجود، وإلا localStorage مباشرة (هالملف بينحقن قبل nara-lang.js)
@@ -201,7 +206,7 @@ Stand: 2026-12-06. Neu erzeugen: `node scripts/project-map.mjs`. Nicht von Hand 
 - `payment-logic.js` — الدفع بالكاشير: خصم للزبون (٪ أو €)، خصم موظف (بكود)، تقسيم الفاتورة، كاش + كرت. · benutzt von: server.js
 - `pdf-split.js` — Eine gescannte PDF mit MEHREREN Belegen (Scanner-Stapel) in einzelne PDFs schneiden. · benutzt von: doc-router.js
 - `platform-accept.js` — استلام طلبات المنصات من تابلت واحد. · benutzt von: server.js
-- `platform-ingest.js` — Schritt 2: Plattform-Abrechnungen kommen automatisch an (Sammler oder Upload) und werden erst nach · benutzt von: server.js
+- `platform-ingest.js` — Schritt 2: Plattform-Abrechnungen kommen automatisch an (Sammler oder Upload) und werden erst nach · benutzt von: server.js, statements-overview.js
 - `platform-statement.js` — كشوف المنصات (Lieferando / Uber Eats / Sides-Loco / Lanch): Claude بيقرا الكشف أو فاتورة العمولة، · benutzt von: accounting-agent.js, platform-ingest.js, server.js
 - `platform-statements-collector.mjs` — Schritt 3: Plattform-Abrechnungen selbst abholen. Getrennt von den Bestell-Brücken.
 - `platform-status.js` — حالة جسور المنصات (Lieferando، لاحقاً Uber Eats…) بالذاكرة. · benutzt von: server.js
@@ -224,7 +229,7 @@ Stand: 2026-12-06. Neu erzeugen: `node scripts/project-map.mjs`. Nicht von Hand 
 - `reminders.js` — تذكيرات يومية (خبز + Loco) على تلغرام وبوب-أب بالكاشير. · benutzt von: server.js
 - `reports-analytics.js` — تاب «📊 تحليل المبيعات» بصفحة reports.html (قراءة بس، من /api/reports/analytics). · benutzt von: reports.html
 - `reports.js` · benutzt von: reports.html
-- `review-suppliers.js` — Lieferanten-Auswahl in «Rechnung prüfen» (Browser + Node-Tests).
+- `review-suppliers.js` — Lieferanten-Auswahl in «Rechnung prüfen» (Browser + Node-Tests). · benutzt von: supplier-screen.js
 - `run-local-ocr-generalization-controlled.js`
 - `sales-invoice-routes.js` — /api/sales-invoices/* (A4-Rechnungen). Speicher: data.salesInvoices. Rechte: auth.js (Erstellen/Ansehen = Kasse, Stornieren/Absender = Inhaber/Manager). · benutzt von: server.js
 - `sales-invoice.js` — A4-Rechnung (Ausgangsrechnung) aus einer Kassen-Bestellung. Rein (kein I/O): Berechnung + HTML. · benutzt von: order-correction.js, sales-invoice-routes.js, server.js
@@ -236,8 +241,15 @@ Stand: 2026-12-06. Neu erzeugen: `node scripts/project-map.mjs`. Nicht von Hand 
 - `sides-bridge.mjs` — جسر Loco Chicken: بيقرا طلبات Sides (SimplyPOS) وبيسجّلها بـ NARA.
 - `sides-normalize.mjs` — بيحوّل طلب Sides (SimplyPOS: showSingleOrderdata) لشكل طلب NARA.
 - `staff.js` — اللغة (قسم الإدارة): DE / ع / EN · benutzt von: staff.html
+- `statements-overview.js` — «Alle Abrechnungen» (statements.html): Plattform-Abrechnungen + Kontoauszüge nach Monat, mit Originaldatei. · benutzt von: server.js
 - `stock-rules-ui.js` — Verbrauch (stock-rules.html): Regeln «Position/Option enthält X → Lagerartikel −Menge», Inventur, Aktivieren. Dreisprachig. · benutzt von: stock-rules.html
 - `stock-rules.js` — Verbrauch nach Regeln: «Verkaufte Position oder gewählte Option enthält X» → Lagerartikel −Menge. · benutzt von: server.js
+- `stock-screen-ui.js` — Tab «📦 Lager» in inventory-foundation.html — erste Seite im Lager: Kacheln (leer / wenig / nicht gezählt / Wert), · benutzt von: inventory-foundation.html
+- `stock-screen.js` — 📦 Lager-Startseite (Tab «Lager» in inventory-foundation.html). NUR LESEN, ändert nichts. · benutzt von: server.js, stocktake.js, supplier-screen.js
+- `stocktake-ui.js` — ✅ Inventur im Tab «📦 Lager»: ein Artikel pro Bildschirm, große Eingabe, ✅ weiter. Am Ende Unterschiede, Inhaber bucht. · benutzt von: inventory-foundation.html
+- `stocktake.js` — ✅ Inventur: ein Artikel pro Bildschirm, Zahl eintippen, weiter. Am Ende Unterschiede, Inhaber bucht. · benutzt von: server.js
+- `supplier-screen-ui.js` — Tab «🚚 Lieferanten» in inventory-foundation.html (supplier-screen.js): Karten je Lieferant mit Logo, Rechnungen, · benutzt von: inventory-foundation.html
+- `supplier-screen.js` — 🚚 Lieferanten-Seite (Tab in inventory-foundation.html, DoD vom Inhaber 8.12.2026). · benutzt von: server.js
 - `sw.js` — بس كي ينزل NARA كتطبيق عالتلفون. ما في تخزين (كل شي دايماً من السيرفر، كي ما تشوف بيانات قديمة).
 - `system-update.js` — "حدّث النظام" (للمالك): النسخة الحالية، هل في جديد على GitHub، وإطلاق مهمة Flamo-Update. · benutzt von: server.js
 - `telegram-accounting.js` — المحاسبة من التلغرام: · benutzt von: server.js
@@ -380,7 +392,7 @@ Stand: 2026-12-06. Neu erzeugen: `node scripts/project-map.mjs`. Nicht von Hand 
 - `README.md` — NARA – Restaurant Operations Platform
 - `web-prototype/README.md` — Website-Prototyp (Kunden-Seite)
 
-## Tests (176)
+## Tests (184)
 
 - `tests/accounting-agent.test.js`
 - `tests/accounting-books.test.js`
@@ -410,6 +422,7 @@ Stand: 2026-12-06. Neu erzeugen: `node scripts/project-map.mjs`. Nicht von Hand 
 - `tests/catalog-import.test.js`
 - `tests/closing-wizard.test.js`
 - `tests/cogs-diff-report.test.js`
+- `tests/count-unit.test.js`
 - `tests/customer-book.test.js`
 - `tests/customer-db.test.js`
 - `tests/customers-sync.test.js`
@@ -478,6 +491,7 @@ Stand: 2026-12-06. Neu erzeugen: `node scripts/project-map.mjs`. Nicht von Hand 
 - `tests/invoice-claude-retry.test.js`
 - `tests/invoice-glm.test.js`
 - `tests/item-cards.test.js`
+- `tests/item-edit.test.js`
 - `tests/kasse-category-order.test.js`
 - `tests/kasse-extra-attach.test.js`
 - `tests/kasse-gate.test.js`
@@ -497,6 +511,7 @@ Stand: 2026-12-06. Neu erzeugen: `node scripts/project-map.mjs`. Nicht von Hand 
 - `tests/menu-surcharge.test.js`
 - `tests/menu-sync.test.js`
 - `tests/menu-translations.test.js`
+- `tests/month-summary.test.js`
 - `tests/nav-registry.test.js`
 - `tests/note-translate.test.js`
 - `tests/option-library.test.js`
@@ -535,6 +550,7 @@ Stand: 2026-12-06. Neu erzeugen: `node scripts/project-map.mjs`. Nicht von Hand 
 - `tests/restore-owner-script.test.js`
 - `tests/review-fixes.test.js`
 - `tests/review-suppliers.test.js`
+- `tests/sales-a4-invoice.test.js`
 - `tests/sales-invoice.test.js`
 - `tests/sales-ledger.test.js`
 - `tests/sales-proof-photo.test.js`
@@ -544,7 +560,11 @@ Stand: 2026-12-06. Neu erzeugen: `node scripts/project-map.mjs`. Nicht von Hand 
 - `tests/sprint-accounting.test.js`
 - `tests/sprint-agents.test.js`
 - `tests/sprint-kitchen-kasse.test.js`
+- `tests/statements-overview.test.js`
 - `tests/stock-rules.test.js`
+- `tests/stock-screen.test.js`
+- `tests/stocktake.test.js`
+- `tests/supplier-screen.test.js`
 - `tests/system-update.test.js`
 - `tests/telegram-accounting.test.js`
 - `tests/telegram-actions.test.js`
