@@ -64,13 +64,52 @@ textarea:focus{border-color:var(--ac);outline:none}
   </div>
 </div>
 </main>
+<script id="driver-queue">
+// ===== كبسات "سلّمت" بدون نت: بتنحفظ بالموبايل وبتنبعت لما يرجع النت =====
+// نفس النص حرفياً بـ driver.html و delivery.html (ملف JS لحاله ما بيمر من الـ Tunnel). الاختبار: tests/driver-offline.test.js
+(function(w){
+  var KEY='nara-driver-queue',FOREIGN_MAX=48*3600000,mem=[],running=null;
+  function read(){try{var a=JSON.parse(w.localStorage.getItem(KEY)||'[]');return Array.isArray(a)?a:[]}catch(e){return mem}}
+  function write(a){mem=a;try{w.localStorage.setItem(KEY,JSON.stringify(a))}catch(e){}}
+  function has(id){return read().some(function(x){return String(x.orderId)===String(id)})}
+  function remove(id){write(read().filter(function(x){return String(x.orderId)!==String(id)}))}
+  // SENT = السيرفر أكّد · REJECT = السيرفر رفض (ملغي، مو إلك…) · RETRY = ما وصل، منجرّب بعدين
+  function post(it){
+    var ac=w.AbortController?new w.AbortController():null,to=setTimeout(function(){if(ac)ac.abort()},15000);
+    return Promise.resolve().then(function(){return w.fetch('/api/driver/delivered',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},cache:'no-store',signal:ac?ac.signal:undefined,body:JSON.stringify({orderId:it.orderId,at:it.at,lat:it.lat,lng:it.lng,accuracy:it.accuracy})})})
+      .then(function(r){return r.json().catch(function(){return null}).then(function(j){
+        if(j&&r.ok&&j.ok)return{state:'SENT'};
+        if(j&&r.status>=400&&r.status<500&&[401,408,429].indexOf(r.status)<0)return{state:'REJECT',error:j.error,code:j.code};
+        return{state:'RETRY',status:r.status};
+      })},function(){return{state:'RETRY',status:0}})
+      .then(function(x){clearTimeout(to);if(x.state!=='RETRY')remove(it.orderId);x.orderId=it.orderId;return x});
+  }
+  // منحفظ قبل ما نبعت: حتى لو انسكّر التطبيق بالنص ما بيضيع التسليم
+  function deliver(it){if(!has(it.orderId))write(read().concat([it]));return post(read().filter(function(x){return String(x.orderId)===String(it.orderId)})[0]||it)}
+  function flush(driverId){
+    if(running)return running;
+    var out={sent:[],rejected:[],offline:false};
+    var list=read().filter(function(x){
+      if(!x.driverId||!driverId||x.driverId===driverId)return true;
+      if(Date.now()-Date.parse(x.at)>FOREIGN_MAX)remove(x.orderId); // سائق تاني استعمل هالموبايل من زمان
+      return false;
+    });
+    running=list.reduce(function(p,it){return p.then(function(){
+      if(out.offline)return;
+      return post(it).then(function(r){if(r.state==='SENT')out.sent.push(r);else if(r.state==='REJECT')out.rejected.push(r);else if(!r.status)out.offline=true});
+    })},Promise.resolve()).then(function(){running=null;return out},function(){running=null;return out});
+    return running;
+  }
+  w.NARA_DRIVER_QUEUE={has:has,list:read,deliver:deliver,flush:flush};
+})(window);
+</script>
 <div class="slide" id="slide" hidden><span id="slideTx"></span><div class="knob" id="knob">➜</div></div>
 <script>
 (function(){
 var TT={
-de:{title:'Lieferung',load:'Bestellung wird geladen…',bad:'QR ungültig oder nicht gefunden',order:'Bestellung',s1:'Angenommen',s2:'Unterwegs',s3:'Zugestellt',paid:'Bezahlt',paidS:'Nichts kassieren',cash:'Kassiere ',cashS:'Barzahlung bei Übergabe',unk:'Zahlart prüfen',unkS:'Bitte Zahlart bestätigen',cust:'Kunde',addr:'Adresse',phone:'Telefon',area:'Gebiet',call:'Anrufen',wa:'WhatsApp',map:'Karte',copy:'Adresse',copied:'Kopiert',notes:'Fahrer-Notizen',nph:'Notiz zur Bestellung (z. B. niemand zu Hause)…',send:'Speichern',saved:'Gespeichert',none:'Noch keine Notizen',slide:'Zum Zustellen wischen',done:'Zugestellt!',mic:'Sprechen…',nomic:'Spracheingabe nicht verfügbar – bitte tippen.',door:'Hinweis',fail:'Fehler',door2:'Kartenzahlung an der Tür (QR)',dWait:'Warte auf Zahlung…',dScan:'Kunde scannt den QR-Code mit dem Handy',dPaid:'Bezahlt ✅',dCash:'Doch bar bezahlt',dClose:'Schließen',dOff:'Kartenzahlung an der Tür ist nicht aktiviert.'},
-ar:{title:'التوصيل',load:'جاري تحميل الطلب…',bad:'QR غير صالح أو غير موجود',order:'الطلب',s1:'مقبول',s2:'بالطريق',s3:'تم التسليم',paid:'مدفوع',paidS:'لا تحصّل شي',cash:'حصّل ',cashS:'كاش عند التسليم',unk:'تأكد من الدفع',unkS:'تأكد من طريقة الدفع',cust:'الزبون',addr:'العنوان',phone:'الهاتف',area:'المنطقة',call:'اتصال',wa:'واتساب',map:'خريطة',copy:'العنوان',copied:'اننسخ',notes:'ملاحظات السائق',nph:'ملاحظة عن الطلب (مثلاً: ما في حدا بالبيت)…',send:'حفظ',saved:'انحفظ',none:'ما في ملاحظات بعد',slide:'اسحب للتسليم',done:'تم التسليم!',mic:'احكي…',nomic:'الإملاء الصوتي مو متوفر – اكتب.',door:'ملاحظة',fail:'خطأ',door2:'دفع بالبطاقة عالباب (QR)',dWait:'عم ننتظر الدفع…',dScan:'الزبون بيمسح الكود بموبايله',dPaid:'انْدفع ✅',dCash:'دفع كاش بالآخر',dClose:'سكّر',dOff:'الدفع بالبطاقة عالباب مو مفعّل.'},
-en:{title:'Delivery',load:'Loading order…',bad:'QR invalid or not found',order:'Order',s1:'Accepted',s2:'On the way',s3:'Delivered',paid:'Paid',paidS:'Collect nothing',cash:'Collect ',cashS:'Cash on delivery',unk:'Check payment',unkS:'Please confirm payment method',cust:'Customer',addr:'Address',phone:'Phone',area:'Area',call:'Call',wa:'WhatsApp',map:'Map',copy:'Address',copied:'Copied',notes:'Driver notes',nph:'Note about this order (e.g. nobody home)…',send:'Save',saved:'Saved',none:'No notes yet',slide:'Slide to deliver',done:'Delivered!',mic:'Speak…',nomic:'Voice input not available – please type.',door:'Note',fail:'Error',door2:'Card payment at the door (QR)',dWait:'Waiting for payment…',dScan:'Customer scans the code with their phone',dPaid:'Paid ✅',dCash:'Paid cash after all',dClose:'Close',dOff:'Card payment at the door is not enabled.'}};
+de:{offline:'Keine Internetverbindung',queued:'⏳ Gespeichert – wird automatisch gesendet',cxl:'Storniert',cxlS:'Nicht ausliefern',part:'Rest bar · ein Teil ist mit Karte bezahlt',title:'Lieferung',load:'Bestellung wird geladen…',bad:'QR ungültig oder nicht gefunden',order:'Bestellung',s1:'Angenommen',s2:'Unterwegs',s3:'Zugestellt',paid:'Bezahlt',paidS:'Nichts kassieren',cash:'Kassiere ',cashS:'Barzahlung bei Übergabe',unk:'Zahlart prüfen',unkS:'Bitte Zahlart bestätigen',cust:'Kunde',addr:'Adresse',phone:'Telefon',area:'Gebiet',call:'Anrufen',wa:'WhatsApp',map:'Karte',copy:'Adresse',copied:'Kopiert',notes:'Fahrer-Notizen',nph:'Notiz zur Bestellung (z. B. niemand zu Hause)…',send:'Speichern',saved:'Gespeichert',none:'Noch keine Notizen',slide:'Zum Zustellen wischen',done:'Zugestellt!',mic:'Sprechen…',nomic:'Spracheingabe nicht verfügbar – bitte tippen.',door:'Hinweis',fail:'Fehler',door2:'Kartenzahlung an der Tür (QR)',dWait:'Warte auf Zahlung…',dScan:'Kunde scannt den QR-Code mit dem Handy',dPaid:'Bezahlt ✅',dCash:'Doch bar bezahlt',dClose:'Schließen',dOff:'Kartenzahlung an der Tür ist nicht aktiviert.'},
+ar:{offline:'ما في نت',queued:'⏳ انحفظ، وبينبعت لحاله لما يرجع النت',cxl:'ملغي',cxlS:'لا توصّله',part:'الباقي كاش · في جزء مدفوع بالبطاقة',title:'التوصيل',load:'جاري تحميل الطلب…',bad:'QR غير صالح أو غير موجود',order:'الطلب',s1:'مقبول',s2:'بالطريق',s3:'تم التسليم',paid:'مدفوع',paidS:'لا تحصّل شي',cash:'حصّل ',cashS:'كاش عند التسليم',unk:'تأكد من الدفع',unkS:'تأكد من طريقة الدفع',cust:'الزبون',addr:'العنوان',phone:'الهاتف',area:'المنطقة',call:'اتصال',wa:'واتساب',map:'خريطة',copy:'العنوان',copied:'اننسخ',notes:'ملاحظات السائق',nph:'ملاحظة عن الطلب (مثلاً: ما في حدا بالبيت)…',send:'حفظ',saved:'انحفظ',none:'ما في ملاحظات بعد',slide:'اسحب للتسليم',done:'تم التسليم!',mic:'احكي…',nomic:'الإملاء الصوتي مو متوفر – اكتب.',door:'ملاحظة',fail:'خطأ',door2:'دفع بالبطاقة عالباب (QR)',dWait:'عم ننتظر الدفع…',dScan:'الزبون بيمسح الكود بموبايله',dPaid:'انْدفع ✅',dCash:'دفع كاش بالآخر',dClose:'سكّر',dOff:'الدفع بالبطاقة عالباب مو مفعّل.'},
+en:{offline:'No internet connection',queued:'⏳ Saved – will be sent automatically',cxl:'Cancelled',cxlS:'Do not deliver',part:'Rest in cash · part was paid by card',title:'Delivery',load:'Loading order…',bad:'QR invalid or not found',order:'Order',s1:'Accepted',s2:'On the way',s3:'Delivered',paid:'Paid',paidS:'Collect nothing',cash:'Collect ',cashS:'Cash on delivery',unk:'Check payment',unkS:'Please confirm payment method',cust:'Customer',addr:'Address',phone:'Phone',area:'Area',call:'Call',wa:'WhatsApp',map:'Map',copy:'Address',copied:'Copied',notes:'Driver notes',nph:'Note about this order (e.g. nobody home)…',send:'Save',saved:'Saved',none:'No notes yet',slide:'Slide to deliver',done:'Delivered!',mic:'Speak…',nomic:'Voice input not available – please type.',door:'Note',fail:'Error',door2:'Card payment at the door (QR)',dWait:'Waiting for payment…',dScan:'Customer scans the code with their phone',dPaid:'Paid ✅',dCash:'Paid cash after all',dClose:'Close',dOff:'Card payment at the door is not enabled.'}};
 var LANG=(window.NARA_LANG&&NARA_LANG.get())||'de',D=TT[LANG]||TT.de;
 document.documentElement.lang=LANG;document.documentElement.dir=LANG==='ar'?'rtl':'ltr';
 var $=function(i){return document.getElementById(i)};
@@ -79,15 +118,18 @@ if(window.NARA_LANG)NARA_LANG.mountSwitcher($('lang-switch'));
 $('title').textContent='🛵 '+D.title;$('load').textContent=D.load;$('nh').textContent=D.notes;$('ntext').placeholder=D.nph;$('nsend').textContent=D.send;$('slideTx').textContent=D.slide;
 var qs=new URLSearchParams(location.search),token=qs.get('token')||'',oid=qs.get('orderId')||'',O=null,KEY=token?'token='+encodeURIComponent(token):'orderId='+encodeURIComponent(oid);
 function money(c){return c==null?'':(Number(c)/100).toFixed(2).replace('.',',')+' €'}
-function stepIdx(s){s=String(s||'').toUpperCase();if(/DELIVERED|COMPLETED|DONE/.test(s))return 2;if(/ROUTE|OUT|START|TRANSIT|DELIVERING/.test(s))return 1;return 0}
-function api(m,u,b){return fetch(u,{method:m,credentials:'same-origin',headers:{'Content-Type':'application/json'},body:b?JSON.stringify(b):undefined}).then(function(r){return r.json().catch(function(){return{}}).then(function(j){j.__ok=r.ok;return j})})}
+var Q=window.NARA_DRIVER_QUEUE;
+// المرحلة من التوصيل نفسه (stage)، مو من status: هداك بيصير COMPLETED بس يندفع عالكاشير
+function stepIdx(o){return o.stage==='DELIVERED'||Q.has(o.id)?2:o.stage==='OUT'?1:0}
+function api(m,u,b){return fetch(u,{method:m,credentials:'same-origin',headers:{'Content-Type':'application/json'},body:b?JSON.stringify(b):undefined}).then(function(r){return r.json().catch(function(){return{}}).then(function(j){j.__ok=r.ok;return j})},function(){return{__ok:false,offline:true,error:D.offline}})}
 function render(){
-  var o=O,c=o.customer||{},d=o.delivery||{},i=stepIdx(o.status);
-  $('code').textContent=D.order+' · '+(o.displayCode||o.id);
+  var o=O,c=o.customer||{},d=o.delivery||{},i=stepIdx(o),cxl=o.stage==='CANCELLED';
+  $('code').textContent=D.order+' · '+(o.displayCode||o.id)+(Q.has(o.id)?' · '+D.queued:'');
   $('steps').innerHTML=[D.s1,D.s2,D.s3].map(function(t,n){return'<div class="st '+(n<i?'done':n===i?'on':'')+(i===2?' done':'')+'"><i></i>'+esc(t)+'</div>'}).join('');
   var p=$('pay'),ps=o.paymentStatus;
-  if(ps==='PAID'){p.className='pay paid';p.innerHTML='✅ '+D.paid+'<small>'+D.paidS+'</small>'}
-  else if(ps==='CASH'){p.className='pay cash';p.innerHTML='💶 '+D.cash+money(o.amountCents)+'<small>'+D.cashS+'</small>'+(stepIdx(o.status)<2?'<button type="button" id="doorBtn" class="btn" style="margin-top:12px;width:100%;background:#fff;color:#3d1613">💳 '+D.door2+'</button>':'');var db=$('doorBtn');if(db)db.onclick=openDoor}
+  if(cxl){p.className='pay cash';p.innerHTML='❌ '+D.cxl+'<small>'+D.cxlS+'</small>'}
+  else if(ps==='PAID'){p.className='pay paid';p.innerHTML='✅ '+D.paid+'<small>'+D.paidS+'</small>'}
+  else if(ps==='CASH'){p.className='pay cash';p.innerHTML='💶 '+D.cash+money(o.amountCents)+'<small>'+(o.partPaid?D.part:D.cashS)+'</small>'+(i<2&&!o.partPaid?'<button type="button" id="doorBtn" class="btn" style="margin-top:12px;width:100%;background:#fff;color:#3d1613">💳 '+D.door2+'</button>':'');var db=$('doorBtn');if(db)db.onclick=openDoor}
   else{p.className='pay unk';p.innerHTML='⚠️ '+D.unk+'<small>'+D.unkS+' · '+money(o.amountCents)+'</small>'}
   var h='<div class="k">'+D.cust+'</div><div class="v">'+esc(c.name||'—')+'</div><div class="k">'+D.addr+'</div><div class="v">'+esc(c.address||'—')+'</div>';
   if(d.floor)h+='<div class="k">🏢</div><div class="v">'+esc(d.floor)+'</div>';
@@ -102,7 +144,7 @@ function render(){
   $('actions').innerHTML=a;
   var cp=$('cp');if(cp)cp.onclick=function(){var t=c.address;(navigator.clipboard?navigator.clipboard.writeText(t):Promise.reject()).then(function(){cp.lastChild.textContent=D.copied},function(){})};
   renderNotes();
-  $('slide').hidden=i===2;
+  $('slide').hidden=i===2||cxl;
 }
 var doorT=null;
 function ensureQR(cb){if(window.NARA_QR)return cb();var sc=document.createElement('script');sc.src='/vendor/qrcode.bundle.js?v=20261008';sc.onload=cb;document.head.appendChild(sc)}
@@ -121,11 +163,13 @@ function renderNotes(){var n=(O.driverNotes||[]).slice().reverse();$('notes').in
 function load(){
   if(!token&&!oid){$('load').hidden=true;$('err').hidden=false;$('err').textContent=D.bad;return}
   api('GET','/api/delivery/scan?'+KEY).then(function(j){
-    if(!j.__ok){if(j.code==='AUTH_REQUIRED')return;throw Error(j.error||D.bad)}
-    O=j.order;$('load').hidden=true;$('view').hidden=false;render()
+    if(!j.__ok){if(j.code==='AUTH_REQUIRED')return;if(j.offline&&O){render();return}throw Error(j.error||D.bad)}
+    O=j.order;$('load').hidden=true;$('err').hidden=true;$('view').hidden=false;render()
   }).catch(function(e){$('load').hidden=true;$('err').hidden=false;$('err').textContent=e.message||D.bad});
 }
 load();
+function sendQueued(){if(!Q.list().length)return;var me='';try{me=localStorage.getItem('nara-driver-id')||''}catch(e){}Q.flush(me).then(function(f){if(f.sent.length||f.rejected.length)load()})}
+window.addEventListener('online',function(){if(Q.list().length)sendQueued();else load()});setInterval(sendQueued,15000);
 $('nsend').onclick=function(){var t=$('ntext').value.trim();if(!t)return;$('nsend').disabled=true;
   api('POST','/api/driver/note',token?{token:token,text:t}:{orderId:oid,text:t}).then(function(j){$('nsend').disabled=false;var m=$('nmsg');if(j.ok){O.driverNotes=j.notes;$('ntext').value='';renderNotes();m.className='msg ok';m.textContent=D.saved}else{m.className='msg';m.textContent=j.error||D.fail}})};
 // 🎤 Spracheingabe (Browser-Diktat; Audio geht an den Browser-Anbieter)
@@ -151,9 +195,10 @@ else mic.onclick=function(){
   k.addEventListener('touchstart',down,{passive:true});window.addEventListener('touchmove',move,{passive:true});window.addEventListener('touchend',up);
   k.addEventListener('mousedown',down);window.addEventListener('mousemove',move);window.addEventListener('mouseup',up);
   function getPos(cb){var done=false;function go(v){if(!done){done=true;cb(v)}}try{navigator.geolocation.getCurrentPosition(function(p){go({lat:p.coords.latitude,lng:p.coords.longitude,accuracy:p.coords.accuracy})},function(){go({})},{enableHighAccuracy:true,maximumAge:30000,timeout:4000})}catch(e){go({})}setTimeout(function(){go({})},4500)}
-  function finish(){getPos(function(pos){var body={orderId:O.id};if(pos.lat!=null){body.lat=pos.lat;body.lng=pos.lng;body.accuracy=pos.accuracy}api('POST','/api/driver/delivered',body).then(function(j){
-    if(j.__ok){s.classList.add('done');$('slideTx').textContent=D.done;if(navigator.vibrate)navigator.vibrate([60,40,120]);var p=document.createElement('div');p.className='party';p.textContent='🎉';document.body.appendChild(p);setTimeout(function(){p.remove();load()},1400)}
-    else{k.style.transform='none';var m=$('nmsg');m.className='msg';m.textContent=j.error||D.fail;window.scrollTo(0,document.body.scrollHeight)}})})}
+  function finish(){var at=new Date().toISOString();getPos(function(pos){var body={orderId:O.id,at:at};try{body.driverId=localStorage.getItem('nara-driver-id')||''}catch(e){}if(pos.lat!=null){body.lat=pos.lat;body.lng=pos.lng;body.accuracy=pos.accuracy}Q.deliver(body).then(function(j){
+    if(j.state==='RETRY'){k.style.transform='none';render()}
+    else if(j.state==='SENT'){s.classList.add('done');$('slideTx').textContent=D.done;if(navigator.vibrate)navigator.vibrate([60,40,120]);var p=document.createElement('div');p.className='party';p.textContent='🎉';document.body.appendChild(p);setTimeout(function(){p.remove();load()},1400)}
+    else{k.style.transform='none';var m=$('nmsg');m.className='msg';m.textContent=j.code==='ORDER_CANCELLED'?D.cxl+' – '+D.cxlS:(j.error||D.fail);window.scrollTo(0,document.body.scrollHeight);if(j.code==='ORDER_CANCELLED')load()}})})}
 })();
 })();
 </script><script src="flamo-home.js?v=20261031a" defer></script></body></html>

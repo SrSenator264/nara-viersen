@@ -9,5 +9,5 @@ test('server hat naraEnsureDeliveryQr und nutzt es beim Import',()=>{
 });
 test('scan liefert Hinweise und CASH für Barzahlung',()=>{
   assert.match(src,/notes:\[delivery\.notes,order\.remarks\]/);
-  assert.match(src,/paymentStatus:\(\['CASH','OPEN'\]\.includes/);
+  assert.match(src,/paymentStatus:pay\.state/); // Regeln: tests/driver-offline.test.js
 });

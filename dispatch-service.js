@@ -7,6 +7,7 @@ const engine = require('./dispatch-engine.js');
 const kitchen = require('./kitchen.js');
 const learning = require('./dispatch-learning.js');
 const prep = require('./prep-learning.js');
+const { grossOf } = require('./payment-logic.js');
 
 const DEFAULT_SHOP = { lat: 51.2556, lng: 6.3936, address: 'Gereonstraße 1, 41747 Viersen' };
 const CLOSED = new Set(['COMPLETED', 'CANCELLED', 'STORNIERT', 'DONE']);
@@ -44,6 +45,14 @@ function pointOf(o, cache) {
 
 const isDelivery = o => str(o.type || o.orderType).toLowerCase() === 'delivery';
 const delivered = (o, now = Date.now()) => kitchen.isClosedForOps(o, now);
+
+// طلب انلغى (وما انسلّم قبل): السائق لازم يشوفه "ملغي" وما بيوقّف الجولة. المصحّح (correctedBy) مو إلغاء: الأكل نفسه لسا لازم يوصل.
+const isCancelled = o => !!o && !o.deliveredAt && (str(o.status).toUpperCase() === 'CANCELLED' || (str(o.status).toUpperCase() === 'STORNIERT' && !o.correctedBy));
+// الجولة خلصت: كل طلب انسلّم أو انلغى (أو ما عاد موجود)
+function routeDone(data, route) {
+  const known = (route.orderIds || []).map(id => (data.orders || []).find(x => String(x.id) === String(id))).filter(Boolean);
+  return known.length > 0 && known.every(o => !!o.deliveredAt || isCancelled(o));
+}
 
 function shopOf(data) {
   const s = (data.settings && data.settings.restaurantLocation) || {};
@@ -189,7 +198,7 @@ function recomputeEtas(data, route, now) {
   const tm = travelModel(data, now), cache = data.geocodeCache || {}, shop = shopOf(data);
   let t = Date.parse(now) + tm.cfg.handoverMin * MIN, at = shop; const etas = {};
   for (const id of route.orderIds) {
-    const o = findOrder(data, id), p = o && pointOf(o, cache);
+    const o = findOrder(data, id), p = o && !isCancelled(o) && pointOf(o, cache);
     if (p) { t += tm.travel(at, p) * MIN; at = p; }
     etas[String(id)] = new Date(t).toISOString(); t += (tm.model.stopMin || tm.cfg.stopMin) * MIN;
   }
@@ -317,8 +326,18 @@ function startRoute(data, routeId, user, now = new Date().toISOString()) {
   const r = routeFor(data, routeId, user);
   if (r.completedAt) throw err(409, 'الجولة خالصة');
   if (!r.startedAt) { r.startedAt = now; r.status = 'STARTED'; r.updatedAt = now; }
-  for (const o of data.orders || []) if (o.deliveryRouteId === r.id) { o.outAt ??= now; o.liveStage = 'HANDOVER'; o.updatedAt = now; }
+  for (const o of data.orders || []) if (o.deliveryRouteId === r.id && !isCancelled(o)) { o.outAt ??= now; o.liveStage = 'HANDOVER'; o.updatedAt = now; }
   return r;
+}
+
+// وقت التسليم الحقيقي لكبسة انحفظت بالموبايل بدون نت: مو بالمستقبل، مو أقدم من 12 ساعة، ومو قبل ما تطلع الجولة
+const LATE_MAX_MS = 12 * 60 * MIN;
+function deliveredTime(data, orderId, at, now = new Date().toISOString()) {
+  const t = Date.parse(str(at)), n = Date.parse(now);
+  if (!Number.isFinite(t) || t >= n || n - t > LATE_MAX_MS) return now;
+  const o = findOrder(data, orderId), r = o && (data.deliveryRoutes || []).find(x => x.id === o.deliveryRouteId);
+  const from = r ? Date.parse(r.startedAt || r.createdAt) : NaN;
+  return new Date(Number.isFinite(from) ? Math.max(t, Math.min(from, n)) : t).toISOString();
 }
 
 // تسليم طلب: بيتسجّل الوقت والمكان، والبرنامج بيتعلّم من المشوار
@@ -326,6 +345,7 @@ function deliverStop(data, orderId, user, pos, now = new Date().toISOString()) {
   const o = (data.orders || []).find(x => String(x.id) === String(orderId));
   if (!o || !o.deliveryRouteId) throw err(404, 'الطلب مو بجولة');
   const r = routeFor(data, o.deliveryRouteId, user);
+  if (isCancelled(o)) throw Object.assign(err(409, 'الطلب ملغي'), { code: 'ORDER_CANCELLED' });
   if (!r.startedAt) startRoute(data, r.id, user, now);
   if (o.deliveredAt) return { route: r, order: o, learned: null };
   o.deliveredAt = now; o.liveStage = 'DONE'; o.assignmentStatus = 'DELIVERED'; o.updatedAt = now;
@@ -341,7 +361,7 @@ function deliverStop(data, orderId, user, pos, now = new Date().toISOString()) {
     const actualMin = (Date.parse(now) - startT) / MIN;
     learned = learning.record(data, { zone: zoneOf(o), estMin: tm.base(from, to), actualMin, km: engine.haversineKm(from, to), driverId: r.employeeId, at: now });
   }
-  if ((r.orderIds || []).every(id => { const x = (data.orders || []).find(y => String(y.id) === String(id)); return !x || x.deliveredAt; })) { r.allDeliveredAt = now; r.updatedAt = now; }
+  if (routeDone(data, r)) { r.allDeliveredAt = now; r.updatedAt = now; }
   return { route: r, order: o, learned };
 }
 
@@ -366,11 +386,37 @@ function paidOnline(o) {
   return method === 'ONLINE' || str(o.paymentStatus).toUpperCase() === 'PAID_ON_PLATFORM' || !!(o.payment && o.payment.paid === true);
 }
 
+// شو لازم ياخد السائق من الزبون: PAID (ولا شي) / CASH (dueCents) / UNKNOWN (المنصة ما قالت كيف اندفع)
+// المدفوع بالبطاقة عالكاشير بينحسم. الكاش المسجّل عالكاشير ما بينحسم: ممكن يكون السائق هو اللي رح يقبضه.
+function driverPayment(data, o) {
+  const method = str((o.payment && o.payment.method) || o.paymentMethod).toUpperCase();
+  const source = kitchen.sourceOf(o), own = source === 'NARA' && !o.externalOrderCode && !/^SIDES/i.test(str(o.source));
+  const gross = own ? grossOf(o) || Number(o.totalCents) || Number(o.amountCents) || 0 : Number(o.cashDueCents) || Number(o.totalCents) || Number(o.amountCents) || grossOf(o);
+  const total = Math.max(0, gross - Math.max(0, Number(o.billDiscount && o.billDiscount.amountCents) || 0));
+  if (paidOnline(o) || str(o.paymentStatus).toUpperCase() === 'PAID' || (method !== 'CASH' && /^(PAID_ON_PLATFORM|TRANSFER_PAID)$/.test(str(o.externalPaymentStatus).toUpperCase()))) return { state: 'PAID', dueCents: 0, totalCents: total, partPaid: false };
+  const card = (data.payments || []).filter(p => p && p.status === 'COMPLETED' && String(p.orderId) === String(o.id))
+    .flatMap(p => (Array.isArray(p.paymentLines) && p.paymentLines.length ? p.paymentLines : [{ method: p.method, amountCents: p.amountCents }]))
+    .reduce((s, l) => s + (str(l.method).toUpperCase() === 'CARD' ? Number(l.amountCents) || 0 : 0), 0);
+  const due = Math.max(0, total - card);
+  if (card > 0 && due === 0) return { state: 'PAID', dueCents: 0, totalCents: total, partPaid: false };
+  const known = own || source === 'WEB' || method === 'CASH';
+  return { state: known ? 'CASH' : 'UNKNOWN', dueCents: due, totalCents: total, partPaid: card > 0 };
+}
+
+// مرحلة الطلب من جهة السائق (status تبع الطلب بيحكي عن الدفع، مو عن التسليم)
+function driverStage(data, o) {
+  if (o.deliveredAt) return 'DELIVERED';
+  if (isCancelled(o)) return 'CANCELLED';
+  const r = o.deliveryRouteId && (data.deliveryRoutes || []).find(x => x.id === o.deliveryRouteId);
+  return r && r.startedAt && r.status !== 'CANCELLED' ? 'OUT' : 'ACCEPTED';
+}
+
 // إثبات تسليم بالصورة: الطلب مدفوع أونلاين وما حدا فتح الباب
 function proofDelivery(data, orderId, user, { file, pos }, now = new Date().toISOString()) {
   const o = (data.orders || []).find(x => String(x.id) === String(orderId));
   if (!o || !o.deliveryRouteId) throw err(404, 'الطلب مو بجولة');
   routeFor(data, o.deliveryRouteId, user);
+  if (isCancelled(o)) throw Object.assign(err(409, 'الطلب ملغي'), { code: 'ORDER_CANCELLED' });
   if (!paidOnline(o)) throw err(409, 'الصورة بس للطلبات المدفوعة أونلاين. طلب الكاش لازم ينسلّم باليد.');
   o.deliveryProof = { file, at: now, by: user ? user.name : null, reason: 'NOT_HANDED_OVER', ...(pos && Number.isFinite(pos.lat) ? { lat: pos.lat, lng: pos.lng } : {}) };
   return deliverStop(data, orderId, user, pos, now);
@@ -382,13 +428,13 @@ function driverRoutes(data, driverId) {
   return openRoutes(data).filter(r => r.employeeId === driverId).map(r => {
     const stops = (r.orderIds || []).map(id => (data.orders || []).find(o => String(o.id) === String(id))).filter(Boolean).map(o => {
       const d = o.delivery || {}, kv = kitchen.kitchenView(o);
-      const cash = !paidOnline(o);
+      const pay = driverPayment(data, o), cancelled = isCancelled(o);
       return { orderId: o.id, code: kv.displayCode, source: kv.source, name: kv.customerName, phone: kv.phone, address: kv.address, city: kv.city || (plzAssumed(o) ? DEFAULT_CITY : ''), plzAssumed: plzAssumed(o), floor: kv.floor, canProof: paidOnline(o), proof: !!o.deliveryProof, doorState: o.doorPay ? o.doorPay.status : null,
-        notes: kv.notes, notesI18n: require('./note-translate.js').view(o, kv.notes), itemsCount: kv.items.reduce((s, i) => s + i.quantity, 0), cash, delivered: !!o.deliveredAt, etaAt: o.assignment && o.assignment.etaAt || null, ...(pointOf(o, cache) || {}) };
+        notes: kv.notes, notesI18n: require('./note-translate.js').view(o, kv.notes), itemsCount: kv.items.reduce((s, i) => s + i.quantity, 0), cash: pay.state === 'CASH', payCheck: pay.state === 'UNKNOWN', partPaid: pay.partPaid, cancelled, delivered: !!o.deliveredAt, etaAt: o.assignment && o.assignment.etaAt || null, ...(pointOf(o, cache) || {}) };
     });
-    return { routeId: r.id, roundId: r.id.slice(-4).toUpperCase(), status: r.status, startedAt: r.startedAt, allDelivered: stops.every(s => s.delivered), stops,
+    return { routeId: r.id, roundId: r.id.slice(-4).toUpperCase(), status: r.status, startedAt: r.startedAt, allDelivered: stops.every(s => s.delivered || s.cancelled), stops,
       // الجولة طالعة: الخريطة من مكان السائق الحالي (مو من المحل)
-      googleMapsUrl: engine.googleMapsLink(shopOf(data), stops.filter(s => !s.delivered && Number.isFinite(s.lat)), { fromHere: !!r.startedAt }) };
+      googleMapsUrl: engine.googleMapsLink(shopOf(data), stops.filter(s => !s.delivered && !s.cancelled && Number.isFinite(s.lat)), { fromHere: !!r.startedAt }) };
   });
 }
 
@@ -451,7 +497,8 @@ function optimizeOpenStops(data, route, from, now) {
   const cache = data.geocodeCache || {}, tm = travelModel(data, now), shop = shopOf(data);
   const stopMin = tm.model.stopMin || tm.cfg.stopMin;
   const ids = (route.orderIds || []).map(String), ord = ids.map(id => findOrder(data, id));
-  const done = ids.filter((id, i) => !ord[i] || ord[i].deliveredAt), open = ids.filter((id, i) => ord[i] && !ord[i].deliveredAt);
+  const closed = o => !o || !!o.deliveredAt || isCancelled(o);
+  const done = ids.filter((id, i) => closed(ord[i])), open = ids.filter((id, i) => !closed(ord[i]));
   const pts = new Map(open.map(id => [id, pointOf(findOrder(data, id), cache)]));
   const known = open.filter(id => pts.get(id)), unknown = open.filter(id => !pts.get(id));
   const start = from && Number.isFinite(Number(from.lat)) && Number.isFinite(Number(from.lng)) ? { lat: Number(from.lat), lng: Number(from.lng) } : shop;
@@ -487,7 +534,7 @@ function claimByScan(data, { code, pos }, user, now = new Date().toISOString()) 
   const cur = routeOfOrder(data, id);
   if (cur && cur.employeeId === me.id) return { already: true, orderId: o.id, code: orderCode, routeId: cur.id, stops: cur.orderIds.length };
   if (cur) throw claimErr(409, 'TAKEN', { orderCode, driverName: cur.employeeName || '' });
-  let route = openRoutes(data).filter(r => r.employeeId === me.id && !r.allDeliveredAt).pop();
+  let route = openRoutes(data).filter(r => r.employeeId === me.id && !routeDone(data, r)).pop();
   if (route && (route.orderIds || []).length >= 8) throw claimErr(409, 'FULL', { orderCode });
   if (!route) {
     data.deliveryRoutes ??= [];
@@ -512,4 +559,4 @@ async function geocode(address, fetchImpl = fetch) {
   return { lat: Number(j[0].lat), lng: Number(j[0].lon) };
 }
 
-module.exports = { DEFAULT_CITY, plzAssumed, DEFAULT_SHOP, shopOf, addressOf, addressKey, pointOf, buildInput, planFor, missingAddresses, geocode, activeDrivers, assignRoute, pushTargets, moveOrder, swapOrders, reorderStops, setOrderPref, setDriverPref, cancelRoute, startRoute, deliverStop, finishRoute, driverRoutes, travelModel, paidOnline, proofDelivery, findOrderByScan, claimByScan };
+module.exports = { isCancelled, routeDone, deliveredTime, driverPayment, driverStage, DEFAULT_CITY, plzAssumed, DEFAULT_SHOP, shopOf, addressOf, addressKey, pointOf, buildInput, planFor, missingAddresses, geocode, activeDrivers, assignRoute, pushTargets, moveOrder, swapOrders, reorderStops, setOrderPref, setDriverPref, cancelRoute, startRoute, deliverStop, finishRoute, driverRoutes, travelModel, paidOnline, proofDelivery, findOrderByScan, claimByScan };

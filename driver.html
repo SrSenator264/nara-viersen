@@ -48,27 +48,87 @@ main{padding:12px 12px 90px}
 .door{position:fixed;inset:0;z-index:20;background:#fff;color:#16202a;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:18px;text-align:center}
 .door.ok{background:#16a34a;color:#fff}.door .q{width:min(76vw,52vh,360px);aspect-ratio:1}.door .q svg{width:100%;height:100%;border:1px solid #e2e6ea;border-radius:12px}
 .door .amt{font-size:36px}.door .cd{font-size:22px;font-weight:900;direction:ltr}.door .st{font-weight:800;color:#6b7580}.door .big{width:min(360px,100%);margin:4px 0 0}
+.stop.cancelled{opacity:1;background:#fef2f2;border-inline-start:5px solid #dc2626}.stop.cancelled .num{background:#dc2626}.stop.cancelled .addr,.stop.cancelled .name{text-decoration:line-through;opacity:.6}
+.cxl{margin-top:8px;padding:10px;border-radius:10px;background:#dc2626;color:#fff;font-size:17px;font-weight:900;text-align:center}.wait{margin-top:6px;color:#b45309;font-weight:800}.pay.check{color:#b91c1c}
+#netbar{margin:10px 12px 0;padding:10px 12px;border-radius:12px;background:#7f1d1d;color:#fff;font-weight:800;font-size:14px;text-align:center}#netbar[hidden]{display:none}
 #msg{position:fixed;bottom:76px;left:16px;right:16px;background:#101820;color:#fff;padding:12px 14px;border-radius:12px;display:none;text-align:center;z-index:9}
 </style>
 <link rel="stylesheet" href="flamo-night.css?v=20261031b"><script src="flamo-night.js?v=20261031b"></script><link rel="stylesheet" href="flamo-font.css?v=20261109a"></head>
 <body>
 <header><h1 id="title">🛵</h1><span id="langsw"></span><span class="gps" id="gps">📍 …</span><span class="gps" id="pushst" hidden></span></header>
+<div id="netbar" role="status" hidden></div>
 <div id="scanbar" style="padding:12px 12px 0"><button class="big" id="scanbtn" style="margin:0;width:100%">📷 …</button></div>
 <main id="main" style="padding-top:4px"><div class="empty">…</div></main>
 <div id="msg"></div>
 <input type="file" id="cam" accept="image/*" capture="environment" hidden>
+<script id="driver-queue">
+// ===== كبسات "سلّمت" بدون نت: بتنحفظ بالموبايل وبتنبعت لما يرجع النت =====
+// نفس النص حرفياً بـ driver.html و delivery.html (ملف JS لحاله ما بيمر من الـ Tunnel). الاختبار: tests/driver-offline.test.js
+(function(w){
+  var KEY='nara-driver-queue',FOREIGN_MAX=48*3600000,mem=[],running=null;
+  function read(){try{var a=JSON.parse(w.localStorage.getItem(KEY)||'[]');return Array.isArray(a)?a:[]}catch(e){return mem}}
+  function write(a){mem=a;try{w.localStorage.setItem(KEY,JSON.stringify(a))}catch(e){}}
+  function has(id){return read().some(function(x){return String(x.orderId)===String(id)})}
+  function remove(id){write(read().filter(function(x){return String(x.orderId)!==String(id)}))}
+  // SENT = السيرفر أكّد · REJECT = السيرفر رفض (ملغي، مو إلك…) · RETRY = ما وصل، منجرّب بعدين
+  function post(it){
+    var ac=w.AbortController?new w.AbortController():null,to=setTimeout(function(){if(ac)ac.abort()},15000);
+    return Promise.resolve().then(function(){return w.fetch('/api/driver/delivered',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},cache:'no-store',signal:ac?ac.signal:undefined,body:JSON.stringify({orderId:it.orderId,at:it.at,lat:it.lat,lng:it.lng,accuracy:it.accuracy})})})
+      .then(function(r){return r.json().catch(function(){return null}).then(function(j){
+        if(j&&r.ok&&j.ok)return{state:'SENT'};
+        if(j&&r.status>=400&&r.status<500&&[401,408,429].indexOf(r.status)<0)return{state:'REJECT',error:j.error,code:j.code};
+        return{state:'RETRY',status:r.status};
+      })},function(){return{state:'RETRY',status:0}})
+      .then(function(x){clearTimeout(to);if(x.state!=='RETRY')remove(it.orderId);x.orderId=it.orderId;return x});
+  }
+  // منحفظ قبل ما نبعت: حتى لو انسكّر التطبيق بالنص ما بيضيع التسليم
+  function deliver(it){if(!has(it.orderId))write(read().concat([it]));return post(read().filter(function(x){return String(x.orderId)===String(it.orderId)})[0]||it)}
+  function flush(driverId){
+    if(running)return running;
+    var out={sent:[],rejected:[],offline:false};
+    var list=read().filter(function(x){
+      if(!x.driverId||!driverId||x.driverId===driverId)return true;
+      if(Date.now()-Date.parse(x.at)>FOREIGN_MAX)remove(x.orderId); // سائق تاني استعمل هالموبايل من زمان
+      return false;
+    });
+    running=list.reduce(function(p,it){return p.then(function(){
+      if(out.offline)return;
+      return post(it).then(function(r){if(r.state==='SENT')out.sent.push(r);else if(r.state==='REJECT')out.rejected.push(r);else if(!r.status)out.offline=true});
+    })},Promise.resolve()).then(function(){running=null;return out},function(){running=null;return out});
+    return running;
+  }
+  w.NARA_DRIVER_QUEUE={has:has,list:read,deliver:deliver,flush:flush};
+})(window);
+</script>
 <script>
 function capPlugin(n){var C=window.Capacitor||{};return typeof C.registerPlugin==='function'?C.registerPlugin(n):(C.Plugins&&C.Plugins[n])};
 
 (function(){
   const T={"de": {"noGeo": "📍 Handy kann keinen Standort", "needHttps": "📍 Standort braucht https", "gpsOn": "📍 Standort aktiv", "welcome": "Willkommen zurück ✅", "allowGps": "📍 Standort im Browser erlauben", "noSignal": "📍 Kein Signal", "none": "Gerade keine Aufträge für dich 👌", "auto": "Die Seite aktualisiert sich selbst", "round": "Tour", "leftOf": " offen von ", "start": "▶️ Tour starten", "back": "🏠 Zurück im Laden", "route": "🗺️ Route in Google Maps", "floor": "Etage", "cash": "💶 Bar · Betrag steht auf dem Beleg", "paid": "✓ Bezahlt – kein Geld nehmen", "navi": "🧭 Navi", "delivered": "✅ Zugestellt", "photo": "📷 Niemand da? Bestellung an der Tür fotografieren", "proofSaved": "📷 Foto-Nachweis gespeichert", "login": "Bitte anmelden", "offline": "Keine Verbindung zum Server", "imgFail": "Foto konnte nicht geöffnet werden", "sending": "📤 Foto wird gesendet…", "proofDone": "📷 Nachweis gespeichert, Auftrag zugestellt ✅", "done": "Erledigt ✅", "title": "🛵 Meine Aufträge", "doc": "Flamo · Fahrer", "door": "💳 Angekommen · per Überweisung zahlen", "doorScan": "Kunde scannt den Code und überweist", "doorWait": "Warte auf Zahlung …", "doorPaid": "Bezahlt", "doorCash": "💶 Stattdessen Bar kassieren", "doorClose": "Schließen", "doorOff": "Überweisung nicht verfügbar", "plz": "⚠️ PLZ fehlt – Viersen angenommen"}, "ar": {"noGeo": "📍 الجوال ما بيدعم الموقع", "needHttps": "📍 الموقع بيحتاج رابط https", "gpsOn": "📍 الموقع شغّال", "welcome": "أهلاً بالرجعة ✅", "allowGps": "📍 اسمح للموقع من إعدادات المتصفح", "noSignal": "📍 ما في إشارة", "none": "ما في طلبات إلك هلق 👌", "auto": "الصفحة بتتحدث لحالها", "round": "جولة", "leftOf": " باقي من ", "start": "▶️ بلّش الجولة", "back": "🏠 رجعت للمحل", "route": "🗺️ افتح الطريق بـ Google Maps", "floor": "طابق", "cash": "💶 كاش · المبلغ مكتوب على الفاتورة", "paid": "✓ مدفوع، لا تاخد مصاري", "navi": "🧭 الطريق", "delivered": "✅ سلّمت الطلب", "photo": "📷 ما حدا فتح؟ صوّر الطلب عند الباب", "proofSaved": "📷 انحفظت صورة الإثبات", "login": "سجّل دخول", "offline": "ما في اتصال بالسيرفر", "imgFail": "الصورة ما انفتحت", "sending": "📤 عم تنبعت الصورة…", "proofDone": "📷 انحفظ الإثبات وانسلّم الطلب ✅", "done": "تمام ✅", "title": "🛵 طلباتي", "doc": "Flamo · السواق", "door": "💳 وصلت · الدفع بالحوالة", "doorScan": "الزبون بيمسح الكود وبيحوّل", "doorWait": "عم نستنى الدفع …", "doorPaid": "اندفع", "doorCash": "💶 كاش بدل الحوالة", "doorClose": "سكّر", "doorOff": "الحوالة غير متوفرة", "plz": "⚠️ PLZ ناقص، افترضنا Viersen"}, "en": {"noGeo": "📍 Phone has no location", "needHttps": "📍 Location needs https", "gpsOn": "📍 Location on", "welcome": "Welcome back ✅", "allowGps": "📍 Allow location in browser settings", "noSignal": "📍 No signal", "none": "No orders for you right now 👌", "auto": "This page updates by itself", "round": "Round", "leftOf": " left of ", "start": "▶️ Start round", "back": "🏠 Back at the shop", "route": "🗺️ Open route in Google Maps", "floor": "Floor", "cash": "💶 Cash · amount is on the receipt", "paid": "✓ Paid – take no money", "navi": "🧭 Navigate", "delivered": "✅ Delivered", "photo": "📷 Nobody home? Photo the order at the door", "proofSaved": "📷 Photo proof saved", "login": "Please log in", "offline": "No connection to the server", "imgFail": "Photo could not be opened", "sending": "📤 Sending photo…", "proofDone": "📷 Proof saved, order delivered ✅", "done": "Done ✅", "title": "🛵 My orders", "doc": "Flamo · Driver", "door": "💳 Arrived · pay by transfer", "doorScan": "Customer scans the code and transfers", "doorWait": "Waiting for payment …", "doorPaid": "Paid", "doorCash": "💶 Collect cash instead", "doorClose": "Close", "doorOff": "Transfer not available", "plz": "⚠️ ZIP missing – assumed Viersen"}};
+  // بدون نت / إلغاء / دفع
+  const T2={"de":{"offBar":"📡 Kein Internet · Stand {t}. Deine Aufträge bleiben hier, App nicht schließen.","queued":"⏳ Gespeichert – wird gesendet, sobald wieder Internet da ist","cancelled":"❌ Storniert – nicht ausliefern","cancelNew":"❌ Storniert: {c}","payCheck":"⚠️ Zahlart nicht bekannt – bitte im Laden fragen","cashPart":"💶 Rest bar · ein Teil ist mit Karte bezahlt, Betrag unter Details","needNet":"📡 Dafür brauchst du Internet"},"ar":{"offBar":"📡 ما في نت · آخر تحديث {t}. طلباتك باقية هون، لا تسكّر التطبيق.","queued":"⏳ انحفظ، وبينبعت لحاله لما يرجع النت","cancelled":"❌ ملغي، لا توصّله","cancelNew":"❌ انلغى الطلب: {c}","payCheck":"⚠️ طريقة الدفع مو معروفة، اسأل المحل","cashPart":"💶 الباقي كاش · في جزء مدفوع بالبطاقة، المبلغ بالتفاصيل","needNet":"📡 هي بدها نت"},"en":{"offBar":"📡 No internet · as of {t}. Your orders stay here, do not close the app.","queued":"⏳ Saved – will be sent when you are back online","cancelled":"❌ Cancelled – do not deliver","cancelNew":"❌ Cancelled: {c}","payCheck":"⚠️ Payment method unknown – please ask the shop","cashPart":"💶 Rest in cash · part was paid by card, amount is in the details","needNet":"📡 This needs internet"}};
+  Object.keys(T2).forEach(k=>Object.assign(T[k],T2[k]));
+  const Q=window.NARA_DRIVER_QUEUE;
   const NL=window.NARA_LANG;const L=NL?NL.get():'de';const t=k=>(T[L]||T.de)[k]||T.de[k]||k;
   const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const hm=v=>{const d=new Date(v);return isNaN(d)?'':String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0')};
   const $=s=>document.querySelector(s);
-  let doorOk=false,doorT=null,routes=[],last=null,lastSent=0,wake=null,busy=false;
-  function toast(t){const m=$('#msg');m.textContent=t;m.style.display='block';clearTimeout(toast.h);toast.h=setTimeout(()=>m.style.display='none',3000)}
-  async function api(method,url,body){const r=await fetch(url,{method,headers:{'Content-Type':'application/json'},body:body?JSON.stringify(body):undefined,cache:'no-store'});const j=await r.json().catch(()=>({}));if(!r.ok)throw Error(j.error||r.status);return j}
+  let doorOk=false,doorT=null,routes=[],last=null,lastSent=0,wake=null,busy=false,again=false,lastOk=0,netDown=false,driverId='';
+  const cancelKnown={};
+  const doneS=s=>s.delivered||s.cancelled||Q.has(s.orderId); // خلص من جهة السائق (حتى لو لسا ما انبعت)
+  function toast(t,ms){const m=$('#msg');m.textContent=t;m.style.display='block';clearTimeout(toast.h);toast.h=setTimeout(()=>m.style.display='none',ms||3000)}
+  // خطأ شبكة (ما في رد، أو رد مو من سيرفرنا) = e.net، ونصّه دايماً بلغة السائق
+  const netErr=()=>Object.assign(Error(t('offline')),{net:true});
+  async function api(method,url,body,ms){
+    const ac=window.AbortController?new AbortController():null,to=setTimeout(()=>ac&&ac.abort(),ms||15000);
+    try{
+      let r,j;
+      try{r=await fetch(url,{method,headers:{'Content-Type':'application/json'},body:body?JSON.stringify(body):undefined,cache:'no-store',signal:ac?ac.signal:undefined});j=await r.json()}catch(e){if(!r||r.ok||r.status>=500)throw netErr();j={}}
+      if(!r.ok)throw Object.assign(Error(j.code==='ORDER_CANCELLED'?t('cancelled'):(j.error||r.status)),{status:r.status,code:j.code});
+      return j;
+    }finally{clearTimeout(to)}
+  }
+  function paintNet(down){netDown=down;const b=$('#netbar');b.hidden=!down;if(down)b.textContent=t('offBar').replace('{t}',lastOk?hm(lastOk):'—')}
 
   // الموقع: بيتبعت كل 15 ثانية طول ما الصفحة مفتوحة (بس وقت الشغل)
   function gps(state,text){const g=$('#gps');g.className='gps '+state;g.textContent=text}
@@ -103,22 +163,24 @@ function capPlugin(n){var C=window.Capacitor||{};return typeof C.registerPlugin=
     const m=$('#main');
     if(!routes.length){m.innerHTML='<div class="empty">'+t('none')+'<br><small>'+t('auto')+'</small></div>';return}
     m.innerHTML=routes.map(r=>{
-      const left=r.stops.filter(s=>!s.delivered);
+      const left=r.stops.filter(s=>!doneS(s));
       const head='<div class="rh"><b>'+t('round')+' '+esc(r.roundId)+'</b><span>'+left.length+t('leftOf')+r.stops.length+'</span></div>';
-      const action=!r.startedAt?'<button class="big" data-start="'+esc(r.routeId)+'">'+t('start')+'</button>'
-        :r.allDelivered?'<button class="big sec" data-finish="'+esc(r.routeId)+'">'+t('back')+'</button>'
+      const action=!left.length?'<button class="big sec" data-finish="'+esc(r.routeId)+'">'+t('back')+'</button>'
+        :!r.startedAt?'<button class="big" data-start="'+esc(r.routeId)+'">'+t('start')+'</button>'
         :(r.googleMapsUrl?'<a class="big sec" target="_blank" rel="noopener" href="'+esc(r.googleMapsUrl)+'">'+t('route')+'</a>':'');
       const stops=r.stops.map((s,i)=>{
         const addr=[s.address,s.city].filter(Boolean).join(', ');
         const nav=Number.isFinite(s.lat)?'https://www.google.com/maps/dir/?api=1&destination='+s.lat+','+s.lng+'&travelmode=driving':'https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(addr);
-        return '<div class="stop'+(s.delivered?' done':'')+'"><div class="top"><span class="num">'+(s.delivered?'✓':i+1)+'</span><span class="code">'+esc(s.code)+'</span>'+(s.source!=='NARA'?'<span class="src '+esc(s.source)+'">'+esc(String(s.source).replace('_',' '))+'</span>':'')+'<span class="eta">'+(s.etaAt&&!s.delivered?'~'+hm(s.etaAt):'')+'</span></div>'
+        const wait=!s.delivered&&!s.cancelled&&Q.has(s.orderId),dn=s.delivered||wait,live=!dn&&!s.cancelled;
+        return '<div class="stop'+(s.cancelled?' cancelled':dn?' done':'')+'"><div class="top"><span class="num">'+(s.cancelled?'✕':dn?'✓':i+1)+'</span><span class="code">'+esc(s.code)+'</span>'+(s.source!=='NARA'?'<span class="src '+esc(s.source)+'">'+esc(String(s.source).replace('_',' '))+'</span>':'')+'<span class="eta">'+(s.etaAt&&live?'~'+hm(s.etaAt):'')+'</span></div>'+(s.cancelled?'<div class="cxl">'+t('cancelled')+'</div>':'')
           +(s.name?'<div class="name"><bdi>'+esc(s.name)+'</bdi></div>':'')
           +'<div class="addr"><a href="'+esc(nav)+'" target="_blank" rel="noopener"><bdi dir="ltr">'+esc(addr||'—')+'</bdi></a>'+(s.floor?' · '+t('floor')+' <bdi>'+esc(s.floor)+'</bdi>':'')+'</div>'+(s.plzAssumed?'<div style="color:#ffb020;font-weight:700;font-size:13px;margin-top:2px">'+t('plz')+'</div>':'')
           +(s.phone?'<div><a class="tel" href="tel:'+esc(String(s.phone).replace(/\s/g,''))+'">☎ <bdi dir="ltr">'+esc(s.phone)+'</bdi></a></div>':'')
           +(s.notes?(()=>{const tr=(s.notesI18n&&(L==='en'||L==='ar'))?s.notesI18n[L]:'';return tr&&tr!==s.notes?'<div class="note"><bdi>'+esc(tr)+'</bdi><div class="orig"><bdi>'+esc(s.notes)+'</bdi></div></div>':'<div class="note"><bdi>'+esc(s.notes)+'</bdi></div>'})():'')
-          +'<div class="pay '+(s.cash?'cash':'paid')+'">'+(s.cash?t('cash'):t('paid'))+'</div>'
-          +(s.cash&&doorOk&&!s.delivered&&r.startedAt?'<button class="doorb" data-door="'+esc(s.orderId)+'">'+t('door')+'</button>':'')
-          +(!s.delivered&&r.startedAt?'<div class="acts"><a class="nav" href="'+esc(nav)+'" target="_blank" rel="noopener">'+t('navi')+'</a><button class="deliver" data-deliver="'+esc(s.orderId)+'">'+t('delivered')+'</button></div>'
+          +(s.cancelled?'':'<div class="pay '+(s.payCheck?'check':s.cash?'cash':'paid')+'">'+(s.payCheck?t('payCheck'):s.cash?t(s.partPaid?'cashPart':'cash'):t('paid'))+'</div>')
+          +(wait?'<div class="wait">'+t('queued')+'</div>':'')
+          +(s.cash&&!s.partPaid&&doorOk&&live&&r.startedAt?'<button class="doorb" data-door="'+esc(s.orderId)+'">'+t('door')+'</button>':'')
+          +(live&&r.startedAt?'<div class="acts"><a class="nav" href="'+esc(nav)+'" target="_blank" rel="noopener">'+t('navi')+'</a><button class="deliver" data-deliver="'+esc(s.orderId)+'">'+t('delivered')+'</button></div>'
             +(s.canProof?'<button class="photo" data-proof="'+esc(s.orderId)+'">'+t('photo')+'</button>':''):'')
           +(s.proof?'<div class="proofok">'+t('proofSaved')+'</div>':'')+'<div class="acts"><a class="nav" href="delivery.html?orderId='+encodeURIComponent(s.orderId)+'">📋 '+({de:'Details & Notizen',ar:'تفاصيل وملاحظات',en:'Details & notes'}[L]||'Details')+'</a></div></div>';
       }).join('');
@@ -126,18 +188,31 @@ function capPlugin(n){var C=window.Capacitor||{};return typeof C.registerPlugin=
     }).join('');
   }
   async function load(){
-    if(busy)return;busy=true;
-    try{const j=await api('GET','/api/driver/routes');const before=routes.length;routes=j.routes||[];doorOk=!!j.doorOk;render();window.naraNewOrderCheck&&window.naraNewOrderCheck(routes)}
-    catch(e){$('#main').innerHTML='<div class="empty">'+esc(e.message==='401'?t('login'):t('offline'))+'</div>'}
-    finally{busy=false}
+    if(busy){again=true;return}busy=true;
+    try{
+      // أول شي التسليمات المحفوظة، وبعدها منجيب القائمة
+      if(Q.list().length){const f=await Q.flush(driverId);if(f.rejected.length)toast(f.rejected.map(x=>x.code==='ORDER_CANCELLED'?t('cancelled'):(x.error||'')).join(' · '),8000);if(f.offline)throw netErr()}
+      const j=await api('GET','/api/driver/routes');routes=j.routes||[];doorOk=!!j.doorOk;driverId=j.driverId||'';try{localStorage.setItem('nara-driver-id',driverId)}catch(e){}
+      lastOk=Date.now();paintNet(false);render();noteCancelled();window.naraNewOrderCheck&&window.naraNewOrderCheck(routes)
+    }catch(e){
+      if(e.status===401){routes=[];paintNet(false);$('#main').innerHTML='<div class="empty">'+esc(t('login'))+'</div>'}
+      else if(lastOk){paintNet(true);render()} // ما في نت: الطلبات بتضل ظاهرة متل ما هي
+      else $('#main').innerHTML='<div class="empty">'+esc(t('offline'))+'</div>';
+    }finally{busy=false;if(again){again=false;setTimeout(load,0)}}
   }
+  // طلب كان شغّال وانلغى: تنبيه مرة وحدة
+  function noteCancelled(){
+    const codes=[];for(const r of routes)for(const s of r.stops){if(s.cancelled&&cancelKnown[s.orderId]===false)codes.push(s.code);cancelKnown[s.orderId]=!!s.cancelled}
+    if(codes.length){toast(t('cancelNew').replace('{c}',codes.join(', ')),10000);if(navigator.vibrate)navigator.vibrate([400,150,400])}
+  }
+  window.addEventListener('online',()=>load());
   // صورة الإثبات: بتتصغّر على الجوال (أقصى 1280px) قبل ما تنبعت
   let proofFor=null;
   function shrink(file){return new Promise((ok,bad)=>{const img=new Image(),url=URL.createObjectURL(file);img.onload=()=>{const k=Math.min(1,1280/Math.max(img.width,img.height)),c=document.createElement('canvas');c.width=Math.round(img.width*k);c.height=Math.round(img.height*k);c.getContext('2d').drawImage(img,0,0,c.width,c.height);URL.revokeObjectURL(url);ok(c.toDataURL('image/jpeg',0.72))};img.onerror=()=>bad(Error(t('imgFail')));img.src=url})}
   $('#cam').addEventListener('change',async()=>{
     const f=$('#cam').files&&$('#cam').files[0];$('#cam').value='';if(!f||!proofFor)return;
     toast(t('sending'));
-    try{const image=await shrink(f);await api('POST','/api/driver/proof',{orderId:proofFor,image,...(last||{})});toast(t('proofDone'));if(navigator.vibrate)navigator.vibrate(80)}
+    try{const image=await shrink(f);await api('POST','/api/driver/proof',{orderId:proofFor,image,...(last||{})},90000);toast(t('proofDone'));if(navigator.vibrate)navigator.vibrate(80)}
     catch(err){toast(err.message)}
     proofFor=null;await load();
   });
@@ -159,14 +234,19 @@ function capPlugin(n){var C=window.Capacitor||{};return typeof C.registerPlugin=
     if(e.target.closest('[data-dcash]')){const id=($('#door')||{dataset:{}}).dataset.oid;try{await api('POST','/api/driver/door-pay',{orderId:id,action:'cash'})}catch(err){toast(err.message)}closeDoor()}
   });
   $('#main').addEventListener('click',async e=>{
+    if(netDown&&e.target.closest('a[href^="delivery.html"]')){e.preventDefault();toast(t('needNet'));return} // بدون نت كانت الصفحة بتروح وما بترجع
     const dr=e.target.closest('[data-door]');if(dr){openDoor(dr.dataset.door);return}
     const pf=e.target.closest('[data-proof]');if(pf){proofFor=pf.dataset.proof;$('#cam').click();return}
     const st=e.target.closest('[data-start]'),dl=e.target.closest('[data-deliver]'),fn=e.target.closest('[data-finish]');
     if(!st&&!dl&&!fn)return;const b=st||dl||fn;b.disabled=true;
     try{
       if(st){await api('POST','/api/driver/start',{routeId:st.dataset.start,...(last||{})});keepAwake();const r=routes.find(x=>x.routeId===st.dataset.start);if(r&&r.googleMapsUrl)window.open(r.googleMapsUrl,'_blank')}
-      if(dl){await api('POST','/api/driver/delivered',{orderId:dl.dataset.deliver,...(last||{})});toast(t('done'));if(navigator.vibrate)navigator.vibrate(80)}
-      if(fn){await api('POST','/api/driver/finish',{routeId:fn.dataset.finish,...(last||{})});toast(t('welcome'))}
+      if(dl){
+        const p=Q.deliver({orderId:dl.dataset.deliver,driverId,at:new Date().toISOString(),...(last||{})});render();
+        const r=await p;toast(r.state==='SENT'?t('done'):r.state==='RETRY'?t('queued'):r.code==='ORDER_CANCELLED'?t('cancelled'):(r.error||t('offline')),r.state==='SENT'?3000:6000);
+        if(navigator.vibrate)navigator.vibrate(80);
+      }
+      if(fn){if(Q.list().length)await Q.flush(driverId);await api('POST','/api/driver/finish',{routeId:fn.dataset.finish,...(last||{})});toast(t('welcome'))}
     }catch(err){toast(err.message)}
     await load();
   });
@@ -268,7 +348,7 @@ function capPlugin(n){var C=window.Capacitor||{};return typeof C.registerPlugin=
     pop.classList.add('on');try{vid.currentTime=0;var p=vid.play();if(p&&p.catch)p.catch(function(){})}catch(e){}
     ring();notify(codes);clearInterval(loopT);var n=0;loopT=setInterval(function(){n++;document.title=(n%2?'🔔 ':'')+X[0];if(n%8===0&&n<=48)ring();if(n>48){clearInterval(loopT)}},1500);}
   window.naraNewOrderCheck=function(routes){
-    var fresh=[];(routes||[]).forEach(function(r){(r.stops||[]).forEach(function(s){var k=String(s.orderId);if(!s.delivered&&!seen[k]){seen[k]=Date.now();fresh.push(s.code||k)}})});
+    var fresh=[];(routes||[]).forEach(function(r){(r.stops||[]).forEach(function(s){var k=String(s.orderId);if(!s.delivered&&!s.cancelled&&!seen[k]){seen[k]=Date.now();fresh.push(s.code||k)}})});
     persist();first=false;if(fresh.length)show(fresh);
   };
   if('serviceWorker' in navigator){try{navigator.serviceWorker.register('sw.js').catch(function(){})}catch(e){}}
