@@ -1,5 +1,5 @@
 # Erzeugt EINMALIG den Signatur-Schluessel der Flamo Fahrer-App. Nur der Inhaber fuehrt das aus.
-# Schluessel und Passwort bleiben auf diesem PC (Dokumente\Flamo-App-Schluessel) und kommen nie in Git oder in einen Chat.
+# Schluessel und Passwort liegen in Dokumente\Flamo-App-Schluessel (bei OneDrive-Dokumenten also auch im eigenen OneDrive) und kommen nie in Git oder in einen Chat.
 # Ohne diesen Schluessel kann die App nie wieder aktualisiert werden: Ordner bitte zusaetzlich auf einen USB-Stick kopieren.
 param([string]$Dir = (Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'Flamo-App-Schluessel'), [switch]$NoOpen)
 $ErrorActionPreference = 'Stop'

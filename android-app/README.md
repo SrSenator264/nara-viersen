@@ -15,7 +15,7 @@ Hinweis: "Force stop" in den Android-Einstellungen blockiert FCM (Android-Verhal
 
 ## Signatur (einmalig, nur der Inhaber)
 `android-app/make-key.ps1` ausfuehren -> Text liegt in der Zwischenablage -> GitHub-Secret `ANDROID_SIGNING`.
-Der Schluessel liegt unter `Dokumente\Flamo-App-Schluessel` (Sicherung auf USB-Stick!). Geht er verloren, muessen alle Fahrer die App neu installieren.
+Der Schluessel liegt unter `Dokumente\Flamo-App-Schluessel` (Sicherung auf USB-Stick! Liegt "Dokumente" in OneDrive, wird der Ordner auch dorthin gesichert). Geht er verloren, muessen alle Fahrer die App neu installieren.
 
 ## Neue APK veroeffentlichen
 1. `version` in `package.json` erhoehen (1.2.3 -> versionCode 10203) und pushen. GitHub Actions baut, signiert und legt
