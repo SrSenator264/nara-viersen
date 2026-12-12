@@ -162,11 +162,25 @@
       html += '<div class="fn-lang" role="group">' + OK.map(c => `<button type="button" data-l="${c}" class="${c === lang() ? 'on' : ''}">${c === 'ar' ? 'ع' : c.toUpperCase()}</button>`).join('') + '</div>';
       if (u) html += `<button type="button" class="fn-out">${esc(tr(T.logout))}</button>`;
       html += '</div>';
+      const top = side.scrollTop;
       side.innerHTML = html;
+      side.scrollTop = top; // Neuzeichnen (Anmeldung, Sprache) lässt die Liste stehen
       side.setAttribute('dir', lang() === 'ar' ? 'rtl' : 'ltr');
       side.querySelectorAll('.fn-lang button').forEach(b => b.onclick = () => setLang(b.dataset.l));
       const out = side.querySelector('.fn-out'); if (out) out.onclick = () => { try { NARA_AUTH.logout(); } catch (e) { /* ignore */ } };
       side.querySelectorAll('.fn-link').forEach(a => a.addEventListener('click', () => { remember(a.getAttribute('href')); close(); }));
+    }
+
+    // Seitenleiste merkt sich ihre Position über den Seitenwechsel; der aktuelle Punkt ist immer sichtbar
+    function keepScroll() {
+      const KEY = 'flamo-nav-scroll';
+      try { side.scrollTop = Number(sessionStorage.getItem(KEY)) || 0; } catch (e) { /* ignore */ }
+      const cur = side.querySelector('.fn-link.current');
+      if (cur) {
+        const y = cur.offsetTop, h = cur.offsetHeight;
+        if (y < side.scrollTop + 8 || y + h > side.scrollTop + side.clientHeight - 8) side.scrollTop = y - side.clientHeight / 2;
+      }
+      side.addEventListener('scroll', () => { try { sessionStorage.setItem(KEY, String(Math.round(side.scrollTop))); } catch (e) { /* ignore */ } }, { passive: true });
     }
 
     function setLang(c) {
@@ -270,6 +284,7 @@
 
     const redraw = () => { renderSide(); renderBar(); };
     redraw(); ping();
+    keepScroll();
     window.addEventListener('hashchange', redraw);
     window.addEventListener('nara-lang', redraw);
     window.addEventListener('nara-language-changed', redraw);

@@ -1,5 +1,5 @@
 /* الحسابات ببساطة — 3 أرقام كبار، تنبيهات حمرا، كل شي واضح */
-:root { --bg: #f4f6fb; --card: #fff; --ink: #1f2937; --mute: #6b7280; --line: #e5e7eb; }
+:root { --bg: #f6f3ee; --card: #fff; --ink: #1f2421; --mute: #646b66; --line: #e6e1d9; }
 * { box-sizing: border-box; }
 html, body { margin: 0; background: var(--bg); color: var(--ink); font-family: system-ui, "Segoe UI", Tahoma, Arial, sans-serif; }
 .as-page { max-width: 960px; margin: 0 auto; padding: 12px 14px 40px; }
@@ -7,12 +7,12 @@ html, body { margin: 0; background: var(--bg); color: var(--ink); font-family: s
 .as-brand img { height: 36px; display: block; }
 .as-head h1 { font-size: 22px; margin: 0; flex: 1; }
 .as-head-actions { display: flex; gap: 8px; align-items: center; }
-.as-btn { display: inline-flex; align-items: center; justify-content: center; min-height: 52px; padding: 10px 20px; border: 0; border-radius: 14px; background: #2563eb; color: #fff; font: inherit; font-size: 17px; font-weight: 700; cursor: pointer; text-decoration: none; }
+.as-btn { display: inline-flex; align-items: center; justify-content: center; min-height: 52px; padding: 10px 20px; border: 0; border-radius: 14px; background: #e3431a; color: #fff; font: inherit; font-size: 17px; font-weight: 700; cursor: pointer; text-decoration: none; }
 .as-btn.ghost { background: #fff; color: var(--ink); border: 2px solid var(--line); }
 .as-btn.sm { min-height: 38px; padding: 6px 12px; font-size: 14px; }
 .as-tabs { display: flex; gap: 8px; margin-bottom: 14px; flex-wrap: wrap; }
 .as-tab { flex: 1; min-width: 110px; min-height: 52px; border-radius: 14px; border: 2px solid var(--line); background: #fff; font: inherit; font-size: 17px; font-weight: 700; cursor: pointer; }
-.as-tab.on { background: #1f2937; color: #fff; border-color: #1f2937; }
+.as-tab.on { background: #1f2421; color: #fff; border-color: #1f2421; }
 .as-three { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
 .as-big { border-radius: 20px; padding: 18px; color: #fff; display: flex; flex-direction: column; gap: 4px; box-shadow: 0 4px 18px #0000001a; }
 .as-big .ico { width: 40px; height: 40px; }

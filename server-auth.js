@@ -299,20 +299,36 @@ function create({ readAdminData, writeAdminData, reply, adminId, dir, plog }) {
 
   const NAV_SKIP = new Set(['driver.html', 'delivery.html', 'nara-app.html', 'join.html', 'pay.html']);
 
+  // Gemeinsames Aussehen + Seitenübergänge (flamo-ui.css / flamo-ui.js).
+  // UI_SKIP: Fahrerseiten laufen über den Tunnel mit fester Pfadliste (tunnel/config.example.yml) → keine Zusatzdateien.
+  // UI_OWN: Seiten mit eigener Farbwelt (dunkle Küche, Kasse, Comic-Anleitungen) → nur Übergänge, keine gemeinsamen Farben.
+  const UI_SKIP = new Set(['driver.html', 'delivery.html', 'join.html', 'pay.html']);
+  const UI_OWN = new Set(['kasse.html', 'kitchen.html', 'anleitung.html', 'menu-anleitung.html']);
+
   // شاشة الدخول بتنحقن بالصفحات المحمية
   function inject(pathname, html) {
     const name = pathname.replace(/^\//, '');
     const roles = A.PAGE_ROLES[name];
     if (!roles) return html;
+    if (!UI_SKIP.has(name)) html = injectUi(name, html);
     let v = '0'; try { v = String(Math.floor(fs.statSync(path.join(__dirname, 'nara-auth.js')).mtimeMs)); } catch {}
     let tag = `<script src="/nara-auth.js?v=${v}" data-roles="${roles.join(',')}"></script>`;
     // Flamo-Navigation (Seitenleiste, Zurück, Suche) — überall außer Fahrer-/Kundenseiten mit eigener Oberfläche
     if (!NAV_SKIP.has(name)) {
       const ver = f => { try { return String(Math.floor(fs.statSync(path.join(__dirname, f)).mtimeMs)); } catch { return '0'; } };
       const map = JSON.stringify(A.PAGE_ROLES).replace(/"/g, '&quot;');
-      tag += `<link rel="stylesheet" href="/flamo-nav.css?v=${ver('flamo-nav.css')}"><script src="/flamo-nav.js?v=${ver('flamo-nav.js')}" data-roles-map="${map}" defer></script>`;
+      // blocking="render": erst zeichnen, wenn die Leiste steht → kein Springen beim Seitenwechsel
+      tag += `<link rel="stylesheet" href="/flamo-nav.css?v=${ver('flamo-nav.css')}"><script src="/flamo-nav.js?v=${ver('flamo-nav.js')}" data-roles-map="${map}" defer blocking="render"></script>`;
     }
     return /<head[^>]*>/i.test(html) ? html.replace(/<head[^>]*>/i, m => m + tag) : tag + html;
+  }
+  // flamo-ui.css kommt ans Ende von <head> (muss die alten Seitenfarben überschreiben), flamo-ui.js davor.
+  function injectUi(name, html) {
+    const ver = f => { try { return String(Math.floor(fs.statSync(path.join(__dirname, f)).mtimeMs)); } catch { return '0'; } };
+    const attrs = ` data-page="${name.replace(/\.html$/, '')}" data-ui="${UI_OWN.has(name) ? 'own' : 'std'}"`;
+    const tag = `<script src="/flamo-ui.js?v=${ver('flamo-ui.js')}"></script><link rel="stylesheet" href="/flamo-ui.css?v=${ver('flamo-ui.css')}">`;
+    html = html.replace(/<html\b/i, m => m + attrs);
+    return /<\/head>/i.test(html) ? html.replace(/<\/head>/i, m => tag + m) : tag + html;
   }
 
   // Limiter-Maps aufräumen (server.js ruft das alle 10 min auf); gibt die Anzahl gelöschter Einträge zurück

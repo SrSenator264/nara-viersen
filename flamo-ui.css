@@ -1,0 +1,113 @@
+/* flamo-ui.css — EIN Aussehen für alle internen Seiten + weiche Seitenübergänge.
+   Vom Server ans Ende von <head> gesetzt (server-auth.js → injectUi), überschreibt deshalb die alten Seitenfarben.
+   html[data-page]  = jede interne Seite (außer Fahrerseiten)
+   html[data-ui=std] = Seiten mit gemeinsamen Farben · [data-ui=own] = Kasse, Küche, Anleitungen (eigene Farbwelt) */
+
+/* ───────── 1. Grundwerte ───────── */
+html[data-page]{
+  --fu-bg:#f6f3ee;--fu-card:#fff;--fu-ink:#1f2421;--fu-mute:#646b66;--fu-line:#e6e1d9;--fu-soft:#faf7f2;
+  --fu-brand:#e3431a;--fu-brand-dark:#c43712;--fu-tint:#fff1ea;--fu-ok:#16804a;--fu-bad:#c9302b;
+  --fu-r:16px;--fu-r-s:11px;
+  --fu-shadow:0 1px 2px #2a1d100d,0 6px 20px -8px #2a1d101f;
+  --fu-ease:cubic-bezier(.2,.8,.2,1);
+}
+/* Namen, die die Seiten schon benutzen → gleiche Werte überall */
+html[data-ui=std]{
+  --bg:var(--fu-bg);--paper:var(--fu-bg);--p:var(--fu-bg);--cream:var(--fu-bg);--ai-bg:var(--fu-bg);
+  --card:var(--fu-card);--panel:var(--fu-card);
+  --ink:var(--fu-ink);--tx:var(--fu-ink);--ai-ink:var(--fu-ink);
+  --mute:var(--fu-mute);--muted:var(--fu-mute);--mut:var(--fu-mute);--ai-muted:var(--fu-mute);
+  --line:var(--fu-line);--l:var(--fu-line);--ai-border:var(--fu-line);
+  --brand:var(--fu-brand);--accent:var(--fu-brand);--nara:var(--fu-brand);--fire:var(--fu-brand);--f:var(--fu-brand);--ai-blue:var(--fu-brand);
+  accent-color:var(--fu-brand);
+}
+/* .night / .nara-training (Tagesabschluss) behalten ihren eigenen Hintergrund */
+html[data-ui=std],html[data-ui=std] body:not(.night,.nara-training){background:var(--fu-bg)}
+html[data-ui=std] body:not(.night){color:var(--fu-ink)}
+html[data-ui=std] body{font-family:FlamoAr,"Segoe UI Variable Text","Segoe UI",system-ui,-apple-system,Roboto,Arial,sans-serif;-webkit-font-smoothing:antialiased}
+
+/* ───────── 2. Bausteine ───────── */
+html[data-ui=std] :is(h1,h2,h3){text-wrap:balance}
+html[data-ui=std] :is(button,input,select,textarea){font-family:inherit}
+html[data-ui=std] :is(button,a,summary,[role=button]){-webkit-tap-highlight-color:transparent;touch-action:manipulation}
+html[data-ui=std] :is(button,.btn,.button,[role=button]):not(:disabled){transition:transform .12s var(--fu-ease),background-color .15s,border-color .15s,box-shadow .15s,filter .15s}
+html[data-ui=std] :is(button,.btn,.button,[role=button]):active:not(:disabled){transform:scale(.975)}
+html[data-ui=std] :is(button,.btn):disabled{cursor:not-allowed}
+html[data-page] :is(a,button,input,select,textarea,summary,[role=button],[tabindex]):focus-visible{outline:3px solid #2a6fd6;outline-offset:2px}
+html[data-ui=std] :is(input:not([type=checkbox],[type=radio],[type=range],[type=file],[type=color]),select,textarea){border-color:#d8d2c8;transition:border-color .15s,box-shadow .15s}
+html[data-ui=std] :is(input:not([type=checkbox],[type=radio],[type=range],[type=file],[type=color]),select,textarea):focus{border-color:var(--fu-brand);box-shadow:0 0 0 3px #e3431a24;outline:0}
+html[data-ui=std] ::placeholder{color:#8c918c;opacity:1}
+html[data-ui=std] :is(td,.num,.metric,.big,strong){font-variant-numeric:tabular-nums}
+html[data-ui=std] ::selection{background:#ffd9c9}
+/* schmale, ruhige Scrollbalken */
+html[data-page] *{scrollbar-width:thin}
+html[data-ui=std] *{scrollbar-color:#cfc8bd transparent}
+/* Dialoge gehen weich auf (Listen, die sich selbst aktualisieren, bleiben bewusst ohne Animation) */
+html[data-ui=std] dialog[open]{animation:fu-pop .2s var(--fu-ease) both}
+html[data-ui=std] dialog[open]::backdrop{animation:fu-fade .2s ease both}
+
+/* Klebende Seitenköpfe bleiben unter der Flamo-Leiste (vorher rutschten sie dahinter) */
+html[data-page] body.fn-on>header{top:var(--fn-bar-h,46px)}
+/* Lange deutsche Wörter (Buchhaltungszentrum …) dürfen umbrechen statt die Seite zu verbreitern */
+html[data-ui=std] :is(h1,h2,h3){overflow-wrap:break-word}
+@media(max-width:700px){html[data-ui=std] :is(h1,h2){hyphens:auto}html[data-ui=std] :is(.accounting-page,.reports-page,.staff-page) h1{font-size:28px;line-height:1.2}}
+/* Sprachknöpfe: manche Seiten geben allen <button> viel Innenabstand → „ع“ war abgeschnitten */
+html[data-page] .nara-lang-switch button{padding:0!important;min-height:0!important;line-height:1}
+
+/* Große Seitenköpfe (Buchhaltung, GuV, Mitarbeiter) als ruhige Karte */
+html[data-ui=std] :is(.accounting-page,.reports-page,.staff-page){padding-top:24px}
+html[data-ui=std] :is(.accounting-page>header,.reports-header,.staff-header){padding:22px 24px;border:1px solid var(--fu-line);border-radius:var(--fu-r);background:var(--fu-card)}
+html[data-ui=std] :is(.panel,.card,.metric-grid article,.summary-grid article){box-shadow:var(--fu-shadow)}
+html[data-page=accounting] .accounting-page>header p{margin:0 0 6px;font-size:14px}
+/* Verkäufe: Titel steht schon in der Leiste und in der Karte → doppelten Kopf weglassen */
+html[data-page=sales] body.fn-on>header{display:none}
+html[data-page=sales] .stat{background:var(--fu-soft);border:1px solid var(--fu-line)}
+html[data-page=sales] .table th{background:var(--fu-soft);color:var(--fu-mute)}
+html[data-page=sales] .sale-row:hover{background:var(--fu-tint)}
+/* Karten-Seiten */
+html:is([data-page=dispatch],[data-page=customers]){--blue:var(--fu-brand)}
+/* Live Orders: Umsatzvergleich auf gleicher Breite wie der Rest */
+html[data-page=live-orders] #nara-trend{box-sizing:border-box;width:calc(100% - 48px);max-width:1272px;margin:12px auto;border-color:var(--fu-line);border-radius:14px}
+@media(max-width:900px){html[data-page=live-orders] #nara-trend{width:calc(100% - 28px)}}
+html[data-page=team] main{padding-top:24px}
+/* Betriebsstatus: lange Sätze („noch nicht gelaufen …“) nicht in Riesenschrift */
+html[data-page=status] .big{font-size:1.35rem;line-height:1.3}
+/* Handy: Kennzahlen zu zweit nebeneinander, Titel bleibt in einer Zeile */
+@media(max-width:700px){
+  html[data-page=sales] .stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+  html[data-page=sales] .stat{min-width:0}
+  html[data-page=manager] body>header{flex-wrap:wrap;gap:8px}
+  html[data-page=manager] body>header h1{flex:1 1 100%;font-size:1.1rem}
+}
+/* KI-Manager: Roboter steht am Rand statt hinter den Knöpfen, am Handy weg */
+html[data-page=ai-control] #ai-manager>.card:first-child::after{inset-inline-start:auto;inset-inline-end:3%;bottom:-24px;font-size:8rem}
+@media(max-width:900px){html[data-page=ai-control] #ai-manager>.card:first-child::after{display:none}}
+/* ───────── 3. Seitenübergänge ───────── */
+@view-transition{navigation:auto}
+/* Leiste und Seitenleiste sind eigene Ebenen: sie bleiben stehen, nur der Inhalt bewegt sich */
+.fn-bar{view-transition-name:fn-bar}
+@media(min-width:1000px){body.fn-full:not(.fn-collapsed) .fn-side{view-transition-name:fn-side}}
+::view-transition{background:var(--fu-bg,#f6f3ee);pointer-events:none}
+html[data-page=kitchen]::view-transition{background:#101418}
+::view-transition-group(*){animation-duration:.24s;animation-timing-function:cubic-bezier(.2,.8,.2,1)}
+::view-transition-group(fn-bar),::view-transition-group(fn-side){z-index:5}
+::view-transition-old(root){animation:fu-out .12s ease-in both}
+::view-transition-new(root){animation:fu-in .26s cubic-bezier(.2,.8,.2,1) .05s both}
+html[dir=rtl]{--fu-x:-1}
+html[data-nav=back]{--fu-d:-1}
+@keyframes fu-out{to{opacity:0}}
+@keyframes fu-in{from{opacity:0;transform:translateX(calc(22px * var(--fu-x,1) * var(--fu-d,1)))}}
+@keyframes fu-pop{from{opacity:0;transform:translateY(10px) scale(.98)}}
+@keyframes fu-fade{from{opacity:0}}
+
+/* Ladebalken für langsame Wechsel */
+html.fu-loading::after{content:"";position:fixed;z-index:2147483000;top:0;inset-inline:0;height:3px;background:linear-gradient(90deg,transparent,var(--fu-brand,#e3431a),transparent);background-size:45% 100%;background-repeat:no-repeat;animation:fu-bar 1s linear infinite;pointer-events:none}
+@keyframes fu-bar{from{background-position:-80% 0}to{background-position:180% 0}}
+
+@media(prefers-reduced-motion:reduce){
+  @view-transition{navigation:none}
+  ::view-transition-group(*),::view-transition-old(*),::view-transition-new(*){animation:none!important}
+  html[data-ui=std] :is(dialog[open],dialog[open]::backdrop),html.fu-loading::after{animation:none}
+  html[data-ui=std] :is(button,.btn,.button,[role=button]){transition:none!important;transform:none!important}
+}
+@media print{html.fu-loading::after{display:none}html[data-ui=std],html[data-ui=std] body{background:#fff!important}}

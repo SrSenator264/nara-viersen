@@ -1,5 +1,5 @@
 /* معالج تقفيلة اليوم — أزرار كبيرة، ألوان واضحة، بيشتغل RTL و LTR */
-:root { --bg: #f4f6fb; --card: #fff; --ink: #1f2937; --mute: #6b7280; --line: #e5e7eb; --go: #16a34a; --go2: #15803d; --bad: #dc2626; --warn: #d97706; --pri: #2563eb; --keep: #7c3aed; }
+:root { --bg: #f4f6fb; --card: #fff; --ink: #1f2937; --mute: #6b7280; --line: #e5e7eb; --go: #16a34a; --go2: #15803d; --bad: #dc2626; --warn: #d97706; --pri: #e3431a; --keep: #7c3aed; }
 * { box-sizing: border-box; }
 html, body { margin: 0; background: var(--bg); color: var(--ink); font-family: system-ui, "Segoe UI", Tahoma, Arial, sans-serif; }
 body.nara-training { background: repeating-linear-gradient(45deg, #fff7ed, #fff7ed 18px, #ffedd5 18px, #ffedd5 36px); }

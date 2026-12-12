@@ -1,6 +1,6 @@
 # PROJECT_MAP — Flamo (automatisch erzeugt)
 
-Stand: 2026-12-11. Neu erzeugen: `node scripts/project-map.mjs`. Nicht von Hand bearbeiten.
+Stand: 2026-12-12. Neu erzeugen: `node scripts/project-map.mjs`. Nicht von Hand bearbeiten.
 
 ## Seiten (HTML) (43)
 
@@ -48,7 +48,7 @@ Stand: 2026-12-11. Neu erzeugen: `node scripts/project-map.mjs`. Nicht von Hand 
 - `web-prototype/datenschutz.html` — Datenschutzerklärung – Flamo Viersen
 - `web-prototype/impressum.html` — Impressum – Flamo Viersen
 
-## Code (Server & Frontend) (214)
+## Code (Server & Frontend) (216)
 
 - `accounting-agent.js` — المحاسب الذكي: وكيل مخصص للحسابات بس. · benutzt von: manager-agent.js, server.js
 - `accounting-anomalies.js` — "شي مو طبيعي" بالحسابات. قراءة بس، كل نتيجة = تنبيه مع سبب، والقرار عند عمر. · benutzt von: accounting-agent.js, accounting-weekly.js, server.js
@@ -120,6 +120,7 @@ Stand: 2026-12-11. Neu erzeugen: `node scripts/project-map.mjs`. Nicht von Hand 
 - `flamo-nav.js` — EIN Navigations-System für alle internen Flamo-Seiten (Seitenleiste, Zurück-Knopf, Suche, Status).
 - `flamo-night.js` · benutzt von: accounting-agent.html, accounting-home.html, accounting.html, banking.html, driver.html
 - `flamo-t.js` — kleine Übersetzungshilfe für Seiten mit eigenem Wörterbuch (de · ar · en). · benutzt von: accounting-agent.html, accounting-home.html, accounting.html, admin-foundation.html, banking.html
+- `flamo-ui.js` — Seitenübergänge für alle internen Seiten (Aussehen dazu: flamo-ui.css).
 - `goods-receipt-auto.js` — 📦 Wareneingang automatisch beim Freigeben einer Einkaufsrechnung. · benutzt von: doc-router.js, server.js
 - `inventory-foundation.js` · benutzt von: inventory-foundation.html
 - `inventory-home-ui.js` — «Start» in inventory-foundation.html (Tab overview): zwei Kacheln (was fehlt · Belege zum Prüfen) + Bestellliste je Lieferant. · benutzt von: inventory-foundation.html
@@ -203,7 +204,7 @@ Stand: 2026-12-11. Neu erzeugen: `node scripts/project-map.mjs`. Nicht von Hand 
 - `option-library.js` — Optionen/Extras als gemeinsame Bibliothek (data.optionGroups) statt Kopien pro Produkt. · benutzt von: extra-category.js, server.js, web-order.js
 - `order-archive.js` — أرشفة أسبوعية: الطلبات القديمة بتنتقل من nara-admin.json لملفات data/archive/YYYY-MM.json (ملف لكل شهر). · benutzt von: server.js
 - `order-correction.js` — Storno nach Zahlung + Korrekturbestellung ("✏️ تصحيح"). Reine Logik ohne I/O (wie payment-logic.js). · benutzt von: server.js
-- `payment-logic.js` — الدفع بالكاشير: خصم للزبون (٪ أو €)، خصم موظف (بكود)، تقسيم الفاتورة، كاش + كرت. · benutzt von: server.js
+- `payment-logic.js` — الدفع بالكاشير: خصم للزبون (٪ أو €)، خصم موظف (بكود)، تقسيم الفاتورة، كاش + كرت. · benutzt von: dispatch-service.js, server.js
 - `pdf-split.js` — Eine gescannte PDF mit MEHREREN Belegen (Scanner-Stapel) in einzelne PDFs schneiden. · benutzt von: doc-router.js
 - `platform-accept.js` — استلام طلبات المنصات من تابلت واحد. · benutzt von: server.js
 - `platform-ingest.js` — Schritt 2: Plattform-Abrechnungen kommen automatisch an (Sammler oder Upload) und werden erst nach · benutzt von: server.js, statements-overview.js
@@ -262,6 +263,7 @@ Stand: 2026-12-11. Neu erzeugen: `node scripts/project-map.mjs`. Nicht von Hand 
 - `uber-bridge.mjs` — جسر Uber Eats: بيقرا الطلبات من Uber Eats Orders (merchants.ubereats.com/orders) وبيسجّلها بـ NARA.
 - `uber-discover.mjs` — خطوة أولى لجسر Uber Eats (طلبات NARA / Just Smashed على Uber Eats Manager).
 - `uber-normalize.mjs` — طلب Uber Eats Orders (merchants.ubereats.com/orders، GraphQL getActiveOrders) → شكل طلب NARA.
+- `uber-window.mjs` — نافذة جسر أوبر: بتضل مصغّرة وما بتطلع فوق شاشة الكاشير.
 - `web-order.js` — طلبات الموقع (بلا عمولة): بيتحقق من السلة بالسيرفر وبيحسب الأسعار من بيانات NARA، ما منثق بأسعار المتصفح. · benutzt von: server.js
 - `zip-read.js` — ZIP-Archiv auspacken ohne Zusatzpaket (LANCH liefert Einkauf + Verkauf als EIN .zip). · benutzt von: doc-router.js
 
@@ -341,7 +343,7 @@ Stand: 2026-12-11. Neu erzeugen: `node scripts/project-map.mjs`. Nicht von Hand 
 - `start-nara.cmd`
 - `Tunnel-Config-Aktualisieren.ps1` — Tunnel-Config-Aktualisieren.ps1
 
-## Dokumente & Pläne (48)
+## Dokumente & Pläne (49)
 
 - `ACCOUNTING_AGENT_SYSTEM.md` — NARA Accounting Agent System
 - `AI_AGENT_SYSTEM.md` — NARA · AI Orchestrator Behavior
@@ -381,6 +383,7 @@ Stand: 2026-12-11. Neu erzeugen: `node scripts/project-map.mjs`. Nicht von Hand 
 - `plans/PLAN_STAFF_SHIFTS.md` — PLAN_STAFF_SHIFTS — دوام الموظفين والسواقين (المرحلة 1)
 - `plans/PLAN_TOOLS_SUMMARY.md` — ملخص: كل الأدوات والأفكار اللي ممكن نستعملها (تحديث 2026-11-01)
 - `plans/PLAN_TSE_SWISSBIT.md` — خطة: ربط Swissbit USB TSE بالكاشير (الإطلاق 1 نوفمبر 2026)
+- `plans/PLAN_UI_POLISH.md` — PLAN_UI_POLISH — شكل موحّد وانتقالات ناعمة لكل Flamo
 - `plans/PLAN_UI_SKILLS.md` — PLAN: UI skills for Flamo pages (2026-10-27)
 - `plans/PLAN_VIRTUAL_OFFICE.md` — PLAN: Flamo Virtual Office (مكتب Flamo الافتراضي ثلاثي الأبعاد)
 - `plans/PLAN_WATCHDOG.md` — خطة: Watchdog للطلبات + تقرير يومي (Flamo)
@@ -392,7 +395,7 @@ Stand: 2026-12-11. Neu erzeugen: `node scripts/project-map.mjs`. Nicht von Hand 
 - `README.md` — NARA – Restaurant Operations Platform
 - `web-prototype/README.md` — Website-Prototyp (Kunden-Seite)
 
-## Tests (184)
+## Tests (188)
 
 - `tests/accounting-agent.test.js`
 - `tests/accounting-books.test.js`
@@ -456,6 +459,7 @@ Stand: 2026-12-11. Neu erzeugen: `node scripts/project-map.mjs`. Nicht von Hand 
 - `tests/door-pay-server.test.js`
 - `tests/driver-claim-server.test.js`
 - `tests/driver-claim.test.js`
+- `tests/driver-offline.test.js`
 - `tests/driver-track-server.test.js`
 - `tests/driver-tracker.test.js`
 - `tests/e2e/accounting-simple.spec.mjs`
@@ -501,6 +505,7 @@ Stand: 2026-12-11. Neu erzeugen: `node scripts/project-map.mjs`. Nicht von Hand 
 - `tests/kitchen.test.js`
 - `tests/lanch-bridge.test.js`
 - `tests/lanch-collector.test.js`
+- `tests/lang-global.test.js`
 - `tests/learning.test.js`
 - `tests/legal-pages.test.js`
 - `tests/lieferando-bridge.test.js`
@@ -574,7 +579,9 @@ Stand: 2026-12-11. Neu erzeugen: `node scripts/project-map.mjs`. Nicht von Hand 
 - `tests/tse.test.js`
 - `tests/tunnel-config.test.js`
 - `tests/tunnel-helpers.test.js`
+- `tests/uber-window.test.js`
 - `tests/uber.test.js`
+- `tests/ui-polish.test.js`
 - `tests/vat-catalog.test.js`
 - `tests/web-order-ratelimit.test.js`
 - `tests/web-order.test.js`

@@ -14,7 +14,7 @@ button{font:inherit;cursor:pointer;touch-action:manipulation}
 header{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:10px;min-height:60px;padding:6px 14px;background:#fff;box-shadow:0 1px 0 var(--line),0 4px 10px #0000000d;flex-wrap:wrap}
 header h1{margin:0;font-size:1.2rem;color:var(--brand)}
 header .sp{flex:1}
-.tabs{display:flex;gap:8px;flex:1 1 520px;order:5}
+.tabs{display:flex;gap:8px;flex:1 1 100%;order:5}
 .tabs>*{flex:1 1 0;justify-content:center;min-height:52px}
 .cnt,.tab{display:flex;align-items:center;gap:8px;padding:6px 16px;border:2px solid transparent;border-radius:999px;background:#fff;color:var(--ink);font-weight:800;box-shadow:inset 0 0 0 1px var(--line)}
 .cnt b,.tab b{font-size:1.5rem;line-height:1}
@@ -94,6 +94,7 @@ main{padding:12px 12px 40px}
 .prn{display:block;width:100%;height:44px;margin-top:8px;border:2px solid var(--line);border-radius:14px;background:#fff;color:var(--ink);font-weight:800;font-size:1rem}
 .prn:disabled{opacity:.6}
 .err{margin:8px 0 0;padding:8px 10px;border-radius:10px;background:#fde8e8;color:#9b1c1c;font-weight:700;font-size:.92rem}
+@media(max-width:640px){.tabs{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.tabs>*{min-height:46px;padding:4px 10px;font-size:.92rem}.cnt b,.tab b{font-size:1.2rem}#list{grid-template-columns:minmax(0,1fr)}}
 #set{position:fixed;inset:0;z-index:20;background:#0008;display:none;align-items:flex-start;justify-content:center;padding:30px 12px;overflow:auto}
 #set .box{width:min(520px,100%);background:#fff;border-radius:18px;padding:20px 22px}
 #set h2{margin:0 0 12px}

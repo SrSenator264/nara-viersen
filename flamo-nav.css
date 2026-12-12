@@ -1,45 +1,63 @@
-/* Flamo-Navigation — gleiche Farben wie die Kasse (Feuer-Orange, Papier, Tinte). */
-:root{--fn-fire:#ef491d;--fn-ink:#20231f;--fn-paper:#f8f5ea;--fn-mute:#62675f;--fn-line:#dce0d7;--fn-w:244px}
-.fn-bar,.fn-side,.fn-pal,.fn-backdrop{font:15px/1.4 FlamoAr,Tahoma,Arial,sans-serif;color:var(--fn-ink)}
+/* Flamo-Navigation — Kopfleiste, Seitenleiste, Suche. Farben passend zu flamo-ui.css. */
+:root{--fn-fire:#e3431a;--fn-ink:#1f2421;--fn-paper:#f6f3ee;--fn-mute:#646b66;--fn-line:#e6e1d9;--fn-tint:#fff1ea;--fn-w:244px;--fn-ease:cubic-bezier(.2,.8,.2,1)}
+.fn-bar,.fn-side,.fn-pal,.fn-backdrop{font:15px/1.4 FlamoAr,"Segoe UI Variable Text","Segoe UI",system-ui,Tahoma,Arial,sans-serif;color:var(--fn-ink)}
 .fn-bar *,.fn-side *,.fn-pal *{box-sizing:border-box}
+.fn-bar :is(button,a),.fn-side :is(button,a){-webkit-tap-highlight-color:transparent;touch-action:manipulation;transition:background-color .15s,color .15s,border-color .15s}
+.fn-bar :is(button,a):focus-visible,.fn-side :is(button,a):focus-visible{outline:3px solid #2a6fd6;outline-offset:1px}
 
 /* Kopfleiste */
-.fn-bar{position:fixed;top:0;inset-inline:0;z-index:900;display:flex;align-items:center;gap:10px;min-height:46px;padding:5px 14px;background:#fff;border-bottom:1px solid var(--fn-line)}
-.fn-bar button{font:inherit;cursor:pointer;border:0;background:none;color:inherit}
-.fn-burger{font-size:22px;width:40px;height:38px;border-radius:9px}
-.fn-mini img{display:block;width:32px;height:32px}
-.fn-back{display:inline-flex;align-items:center;gap:6px;height:36px;padding:0 14px;border-radius:99px;background:var(--fn-paper)!important;border:1px solid var(--fn-line)!important;font-weight:700}
-.fn-back:hover{background:var(--fn-fire)!important;color:#fff;border-color:var(--fn-fire)!important}
-html[dir=rtl] .fn-arrow{display:inline-block;transform:scaleX(-1)}
-.fn-crumb{color:var(--fn-mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}.fn-crumb em{font-style:normal;opacity:.6}.fn-crumb b{color:var(--fn-ink)}
+.fn-bar{position:fixed;top:0;inset-inline:0;z-index:900;display:flex;align-items:center;gap:8px;min-height:46px;padding:4px 14px;background:#fff;border-bottom:1px solid var(--fn-line)}
+/* Seiten mit eigenen <button>-Regeln (accounting.css, staff.css, team.html) dürfen die Leiste nicht verziehen */
+.fn-bar button{font:inherit;cursor:pointer;border:0;min-height:0;background:none;color:inherit;box-shadow:none}
+.fn-burger{flex:none;padding:0;font-size:20px;width:38px;height:38px;border-radius:10px}
+.fn-burger:hover{background:var(--fn-paper)!important}
+.fn-mini{flex:none}.fn-mini img{display:block;width:32px;height:32px}
+.fn-back{flex:none;display:inline-flex;align-items:center;gap:6px;height:36px;padding:0 12px;border-radius:10px;font-weight:700;white-space:nowrap}
+.fn-back:hover{background:var(--fn-paper)!important}
+.fn-arrow{display:inline-block;transition:transform .2s var(--fn-ease)}
+.fn-back:hover .fn-arrow{transform:translateX(-3px)}
+html[dir=rtl] .fn-arrow{transform:scaleX(-1)}
+html[dir=rtl] .fn-back:hover .fn-arrow{transform:translateX(3px) scaleX(-1)}
+.fn-crumb{color:var(--fn-mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;padding-inline-start:10px;border-inline-start:1px solid var(--fn-line)}.fn-crumb em{font-style:normal;opacity:.6}.fn-crumb b{color:var(--fn-ink)}
 .fn-sp{flex:1}
-.fn-find{display:inline-flex;align-items:center;gap:8px;height:36px;padding:0 12px;border-radius:99px;background:var(--fn-paper)!important;border:1px solid var(--fn-line)!important;color:var(--fn-mute)!important}
+.fn-menu{flex:none;display:inline-flex;align-items:center;gap:6px;height:36px;padding:0 12px;border-radius:10px;background:var(--fn-tint);color:#a92e0c;font-weight:700;text-decoration:none;white-space:nowrap}
+.fn-menu:hover{background:#ffe2d5}
+.fn-find{flex:none;display:inline-flex;align-items:center;gap:8px;height:36px;padding:0 12px;border-radius:10px;background:var(--fn-paper)!important;color:var(--fn-mute)!important}
+.fn-find:hover{background:#ece7de!important}
 .fn-find kbd{font:12px FlamoAr,Arial;background:#fff;border:1px solid var(--fn-line);border-radius:5px;padding:1px 6px}
-.fn-status{display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:700}
-.fn-status i{width:10px;height:10px;border-radius:50%;background:#2f9e5b;box-shadow:0 0 0 3px #2f9e5b33}
+.fn-status{flex:none;display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:700;padding:0 4px}
+.fn-status i{width:9px;height:9px;border-radius:50%;background:#2f9e5b;box-shadow:0 0 0 3px #2f9e5b2b}
 .fn-status.net i{background:#e8a317;box-shadow:0 0 0 3px #e8a31733}.fn-status.srv i{background:#d6361f;box-shadow:0 0 0 3px #d6361f33}
 .fn-status.net,.fn-status.srv{color:#952800}
+.fn-who{display:inline-flex;align-items:center;gap:8px;padding-inline-start:10px;border-inline-start:1px solid var(--fn-line);white-space:nowrap;flex-shrink:0}
+.fn-who b{max-width:160px;overflow:hidden;text-overflow:ellipsis;font-size:.9rem}
+.fn-who button{height:34px;padding:0 12px;border-radius:10px;color:var(--fn-mute);font-weight:700}
+.fn-who button:hover{background:var(--fn-ink)!important;color:#fff}
 
 /* Seitenleiste */
-.fn-side{visibility:hidden;position:fixed;z-index:950;top:0;bottom:0;inset-inline-start:0;width:var(--fn-w);display:flex;flex-direction:column;gap:2px;padding:14px 10px;background:#fff;border-inline-end:1px solid var(--fn-line);overflow:auto;transform:translateX(-105%);transition:transform .2s ease,visibility 0s linear .2s;box-shadow:8px 0 30px #0003}
-html[dir=rtl] .fn-side{transform:translateX(105%);box-shadow:-8px 0 30px #0003}
-html[dir=rtl] .fn-side.open,.fn-side.open{transform:none;visibility:visible;transition:transform .2s ease}
+.fn-side{visibility:hidden;position:fixed;z-index:950;top:0;bottom:0;inset-inline-start:0;width:var(--fn-w);display:flex;flex-direction:column;gap:1px;padding:12px 10px;background:#fff;border-inline-end:1px solid var(--fn-line);overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#ddd6ca transparent;transform:translateX(-105%);transition:transform .26s var(--fn-ease),visibility 0s linear .26s;box-shadow:8px 0 40px #2a1d1030}
+html[dir=rtl] .fn-side{transform:translateX(105%);box-shadow:-8px 0 40px #2a1d1030}
+html[dir=rtl] .fn-side.open,.fn-side.open{transform:none;visibility:visible;transition:transform .26s var(--fn-ease)}
 body.fn-on{padding-top:46px}
 html{scroll-padding-top:58px}
-.fn-backdrop{display:none;position:fixed;inset:0;z-index:940;background:#0006}.fn-backdrop.open{display:block}
-.fn-brand{display:block;padding:4px 8px 12px}.fn-brand img{display:block;height:40px;width:auto;max-width:100%}
-.fn-link{display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:10px;color:var(--fn-ink);text-decoration:none;font-weight:600}
-.fn-link i{font-style:normal;width:24px;text-align:center;font-size:18px}
+.fn-backdrop{position:fixed;inset:0;z-index:940;background:#1b130c73;opacity:0;visibility:hidden;transition:opacity .22s ease,visibility 0s linear .22s}
+.fn-backdrop.open{opacity:1;visibility:visible;transition:opacity .22s ease}
+.fn-brand{flex:none;display:block;padding:2px 8px 10px}.fn-brand img{display:block;height:38px;width:auto;max-width:100%}
+.fn-link{position:relative;flex:none;display:flex;align-items:center;gap:10px;min-height:40px;padding:6px 12px;border-radius:10px;color:#3c423e;text-decoration:none;font-weight:600}
+.fn-link i{flex:none;font-style:normal;width:24px;text-align:center;font-size:17px}
 .fn-link small{margin-inline-start:auto;color:var(--fn-mute);font-weight:400;font-size:12px}
-.fn-link:hover{background:var(--fn-paper)}
-.fn-link.current{background:var(--fn-fire);color:#fff}.fn-link.current small{color:#ffffffcc}
-.fn-group{margin:12px 12px 4px;font-size:12px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:var(--fn-mute)}
-.fn-foot{margin-top:auto;padding:12px 4px 2px;border-top:1px solid var(--fn-line);display:grid;gap:8px}
+.fn-link:hover{background:var(--fn-paper);color:var(--fn-ink)}
+.fn-link.current{background:var(--fn-tint);color:#a92e0c;font-weight:800}
+.fn-link.current::before{content:"";position:absolute;inset-inline-start:0;top:9px;bottom:9px;width:4px;border-radius:4px;background:var(--fn-fire)}
+.fn-group{flex:none;margin:14px 12px 4px;font-size:12px;font-weight:800;color:var(--fn-mute)}
+.fn-foot{flex:none;margin-top:auto;padding:12px 4px 2px;border-top:1px solid var(--fn-line);display:grid;gap:8px}
 .fn-user{display:flex;flex-direction:column;padding:0 8px}.fn-user small{color:var(--fn-mute)}
-.fn-lang{display:flex;gap:6px;padding:0 6px}
-.fn-lang button{flex:1;height:34px;border-radius:9px;border:1px solid var(--fn-line);background:#fff;font:700 14px FlamoAr,Arial;cursor:pointer}
-.fn-lang button.on{background:var(--fn-ink);color:#fff;border-color:var(--fn-ink)}
-.fn-out{height:36px;margin:0 6px;border-radius:9px;border:1px solid var(--fn-line);background:var(--fn-paper);font:inherit;font-weight:700;cursor:pointer}
+.fn-lang{display:flex;gap:3px;margin:0 6px;padding:3px;border-radius:11px;background:var(--fn-paper)}
+.fn-lang button{flex:1;min-height:0;height:32px;padding:0;border-radius:8px;border:0;background:none;color:var(--fn-mute);font:700 14px FlamoAr,"Segoe UI",Arial;cursor:pointer}
+.fn-lang button:hover{color:var(--fn-ink)}
+.fn-lang button.on{background:#fff;color:var(--fn-ink);box-shadow:0 1px 3px #2a1d1026}
+.fn-out{min-height:0;height:38px;padding:0 12px;color:var(--fn-ink);margin:0 6px;border-radius:10px;border:1px solid var(--fn-line);background:#fff;font:inherit;font-weight:700;cursor:pointer}
+.fn-out:hover{background:var(--fn-paper)}
 
 /* Volle Seiten auf großem Bildschirm: Leiste bleibt offen */
 @media(min-width:1000px){
@@ -54,29 +72,28 @@ html{scroll-padding-top:58px}
   body.fn-full.fn-collapsed .fn-bar{inset-inline-start:0}
   body.fn-full.fn-collapsed{padding-inline-start:0}
 }
-@media(max-width:700px){.fn-find span,.fn-find kbd{display:none}.fn-crumb{display:none}}
 
 /* Suche (Strg+K) */
-.fn-pal{position:fixed;inset:0;z-index:1000;background:#0007;display:grid;place-items:start center;padding:12vh 14px 0}
-.fn-pal-box{width:min(560px,100%);background:#fff;border-radius:16px;box-shadow:0 20px 60px #0006;overflow:hidden}
-.fn-pal-box input{width:100%;border:0;border-bottom:1px solid var(--fn-line);padding:16px 18px;font:18px FlamoAr,Tahoma,Arial,sans-serif;outline:0}
+.fn-pal{position:fixed;inset:0;z-index:1000;background:#1b130c73;display:grid;place-items:start center;padding:12vh 14px 0;animation:fn-fade .16s ease both}
+.fn-pal-box{width:min(560px,100%);background:#fff;border-radius:18px;box-shadow:0 24px 70px #2a1d1059;overflow:hidden;animation:fn-rise .2s var(--fn-ease) both}
+.fn-pal-box input{width:100%;border:0;border-bottom:1px solid var(--fn-line);padding:16px 18px;font:18px FlamoAr,"Segoe UI",Tahoma,Arial,sans-serif;outline:0;box-shadow:none!important}
 .fn-pal-list{max-height:52vh;overflow:auto;padding:8px}
 .fn-none{padding:18px;color:var(--fn-mute);text-align:center}
-@media print{.fn-bar,.fn-side,.fn-backdrop,.fn-pal{display:none!important}body.fn-full{padding:0}}
-/* Benutzer + Abmelden sitzen jetzt in der Seitenleiste → alter Schwebe-Chip aus nara-auth.js entfällt */
-body.fn-on #na-chip{display:none!important}
+@keyframes fn-fade{from{opacity:0}}
+@keyframes fn-rise{from{opacity:0;transform:translateY(-10px)}}
 
-.fn-menu{display:inline-flex;align-items:center;gap:6px;height:36px;padding:0 14px;border-radius:99px;background:var(--fn-fire);color:#fff;font-weight:800;text-decoration:none;white-space:nowrap}
-.fn-menu:hover{filter:brightness(.92)}
-.fn-who{display:inline-flex;align-items:center;gap:8px;padding-inline-start:10px;border-inline-start:1px solid var(--fn-line);white-space:nowrap;flex-shrink:0}
-.fn-who b{max-width:160px;overflow:hidden;text-overflow:ellipsis;font-size:.9rem}
-.fn-who button{height:32px;padding:0 12px;border-radius:99px;background:var(--fn-paper)!important;border:1px solid var(--fn-line)!important;font-weight:700}
-.fn-who button:hover{background:#20231f!important;color:#fff}
-@media(max-width:960px){.fn-find span,.fn-find kbd{display:none}.fn-crumb{max-width:160px}}
-@media(max-width:700px){.fn-menu span,.fn-who b{display:none}}
-/* Kasse: Navigationslinks stehen jetzt in der Seitenleiste – der Kassenkopf zeigt nur Werkzeuge (Status, Drucker, Kundensuche) */
+/* Benutzer + Abmelden sitzen in der Leiste → alter Schwebe-Chip aus nara-auth.js entfällt */
+body.fn-on #na-chip,body:has(.fn-bar) #na-chip{display:none!important}
+/* Kasse: Navigationslinks stehen in der Seitenleiste – der Kassenkopf zeigt nur Werkzeuge (Status, Drucker, Kundensuche) */
 body.fn-on header .header-actions #nara-live-orders-link,body.fn-on header .header-actions #nara-dispatch-link,body.fn-on header .header-actions #nara-kitchen-link,body.fn-on header .header-actions #nara-custlog-link,body.fn-on header .header-actions #nara-connect-link{display:none!important}
-@media(max-width:700px){.fn-find{display:none}.fn-bar{gap:6px;padding-inline:8px}.fn-who{padding-inline-start:6px}.fn-who button{padding:0 9px;font-size:.8rem}.fn-sp{flex:1}}
 
-/* the floating user/logout chip duplicates the top bar's user + logout and covers cards at the bottom */
-body:has(.fn-bar) #na-chip{display:none!important}
+@media(max-width:960px){.fn-find span,.fn-find kbd{display:none}.fn-crumb{max-width:190px}}
+@media(max-width:700px){
+  .fn-bar{gap:4px;padding-inline:8px}.fn-sp{flex:1}
+  .fn-menu span,.fn-who b,.fn-crumb{display:none}
+  .fn-menu{width:38px;padding:0;justify-content:center}.fn-find{width:38px;padding:0;justify-content:center}
+  .fn-who{padding-inline-start:6px}.fn-who button{padding:0 9px;font-size:.8rem}
+  .fn-side{width:min(300px,84vw)}.fn-link{min-height:46px}
+}
+@media(prefers-reduced-motion:reduce){.fn-side,.fn-side.open,.fn-backdrop,.fn-backdrop.open,.fn-arrow{transition:none!important}.fn-pal,.fn-pal-box{animation:none}}
+@media print{.fn-bar,.fn-side,.fn-backdrop,.fn-pal{display:none!important}body.fn-full,body.fn-on{padding:0}}

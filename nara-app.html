@@ -13,37 +13,67 @@
 <meta name="apple-mobile-web-app-title" content="Flamo">
 <script src="/nara-lang.js?v=20261009b" data-section="app"></script>
 <style>
-:root{--ink:#1d2327;--mute:#6b7378;--brand:#ef491d}
-*{box-sizing:border-box}html,body{margin:0;background:#f4f2ef;color:var(--ink);font:16px/1.45 FlamoAr,"Segoe UI",system-ui,Arial,sans-serif}
-main{max-width:620px;margin:0 auto;padding:calc(18px + env(safe-area-inset-top)) 16px 30px}
-.top{display:flex;align-items:center;gap:10px;margin-bottom:16px}.logo{width:46px;height:46px;border-radius:12px;background:var(--brand);color:#fff;display:grid;place-items:center;font:900 26px/1 FlamoAr,Arial}
-.flogo{height:46px;width:auto}.top h1{margin:0;font-size:1.4rem}.top small{display:block;color:var(--mute)}.sp{flex:1}
-.grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
-a.tile{display:flex;flex-direction:column;gap:4px;min-height:112px;padding:16px;border-radius:18px;background:#fff;color:var(--ink);text-decoration:none;box-shadow:0 2px 10px #0000000f;border:1px solid #ece8e2}
-a.tile i{font-style:normal;font-size:30px}a.tile b{font-size:1.1rem}a.tile span{color:var(--mute);font-size:.85rem}
-a.tile[hidden]{display:none}
+:root{--ink:#1f2421;--mute:#646b66;--brand:#e3431a;--line:#e6e1d9}
+*{box-sizing:border-box}html,body{margin:0;background:#f6f3ee;color:var(--ink);font:16px/1.45 FlamoAr,"Segoe UI",system-ui,Arial,sans-serif}
+main{max-width:1080px;margin:0 auto;padding:calc(20px + env(safe-area-inset-top)) 20px 90px}
+.top{display:flex;align-items:center;gap:14px;margin-bottom:26px}
+.flogo{height:50px;width:auto}.sp{flex:1}
+.hello b{display:block;font-size:1.2rem;line-height:1.25}.hello small{display:block;color:var(--mute);font-size:.92rem}
 #langsw{display:inline-flex}
+section{margin-bottom:26px}section[hidden]{display:none}
+h2{margin:0 0 10px;font-size:1rem;font-weight:800;color:var(--mute)}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px}
+a.tile{display:grid;grid-template-columns:48px 1fr;align-items:center;column-gap:14px;min-height:82px;padding:14px 16px;border-radius:16px;background:#fff;color:var(--ink);text-decoration:none;border:1px solid var(--line);touch-action:manipulation;-webkit-tap-highlight-color:transparent;transition:transform .16s cubic-bezier(.2,.8,.2,1),border-color .16s,box-shadow .16s}
+a.tile i{grid-row:1/3;display:grid;place-items:center;width:48px;height:48px;border-radius:13px;background:#f6f3ee;font-style:normal;font-size:25px;transition:background-color .16s}
+a.tile b{align-self:end;font-size:1.05rem;line-height:1.25}a.tile span{align-self:start;color:var(--mute);font-size:.86rem;line-height:1.3}
+a.tile:active{transform:scale(.98)}
+@media(hover:hover){a.tile:hover{border-color:#f0b49f;box-shadow:0 10px 24px -14px #2a1d1059;transform:translateY(-2px)}a.tile:hover i{background:#fff1ea}}
+/* Tagesgeschäft: größere Kacheln, mit dem Daumen gut zu treffen */
+.main .grid{grid-template-columns:repeat(auto-fill,minmax(250px,1fr))}
+.main a.tile{min-height:104px;grid-template-columns:58px 1fr}.main a.tile i{width:58px;height:58px;font-size:31px;background:#fff1ea}.main a.tile b{font-size:1.2rem}
+a.tile[hidden]{display:none}
+@media(max-width:560px){
+  main{padding-inline:14px}.top{gap:10px;margin-bottom:20px}.flogo{height:42px}.hello b{font-size:1.05rem}
+  .grid,.main .grid{grid-template-columns:1fr 1fr;gap:10px}
+  a.tile,.main a.tile{grid-template-columns:1fr;align-content:start;row-gap:2px;padding:13px;min-height:118px}
+  a.tile i,.main a.tile i{grid-row:auto;width:42px;height:42px;font-size:22px;margin-bottom:6px}
+  .main a.tile b{font-size:1.08rem}
+}
+@media(prefers-reduced-motion:reduce){a.tile,a.tile i{transition:none}a.tile:hover,a.tile:active{transform:none}}
 </style>
 <link rel="stylesheet" href="flamo-font.css?v=20261109a"></head>
 <body>
 <main>
-  <div class="top"><img class="flogo" src="/brand/flamo-logo.svg" alt="Flamo"><div><small id="who"></small></div><span class="sp"></span><span id="langsw"></span></div>
-  <div class="grid" id="grid"></div>
+  <div class="top"><img class="flogo" src="/brand/flamo-logo.svg" alt="Flamo"><div class="hello"><b id="who"></b><small id="day"></small></div><span class="sp"></span><span id="langsw"></span></div>
+  <div id="groups"></div>
 </main>
 <script>
 (function(){
+  // Namen wie in der Seitenleiste (flamo-nav.js), dazu eine kurze Beschreibung
   const T={
-    de:{web:['Flamo','Kundenseite'],kasse:['Kasse','Bestellen & bezahlen'],live:['Live Orders','Plattformen & Tagesbericht'],kitchen:['Küche','Küchenbildschirm'],dispatch:['Fahrer-Plan','Touren & Karte'],driver:['Fahrer-App','Meine Touren'],acct:['Buchhaltung','Zahlen & Buchhalter'],close:['Tagesabschluss','Kasse & Abrechnung'],admin:['Speisekarte','Gerichte & Preise'],staff:['Mitarbeiter','Schichten & Löhne'],customers:['Kunden','Stammkunden & Bestellungen']},
-    ar:{web:['فلامو','موقع الزبون'],kasse:['الكاشير','أخد الطلبات والدفع'],live:['الطلبات الحية','المنصات وتقرير اليوم'],kitchen:['المطبخ','شاشة المطبخ'],dispatch:['السواقين','الجولات والخريطة'],driver:['تطبيق السواق','جولاتي'],acct:['المحاسبة','الحسابات والمحاسب الذكي'],close:['تقفيلة اليوم','الكاش والحساب'],admin:['المنيو','الأصناف والأسعار'],staff:['الموظفين','الورديات والأجور'],customers:['الزباين','الزباين الدايمين وطلباتهن']},
-    en:{web:['Flamo','Customer site'],kasse:['Till','Orders & payment'],live:['Live Orders','Platforms & daily report'],kitchen:['Kitchen','Kitchen screen'],dispatch:['Dispatch','Tours & map'],driver:['Driver app','My tours'],acct:['Accounting','Books & smart accountant'],close:['Daily closing','Cash & settlement'],admin:['Menu','Dishes & prices'],staff:['Staff','Shifts & wages'],customers:['Customers','Regulars & orders']}};
+    de:{web:['Kundenseite','Flamo für Gäste'],kasse:['Kasse','Bestellen & bezahlen'],live:['Live Orders','Plattformen & Tagesbericht'],reception:['Plattformen','Bestellungen annehmen'],kitchen:['Küche','Küchenbildschirm'],dispatch:['Fahrer-Plan','Touren & Karte'],driver:['Fahrer-App','Meine Touren'],acct:['Buchhaltung','Zahlen & Buchhalter'],close:['Tagesabschluss','Kasse & Abrechnung'],admin:['Speisekarte','Gerichte & Preise'],staff:['Mitarbeiter & Schichten','Schichten & Löhne'],customers:['Kunden','Stammkunden & Karte'],sales:['Umsätze','Alle Verkäufe'],archive:['Rechnungs-Archiv','Nach Lieferant & Monat'],banking:['Bank','Kontoauszüge & Abgleich'],reports:['Gewinn & Verlust','Monat im Überblick'],stock:['Lager & Einkauf','Bestand & Lieferanten'],book:['Kundenkartei','Suchen & bearbeiten'],team:['Team & PINs','Zugänge & Rollen'],reminders:['Erinnerungen','Brot, Loco, Fleisch'],ratings:['Bewertungen','Sterne & Beschwerden'],status:['Betriebsstatus','Läuft alles?'],ai:['KI-Manager','Fragen zum System'],guide:['Anleitung','Kasse Schritt für Schritt'],update:['Update','Neue Version holen']},
+    ar:{web:['موقع الزبون','فلامو للزباين'],kasse:['الكاشير','أخد الطلبات والدفع'],live:['الطلبات الحية','المنصات وتقرير اليوم'],reception:['تجميع المنصات','استلام الطلبات'],kitchen:['المطبخ','شاشة المطبخ'],dispatch:['توزيع السواقين','الجولات والخريطة'],driver:['تطبيق السواق','جولاتي'],acct:['المحاسبة','الحسابات والمحاسب الذكي'],close:['تقفيلة اليوم','الكاش والحساب'],admin:['المنيو','الأصناف والأسعار'],staff:['الموظفين والورديات','الورديات والأجور'],customers:['الزباين','الزباين الدايمين والخريطة'],sales:['المبيعات','كل عمليات البيع'],archive:['أرشيف الفواتير','حسب المورّد والشهر'],banking:['البنك','الكشوف والمطابقة'],reports:['الربح والخسارة','الشهر بنظرة وحدة'],stock:['المخزن والمشتريات','الكميات والموردين'],book:['سجل الزباين','بحث وتعديل'],team:['الفريق والرموز','الحسابات والصلاحيات'],reminders:['تنبيهات','الخبز وLoco واللحم'],ratings:['التقييمات','النجوم والشكاوي'],status:['حالة الشغل','كل شي شغّال؟'],ai:['المدير الذكي','أسئلة عن النظام'],guide:['دليل الكاشير','خطوة بخطوة'],update:['تحديث النظام','تنزيل نسخة جديدة']},
+    en:{web:['Customer site','Flamo for guests'],kasse:['Till','Orders & payment'],live:['Live Orders','Platforms & daily report'],reception:['Platform hub','Accept orders'],kitchen:['Kitchen','Kitchen screen'],dispatch:['Dispatch','Tours & map'],driver:['Driver app','My tours'],acct:['Accounting','Books & smart accountant'],close:['Daily closing','Cash & settlement'],admin:['Menu','Dishes & prices'],staff:['Staff & shifts','Shifts & wages'],customers:['Customers','Regulars & map'],sales:['Sales','Every sale'],archive:['Invoice archive','By supplier & month'],banking:['Bank','Statements & matching'],reports:['Profit & loss','The month at a glance'],stock:['Stock & purchasing','Stock & suppliers'],book:['Customer book','Search & edit'],team:['Team & PINs','Logins & roles'],reminders:['Reminders','Bread, Loco, meat'],ratings:['Ratings','Stars & complaints'],status:['System status','Is everything running?'],ai:['AI manager','Ask about the system'],guide:['Till guide','Step by step'],update:['Update','Get the new version']}};
+  const G={main:{de:'Tagesgeschäft',ar:'شغل اليوم',en:'Daily work'},money:{de:'Zahlen',ar:'الأرقام والمحاسبة',en:'Money'},ops:{de:'Betrieb',ar:'التشغيل',en:'Operations'},system:{de:'System',ar:'النظام',en:'System'}};
+  const HI={de:['Guten Morgen','Guten Tag','Guten Abend'],ar:['صباح الخير','أهلين','مسا الخير'],en:['Good morning','Good afternoon','Good evening']};
   const L=window.NARA_LANG?NARA_LANG.get():'de',t=T[L]||T.de;
   const M=['OWNER','MANAGER'],C=M.concat('CASHIER'),K=C.concat('KITCHEN'),S=K.concat('DRIVER'),A=M.concat('ACCOUNTANT');
-  const items=[['kasse','🧾','/kasse.html',C],['live','📋','/live-orders.html',K],['kitchen','👨‍🍳','/kitchen.html',K],['dispatch','🛵','/dispatch.html',C],['acct','📚','/accounting-home.html',A],['driver','📍','/driver.html',['DRIVER']],['close','📊','/kasse-closing-wizard.html',A],['web','🔥','/web-prototype/c.html',M],['staff','👥','/staff.html',M],['customers','🧑‍🤝‍🧑','/customers.html',K],['admin','🍔','/admin-foundation.html',M]];
+  // [Schlüssel, Icon, Ziel, Rollen] — Rollen wie PAGE_ROLES in auth.js (tests/ui-polish.test.js prüft das)
+  const GROUPS={
+    main:[['kasse','🧾','/kasse.html',C],['live','📋','/live-orders.html',K],['reception','📥','/reception.html',K],['kitchen','👨‍🍳','/kitchen.html',K],['dispatch','🛵','/dispatch.html',C],['driver','📍','/driver.html',['DRIVER']],['close','📊','/kasse-closing-wizard.html',A]],
+    money:[['acct','📚','/accounting-home.html',A],['sales','💶','/sales.html',A],['reports','📈','/reports.html',A],['banking','🏦','/banking.html',A],['archive','🗂️','/invoice-archive.html',A],['stock','📦','/inventory-foundation.html',M]],
+    ops:[['admin','🍔','/admin-foundation.html',M],['customers','👥','/customers.html',K],['book','📒','/customer-book.html',K],['staff','🗓️','/staff.html',M],['team','🔑','/team.html',M],['reminders','🔔','/reminders.html',K]],
+    system:[['ratings','⭐','/ratings.html',M],['status','🩺','/status.html',M],['ai','🧠','/manager.html',M],['guide','📖','/anleitung.html',S],['web','🔥','/web-prototype/c.html',M],['update','🔄','/update.html',M]]};
   const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  let last='';
   function draw(){
-    const u=window.NARA_AUTH&&NARA_AUTH.user&&NARA_AUTH.user(),role=u&&u.role;
-    document.getElementById('who').textContent=u?u.name:'';
-    document.getElementById('grid').innerHTML=items.map(([k,ic,href,roles])=>'<a class="tile" href="'+href+'"'+(role&&(!roles.includes(role)||(k==='customers'&&!(u&&u.customers)))?' hidden':'')+'><i>'+ic+'</i><b>'+esc(t[k][0])+'</b><span>'+esc(t[k][1])+'</span></a>').join('');
+    const u=window.NARA_AUTH&&NARA_AUTH.user&&NARA_AUTH.user(),role=u&&u.role,now=new Date(),h=now.getHours();
+    const hi=(HI[L]||HI.de)[h<11?0:h<18?1:2];
+    document.getElementById('who').textContent=hi+(u&&u.name?(L==='ar'?'، ':', ')+u.name:'');
+    document.getElementById('day').textContent=now.toLocaleDateString({de:'de-DE',ar:'ar-u-nu-latn',en:'en-GB'}[L]||'de-DE',{weekday:'long',day:'numeric',month:'long'});
+    const ok=([k,,,roles])=>!role||(roles.includes(role)&&!((k==='customers'||k==='book')&&!u.customers));
+    const html=Object.keys(GROUPS).map(g=>{const list=GROUPS[g].filter(ok);return list.length?'<section class="'+g+'"><h2>'+esc((G[g][L]||G[g].de))+'</h2><div class="grid">'+list.map(([k,ic,href])=>'<a class="tile" href="'+href+'"><i>'+ic+'</i><b>'+esc(t[k][0])+'</b><span>'+esc(t[k][1])+'</span></a>').join('')+'</div></section>':''}).join('');
+    if(html!==last){last=html;document.getElementById('groups').innerHTML=html}
   }
   if(window.NARA_LANG)NARA_LANG.mountSwitcher(document.getElementById('langsw'));
   draw();let n=0;const iv=setInterval(()=>{draw();if(++n>20||(window.NARA_AUTH&&NARA_AUTH.user&&NARA_AUTH.user()))clearInterval(iv)},500);

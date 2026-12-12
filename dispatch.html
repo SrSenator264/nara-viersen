@@ -10,11 +10,11 @@
 :root{--bg:#f3f5f7;--card:#fff;--ink:#16202a;--muted:#6b7580;--line:#e2e6ea;--late:#dc2626;--ok:#16a34a;--blue:#2563eb}
 *{box-sizing:border-box}
 html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font-family:FlamoAr,"Segoe UI",Tahoma,Arial,sans-serif}
-header{display:flex;align-items:center;gap:10px;padding:10px 14px;background:#101820;color:#fff;flex-wrap:wrap}
+header{display:flex;align-items:center;gap:10px;padding:8px 14px;background:#fff;color:var(--ink);border-bottom:1px solid var(--line);flex-wrap:wrap}
 header h1{margin:0;font-size:19px}
-.chip{background:#ffffff1a;border-radius:999px;padding:4px 10px;font-size:13px}
+.chip{background:#f6f3ee;border-radius:999px;padding:4px 10px;font-size:13px}
 .sp{flex:1}
-.tog{display:flex;align-items:center;gap:6px;font-size:14px;cursor:pointer;background:#ffffff1a;border-radius:10px;padding:6px 10px}
+.tog{display:flex;align-items:center;gap:6px;font-size:14px;cursor:pointer;background:#f6f3ee;border-radius:10px;padding:6px 10px}
 .tog input{width:18px;height:18px}
 .wrap{display:grid;grid-template-columns:minmax(340px,420px) 1fr;height:calc(100% - 52px)}
 aside{overflow:auto;padding:10px;border-inline-end:1px solid var(--line)}
@@ -125,7 +125,7 @@ aside{overflow:auto;padding:10px;border-inline-end:1px solid var(--line)}
   document.title='Flamo · '+t('title');
   document.querySelectorAll('[data-t]').forEach(e=>e.textContent=t(e.dataset.t));
   document.querySelectorAll('[data-tt]').forEach(e=>e.title=t(e.dataset.tt));
-  if(window.NARA_LANG)NARA_LANG.mountSwitcher(document.getElementById('langsw'),{buttonStyle:'min-width:34px;height:30px;border-radius:8px;border:1px solid #ffffff40;background:#ffffff1a;color:#fff;font-weight:800;cursor:pointer'});
+  if(window.NARA_LANG)NARA_LANG.mountSwitcher(document.getElementById('langsw'));
   const store={get(k,d){try{const v=localStorage.getItem(k);return v==null?d:v}catch(e){return d}},set(k,v){try{localStorage.setItem(k,v)}catch(e){}}};
   let plan=null,busy=false,colorOf={},map=null,layer=null,fitted=false,focus=null;
   $('#auto').checked=store.get('nara-dispatch-auto','0')==='1';
