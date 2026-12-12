@@ -80,13 +80,13 @@ test('move to driver without route creates a new one; position honoured', () => 
 });
 test('move rejects: started route, delivered order, unknown driver/order, same driver', () => {
   let d = sent(); routeOf(d, 'd1').startedAt = ISO;
-  assert.throws(() => S.moveOrder(d, { orderId: 'o1', toDriverId: 'd2' }), e => e.status === 409);
-  d = sent(); assert.throws(() => S.moveOrder(d, { orderId: 'o1', toDriverId: 'nope' }), e => e.status === 422);
-  assert.throws(() => S.moveOrder(d, { orderId: 'zzz', toDriverId: 'd2' }), e => e.status === 404);
-  assert.throws(() => S.moveOrder(d, { orderId: 'o1', toDriverId: 'd1' }), e => e.status === 422);
+  assert.throws(() => S.moveOrder(d, { orderId: 'o1', toDriverId: 'd2' }, null, ISO), e => e.status === 409);
+  d = sent(); assert.throws(() => S.moveOrder(d, { orderId: 'o1', toDriverId: 'nope' }, null, ISO), e => e.status === 422);
+  assert.throws(() => S.moveOrder(d, { orderId: 'zzz', toDriverId: 'd2' }, null, ISO), e => e.status === 404);
+  assert.throws(() => S.moveOrder(d, { orderId: 'o1', toDriverId: 'd1' }, null, ISO), e => e.status === 422);
   d.orders.find(o => o.id === 'o3').deliveredAt = ISO;
-  assert.throws(() => S.moveOrder(d, { orderId: 'o3', toDriverId: 'd1' }), e => e.status === 409);
-  assert.throws(() => S.moveOrder(base(), { orderId: 'o1', toDriverId: 'd1' }), e => e.status === 409); // not sent
+  assert.throws(() => S.moveOrder(d, { orderId: 'o3', toDriverId: 'd1' }, null, ISO), e => e.status === 409);
+  assert.throws(() => S.moveOrder(base(), { orderId: 'o1', toDriverId: 'd1' }, null, ISO), e => e.status === 409); // not sent
 });
 test('swap: orders trade places between drivers', () => {
   const d = sent(); S.swapOrders(d, { orderA: 'o1', orderB: 'o3' }, null, ISO);
@@ -95,10 +95,10 @@ test('swap: orders trade places between drivers', () => {
 });
 test('swap rejects same route, same order, started route', () => {
   const d = sent();
-  assert.throws(() => S.swapOrders(d, { orderA: 'o1', orderB: 'o2' }), e => e.status === 422);
-  assert.throws(() => S.swapOrders(d, { orderA: 'o1', orderB: 'o1' }), e => e.status === 422);
+  assert.throws(() => S.swapOrders(d, { orderA: 'o1', orderB: 'o2' }, null, ISO), e => e.status === 422);
+  assert.throws(() => S.swapOrders(d, { orderA: 'o1', orderB: 'o1' }, null, ISO), e => e.status === 422);
   routeOf(d, 'd2').startedAt = ISO;
-  assert.throws(() => S.swapOrders(d, { orderA: 'o1', orderB: 'o3' }), e => e.status === 409);
+  assert.throws(() => S.swapOrders(d, { orderA: 'o1', orderB: 'o3' }, null, ISO), e => e.status === 409);
 });
 test('reorder: must be a permutation; updates order and ETAs', () => {
   const d = sent(), r = routeOf(d, 'd1');

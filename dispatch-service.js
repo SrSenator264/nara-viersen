@@ -9,7 +9,10 @@ const learning = require('./dispatch-learning.js');
 const prep = require('./prep-learning.js');
 const { grossOf } = require('./payment-logic.js');
 
-const DEFAULT_SHOP = { lat: 51.2556, lng: 6.3936, address: 'Gereonstraße 1, 41747 Viersen' };
+const duty = require('./driver-duty.js');
+
+// Hausnummer-genau (OpenStreetMap). Der alte Näherungswert lag 370 m daneben: "zurück im Laden" (150 m) griff nie.
+const DEFAULT_SHOP = { lat: 51.2524342, lng: 6.3953072, address: 'Gereonstraße 1, 41747 Viersen' };
 const CLOSED = new Set(['COMPLETED', 'CANCELLED', 'STORNIERT', 'DONE']);
 const MIN = 60000;
 const str = v => (v == null ? '' : String(v)).trim();
@@ -59,19 +62,19 @@ function shopOf(data) {
   return Number.isFinite(num(s.lat)) && Number.isFinite(num(s.lng)) ? { lat: num(s.lat), lng: num(s.lng) } : { lat: DEFAULT_SHOP.lat, lng: DEFAULT_SHOP.lng };
 }
 
-// سواق شغّال هلق: عنده دخول دوام مفتوح أو وردية مفتوحة. إذا ولا واحد مسجّل، منعتبر كل السواقين الفعّالين.
-function activeDrivers(data) {
+// سواق شغّال هلق: دوامه مفتوح (driver-duty.js، المنسي ما بينحسب). إذا ولا واحد مسجّل، الخطة بتعتبر كل السواقين الفعّالين،
+// بس الإرسال الأوتوماتيك بيبعت حصراً للي بـ onDuty.
+function activeDrivers(data, now = Date.now()) {
   const drivers = (data.employees || []).filter(e => e.active !== false && str(e.role).toUpperCase() === 'DRIVER');
-  const onDuty = new Set([
-    ...(data.attendanceEvents || []).filter(x => x.action === 'CLOCK_IN' && !x.closedAt).map(x => x.employeeId),
-    ...(data.shifts || []).filter(x => x.status === 'OPEN').map(x => x.employeeId),
-  ]);
-  const working = drivers.filter(d => onDuty.has(d.id));
-  return { list: working.length ? working : drivers, assumed: !working.length && drivers.length > 0 };
+  const working = drivers.filter(d => duty.onDuty(data, d.id, now));
+  return { list: working.length ? working : drivers, assumed: !working.length && drivers.length > 0, onDuty: working.map(d => d.id) };
 }
 
 // جولات مو خالصة: مرسلة للسائق (ASSIGNED) أو طالعة (startedAt)
-const openRoutes = data => (data.deliveryRoutes || []).filter(r => !r.completedAt && r.status !== 'CANCELLED');
+// جولة ما تحرّكت من أكتر من 24 ساعة = منسيّة: بتضل محفوظة، بس ما بتنحسب لا بالتوزيع ولا عند السواق
+const ROUTE_MAX_MS = 24 * 60 * MIN;
+const routeStale = (r, now) => { const t = Math.max(...[r.updatedAt, r.startedAt, r.createdAt].map(v => Date.parse(v)).filter(Number.isFinite)); return Number.isFinite(t) && now - t > ROUTE_MAX_MS; };
+const openRoutes = (data, now = Date.now()) => (data.deliveryRoutes || []).filter(r => !r.completedAt && r.status !== 'CANCELLED' && !routeStale(r, now));
 
 // تفضيلات التوزيع اليدوية: لكل طلب {pin,avoid,hold,urgent,solo} ولكل سائق {paused,maxStops}
 const prefsOf = data => { data.dispatchPrefs ??= { orders: {}, drivers: {} }; data.dispatchPrefs.orders ??= {}; data.dispatchPrefs.drivers ??= {}; return data.dispatchPrefs; };
@@ -88,11 +91,11 @@ function travelModel(data, at = Date.now()) {
 
 function buildInput(data, now = Date.now()) {
   const cache = data.geocodeCache || {};
-  const routes = openRoutes(data);
+  const routes = openRoutes(data, now);
   const ordersById = new Map((data.orders || []).map(o => [String(o.id), o]));
   const positions = data.driverPositions || {};
   const busy = new Set(routes.flatMap(r => (r.orderIds || []).map(String)));
-  const { list, assumed } = activeDrivers(data);
+  const { list, assumed, onDuty } = activeDrivers(data, now);
   const tm = travelModel(data, now);
 
   const pausedDrivers = list.filter(e => driverPref(data, e.id).paused).map(e => ({ id: e.id, name: e.name }));
@@ -124,7 +127,7 @@ function buildInput(data, now = Date.now()) {
     });
   const config = { ...((data.settings && data.settings.dispatch) || {}) };
   if (tm.model.stopMin) config.stopMin = tm.model.stopMin;
-  return { now, shop: shopOf(data), drivers, orders, config, travel: tm.travel, learning: { ...tm.model, kitchen: { samples: fc.model.samples, slots: fc.slots, queue: fc.queue } }, assumedDrivers: assumed, held, pausedDrivers, allDrivers: list.map(e => ({ id: e.id, name: e.name, paused: !!driverPref(data, e.id).paused, maxStops: driverPref(data, e.id).maxStops || 0 })) };
+  return { now, shop: shopOf(data), drivers, orders, config, travel: tm.travel, learning: { ...tm.model, kitchen: { samples: fc.model.samples, slots: fc.slots, queue: fc.queue } }, assumedDrivers: assumed, onDuty, held, pausedDrivers, allDrivers: list.map(e => ({ id: e.id, name: e.name, paused: !!driverPref(data, e.id).paused, maxStops: driverPref(data, e.id).maxStops || 0 })) };
 }
 
 function planFor(data, now = Date.now()) {
@@ -137,18 +140,18 @@ function planFor(data, now = Date.now()) {
     for (const s of t.stops) { const o = byId.get(String(s.orderId)); if (o) { s.address = addressOf(o).replace(/, Deutschland$/, ''); s.name = str((o.delivery || {}).name || o.customerName); s.source = kitchen.kitchenView(o, now).source; } }
   }
   // الجولات المرسلة/الطالعة هلق (للعرض على الخريطة)
-  const active = openRoutes(data).map(r => ({
+  const active = openRoutes(data, now).map(r => ({
     routeId: r.id, driverId: r.employeeId, driverName: r.employeeName || '', startedAt: r.startedAt || null, assignedAt: r.createdAt,
     canEdit: !r.startedAt,
     stops: (r.orderIds || []).map(id => byId.get(String(id))).filter(Boolean).map(o => ({ orderId: o.id, code: kitchen.kitchenView(o, now).displayCode, delivered: delivered(o), address: addressOf(o).replace(/, Deutschland$/, ''), ...(pointOf(o, cache) || {}) })),
   }));
-  const positions = Object.entries(data.driverPositions || {}).map(([id, p]) => ({ driverId: id, ...p }));
+  const positions = Object.entries(data.driverPositions || {}).filter(([id]) => duty.tracked(data, id, now)).map(([id, p]) => ({ driverId: id, ...p }));
   // الطلبات بدون موقع: منعرض رقم الطلب والعنوان، مو الـ id الداخلي
   result.unplaced = result.unplaced.map(u => { const o = byId.get(String(u.id)); return o ? { ...u, code: kitchen.kitchenView(o, now).displayCode, address: addressOf(o).replace(/, Deutschland$/, ''), ...(pointOf(o, cache) || {}) } : u; });
   const heldList = input.held.map(o => ({ orderId: o.id, code: kitchen.kitchenView(o, now).displayCode, name: str((o.delivery || {}).name || o.customerName), address: addressOf(o).replace(/, Deutschland$/, '') }));
   const openIds = new Set([...input.orders.map(o => String(o.id)), ...input.held.map(o => String(o.id)), ...active.flatMap(r => r.stops.map(x => String(x.orderId)))]);
   const prefs = { orders: Object.fromEntries(Object.entries((data.dispatchPrefs || {}).orders || {}).filter(([id]) => openIds.has(id))), drivers: (data.dispatchPrefs || {}).drivers || {} };
-  return { ...result, shop: input.shop, assumedDrivers: input.assumedDrivers, learning: input.learning, active, positions, held: heldList, pausedDrivers: input.pausedDrivers, allDrivers: input.allDrivers, prefs };
+  return { ...result, shop: input.shop, assumedDrivers: input.assumedDrivers, onDuty: input.onDuty, learning: input.learning, active, positions, held: heldList, pausedDrivers: input.pausedDrivers, allDrivers: input.allDrivers, prefs };
 }
 
 const err = (status, message) => Object.assign(new Error(message), { status });
@@ -159,7 +162,7 @@ function assignRoute(data, { driverId, orderIds, etas }, user, now = new Date().
   if (!driver) throw err(422, 'السائق غير موجود');
   const ids = (Array.isArray(orderIds) ? orderIds : []).map(String);
   if (!ids.length || ids.length > 8) throw err(422, 'اختر من 1 لـ 8 طلبات');
-  const taken = new Set(openRoutes(data).flatMap(r => (r.orderIds || []).map(String)));
+  const taken = new Set(openRoutes(data, Date.parse(now)).flatMap(r => (r.orderIds || []).map(String)));
   const orders = ids.map(id => (data.orders || []).find(o => String(o.id) === id));
   if (orders.some(o => !o)) throw err(404, 'طلب غير موجود');
   if (orders.some(o => taken.has(String(o.id)))) throw err(409, 'طلب مرسل لسائق تاني');
@@ -178,12 +181,12 @@ function assignRoute(data, { driverId, orderIds, etas }, user, now = new Date().
 
 // ===== تحكم يدوي: نقل / تبديل / ترتيب (بس للجولات المرسلة اللي لسا ما طلعت) =====
 const findOrder = (data, id) => (data.orders || []).find(o => String(o.id) === String(id));
-const routeOfOrder = (data, id) => openRoutes(data).find(r => (r.orderIds || []).map(String).includes(String(id)));
-function editableRoute(data, orderId) {
+const routeOfOrder = (data, id, now = new Date().toISOString()) => openRoutes(data, Date.parse(now)).find(r => (r.orderIds || []).map(String).includes(String(id)));
+function editableRoute(data, orderId, now) {
   const o = findOrder(data, orderId);
   if (!o) throw err(404, 'الطلب غير موجود');
   if (o.deliveredAt || delivered(o)) throw err(409, 'الطلب انسلّم');
-  const r = routeOfOrder(data, orderId);
+  const r = routeOfOrder(data, orderId, now);
   if (!r) throw err(409, 'الطلب مو مرسل لسائق، استعمل التفضيلات');
   if (r.startedAt) throw err(409, 'الجولة طالعة، ما بتتغيّر');
   return { o, r };
@@ -214,10 +217,10 @@ function dropIfEmpty(route, now) { if (!route.orderIds.length) { route.status = 
 
 // نقل طلب لسائق تاني (لجولته المفتوحة، أو جولة جديدة) — position اختياري (1 = أول محطة)
 function moveOrder(data, { orderId, toDriverId, position }, user, now = new Date().toISOString()) {
-  const { o, r: from } = editableRoute(data, orderId);
+  const { o, r: from } = editableRoute(data, orderId, now);
   const to = driverOf(data, toDriverId);
   const id = String(o.id);
-  let target = openRoutes(data).find(r => r.employeeId === to.id && !r.startedAt);
+  let target = openRoutes(data, Date.parse(now)).find(r => r.employeeId === to.id && !r.startedAt);
   if (target && target.id === from.id) { // نفس السائق: بس تغيير ترتيب
     const list = from.orderIds.map(String).filter(x => x !== id), pos = Math.max(1, Math.min(Number(position) || list.length + 1, list.length + 1));
     if (!Number.isFinite(Number(position))) throw err(422, 'هالطلب أصلاً عند هالسائق');
@@ -241,7 +244,7 @@ function moveOrder(data, { orderId, toDriverId, position }, user, now = new Date
 // تبديل طلبين بين سائقين (كل واحد بياخد مكان التاني)
 function swapOrders(data, { orderA, orderB }, user, now = new Date().toISOString()) {
   if (String(orderA) === String(orderB)) throw err(422, 'اختر طلبين مختلفين');
-  const a = editableRoute(data, orderA), b = editableRoute(data, orderB);
+  const a = editableRoute(data, orderA, now), b = editableRoute(data, orderB, now);
   if (a.r.id === b.r.id) throw err(422, 'الطلبين عند نفس السائق، استعمل الترتيب');
   const ia = a.r.orderIds.map(String).indexOf(String(a.o.id)), ib = b.r.orderIds.map(String).indexOf(String(b.o.id));
   a.r.orderIds = a.r.orderIds.map(String); b.r.orderIds = b.r.orderIds.map(String);
@@ -276,7 +279,7 @@ function setOrderPref(data, { orderId, pin, avoid, hold, urgent, solo, clear }, 
   if (urgent !== undefined) cur.urgent = !!urgent;
   if (solo !== undefined) cur.solo = !!solo;
   if (cur.pin && (cur.avoid || []).includes(cur.pin)) throw err(422, 'ما بينفع تثبّت وتستبعد نفس السائق');
-  if (cur.hold && routeOfOrder(data, id)) throw err(409, 'الطلب مرسل لسائق. ألغِ الجولة أو انقله أولاً');
+  if (cur.hold && routeOfOrder(data, id, now)) throw err(409, 'الطلب مرسل لسائق. ألغِ الجولة أو انقله أولاً');
   for (const k of ['pin', 'avoid', 'hold', 'urgent', 'solo']) if (!cur[k] || (Array.isArray(cur[k]) && !cur[k].length)) delete cur[k];
   if (Object.keys(cur).length) prefs.orders[id] = cur; else delete prefs.orders[id];
   return prefs.orders[id] || {};
@@ -423,9 +426,9 @@ function proofDelivery(data, orderId, user, { file, pos }, now = new Date().toIS
 }
 
 // جولات السائق نفسه (بدون أي مبلغ)
-function driverRoutes(data, driverId) {
+function driverRoutes(data, driverId, now = Date.now()) {
   const cache = data.geocodeCache || {};
-  return openRoutes(data).filter(r => r.employeeId === driverId).map(r => {
+  return openRoutes(data, now).filter(r => r.employeeId === driverId).map(r => {
     const stops = (r.orderIds || []).map(id => (data.orders || []).find(o => String(o.id) === String(id))).filter(Boolean).map(o => {
       const d = o.delivery || {}, kv = kitchen.kitchenView(o);
       const pay = driverPayment(data, o), cancelled = isCancelled(o);
@@ -531,10 +534,10 @@ function claimByScan(data, { code, pos }, user, now = new Date().toISOString()) 
   const orderCode = kitchen.kitchenView(o).displayCode, id = String(o.id);
   if (!isDelivery(o)) throw claimErr(409, 'NOT_DELIVERY', { orderCode });
   if (o.deliveredAt || delivered(o, Date.parse(now))) throw claimErr(409, 'DELIVERED', { orderCode });
-  const cur = routeOfOrder(data, id);
+  const cur = routeOfOrder(data, id, now);
   if (cur && cur.employeeId === me.id) return { already: true, orderId: o.id, code: orderCode, routeId: cur.id, stops: cur.orderIds.length };
   if (cur) throw claimErr(409, 'TAKEN', { orderCode, driverName: cur.employeeName || '' });
-  let route = openRoutes(data).filter(r => r.employeeId === me.id && !routeDone(data, r)).pop();
+  let route = openRoutes(data, Date.parse(now)).filter(r => r.employeeId === me.id && !routeDone(data, r)).pop();
   if (route && (route.orderIds || []).length >= 8) throw claimErr(409, 'FULL', { orderCode });
   if (!route) {
     data.deliveryRoutes ??= [];
@@ -559,4 +562,4 @@ async function geocode(address, fetchImpl = fetch) {
   return { lat: Number(j[0].lat), lng: Number(j[0].lon) };
 }
 
-module.exports = { isCancelled, routeDone, deliveredTime, driverPayment, driverStage, DEFAULT_CITY, plzAssumed, DEFAULT_SHOP, shopOf, addressOf, addressKey, pointOf, buildInput, planFor, missingAddresses, geocode, activeDrivers, assignRoute, pushTargets, moveOrder, swapOrders, reorderStops, setOrderPref, setDriverPref, cancelRoute, startRoute, deliverStop, finishRoute, driverRoutes, travelModel, paidOnline, proofDelivery, findOrderByScan, claimByScan };
+module.exports = { openRoutes, isCancelled, routeDone, deliveredTime, driverPayment, driverStage, DEFAULT_CITY, plzAssumed, DEFAULT_SHOP, shopOf, addressOf, addressKey, pointOf, buildInput, planFor, missingAddresses, geocode, activeDrivers, assignRoute, pushTargets, moveOrder, swapOrders, reorderStops, setOrderPref, setDriverPref, cancelRoute, startRoute, deliverStop, finishRoute, driverRoutes, travelModel, paidOnline, proofDelivery, findOrderByScan, claimByScan };

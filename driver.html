@@ -50,6 +50,9 @@ main{padding:12px 12px 90px}
 .door .amt{font-size:36px}.door .cd{font-size:22px;font-weight:900;direction:ltr}.door .st{font-weight:800;color:#6b7580}.door .big{width:min(360px,100%);margin:4px 0 0}
 .stop.cancelled{opacity:1;background:#fef2f2;border-inline-start:5px solid #dc2626}.stop.cancelled .num{background:#dc2626}.stop.cancelled .addr,.stop.cancelled .name{text-decoration:line-through;opacity:.6}
 .cxl{margin-top:8px;padding:10px;border-radius:10px;background:#dc2626;color:#fff;font-size:17px;font-weight:900;text-align:center}.wait{margin-top:6px;color:#b45309;font-weight:800}.pay.check{color:#b91c1c}
+#duty{margin:12px 12px 0;padding:12px 14px;border-radius:14px;background:var(--card);box-shadow:0 2px 10px #0001;display:flex;align-items:center;gap:10px}#duty[hidden]{display:none}#duty.on{border-inline-start:5px solid var(--ok)}#duty.off{border-inline-start:5px solid #94a3b8}#duty b{font-size:17px}#duty small{display:block;color:var(--muted);font-size:14px}#duty div{flex:1}
+#duty button{min-height:46px;padding:0 14px;border:0;border-radius:11px;background:#fee2e2;color:#991b1b;font:inherit;font-weight:900;cursor:pointer}
+#appbar{display:block;margin:10px 12px 0;padding:12px 14px;border-radius:12px;background:#ff7a1a;color:#1a0d02;font-weight:800;text-align:center;text-decoration:none}#appbar[hidden]{display:none}
 #netbar{margin:10px 12px 0;padding:10px 12px;border-radius:12px;background:#7f1d1d;color:#fff;font-weight:800;font-size:14px;text-align:center}#netbar[hidden]{display:none}
 #msg{position:fixed;bottom:76px;left:16px;right:16px;background:#101820;color:#fff;padding:12px 14px;border-radius:12px;display:none;text-align:center;z-index:9}
 </style>
@@ -57,6 +60,8 @@ main{padding:12px 12px 90px}
 <body>
 <header><h1 id="title">🛵</h1><span id="langsw"></span><span class="gps" id="gps">📍 …</span><span class="gps" id="pushst" hidden></span></header>
 <div id="netbar" role="status" hidden></div>
+<a id="appbar" hidden></a>
+<div id="duty" hidden></div>
 <div id="scanbar" style="padding:12px 12px 0"><button class="big" id="scanbtn" style="margin:0;width:100%">📷 …</button></div>
 <main id="main" style="padding-top:4px"><div class="empty">…</div></main>
 <div id="msg"></div>
@@ -107,13 +112,17 @@ function capPlugin(n){var C=window.Capacitor||{};return typeof C.registerPlugin=
   const T={"de": {"noGeo": "📍 Handy kann keinen Standort", "needHttps": "📍 Standort braucht https", "gpsOn": "📍 Standort aktiv", "welcome": "Willkommen zurück ✅", "allowGps": "📍 Standort im Browser erlauben", "noSignal": "📍 Kein Signal", "none": "Gerade keine Aufträge für dich 👌", "auto": "Die Seite aktualisiert sich selbst", "round": "Tour", "leftOf": " offen von ", "start": "▶️ Tour starten", "back": "🏠 Zurück im Laden", "route": "🗺️ Route in Google Maps", "floor": "Etage", "cash": "💶 Bar · Betrag steht auf dem Beleg", "paid": "✓ Bezahlt – kein Geld nehmen", "navi": "🧭 Navi", "delivered": "✅ Zugestellt", "photo": "📷 Niemand da? Bestellung an der Tür fotografieren", "proofSaved": "📷 Foto-Nachweis gespeichert", "login": "Bitte anmelden", "offline": "Keine Verbindung zum Server", "imgFail": "Foto konnte nicht geöffnet werden", "sending": "📤 Foto wird gesendet…", "proofDone": "📷 Nachweis gespeichert, Auftrag zugestellt ✅", "done": "Erledigt ✅", "title": "🛵 Meine Aufträge", "doc": "Flamo · Fahrer", "door": "💳 Angekommen · per Überweisung zahlen", "doorScan": "Kunde scannt den Code und überweist", "doorWait": "Warte auf Zahlung …", "doorPaid": "Bezahlt", "doorCash": "💶 Stattdessen Bar kassieren", "doorClose": "Schließen", "doorOff": "Überweisung nicht verfügbar", "plz": "⚠️ PLZ fehlt – Viersen angenommen"}, "ar": {"noGeo": "📍 الجوال ما بيدعم الموقع", "needHttps": "📍 الموقع بيحتاج رابط https", "gpsOn": "📍 الموقع شغّال", "welcome": "أهلاً بالرجعة ✅", "allowGps": "📍 اسمح للموقع من إعدادات المتصفح", "noSignal": "📍 ما في إشارة", "none": "ما في طلبات إلك هلق 👌", "auto": "الصفحة بتتحدث لحالها", "round": "جولة", "leftOf": " باقي من ", "start": "▶️ بلّش الجولة", "back": "🏠 رجعت للمحل", "route": "🗺️ افتح الطريق بـ Google Maps", "floor": "طابق", "cash": "💶 كاش · المبلغ مكتوب على الفاتورة", "paid": "✓ مدفوع، لا تاخد مصاري", "navi": "🧭 الطريق", "delivered": "✅ سلّمت الطلب", "photo": "📷 ما حدا فتح؟ صوّر الطلب عند الباب", "proofSaved": "📷 انحفظت صورة الإثبات", "login": "سجّل دخول", "offline": "ما في اتصال بالسيرفر", "imgFail": "الصورة ما انفتحت", "sending": "📤 عم تنبعت الصورة…", "proofDone": "📷 انحفظ الإثبات وانسلّم الطلب ✅", "done": "تمام ✅", "title": "🛵 طلباتي", "doc": "Flamo · السواق", "door": "💳 وصلت · الدفع بالحوالة", "doorScan": "الزبون بيمسح الكود وبيحوّل", "doorWait": "عم نستنى الدفع …", "doorPaid": "اندفع", "doorCash": "💶 كاش بدل الحوالة", "doorClose": "سكّر", "doorOff": "الحوالة غير متوفرة", "plz": "⚠️ PLZ ناقص، افترضنا Viersen"}, "en": {"noGeo": "📍 Phone has no location", "needHttps": "📍 Location needs https", "gpsOn": "📍 Location on", "welcome": "Welcome back ✅", "allowGps": "📍 Allow location in browser settings", "noSignal": "📍 No signal", "none": "No orders for you right now 👌", "auto": "This page updates by itself", "round": "Round", "leftOf": " left of ", "start": "▶️ Start round", "back": "🏠 Back at the shop", "route": "🗺️ Open route in Google Maps", "floor": "Floor", "cash": "💶 Cash · amount is on the receipt", "paid": "✓ Paid – take no money", "navi": "🧭 Navigate", "delivered": "✅ Delivered", "photo": "📷 Nobody home? Photo the order at the door", "proofSaved": "📷 Photo proof saved", "login": "Please log in", "offline": "No connection to the server", "imgFail": "Photo could not be opened", "sending": "📤 Sending photo…", "proofDone": "📷 Proof saved, order delivered ✅", "done": "Done ✅", "title": "🛵 My orders", "doc": "Flamo · Driver", "door": "💳 Arrived · pay by transfer", "doorScan": "Customer scans the code and transfers", "doorWait": "Waiting for payment …", "doorPaid": "Paid", "doorCash": "💶 Collect cash instead", "doorClose": "Close", "doorOff": "Transfer not available", "plz": "⚠️ ZIP missing – assumed Viersen"}};
   // بدون نت / إلغاء / دفع
   const T2={"de":{"offBar":"📡 Kein Internet · Stand {t}. Deine Aufträge bleiben hier, App nicht schließen.","queued":"⏳ Gespeichert – wird gesendet, sobald wieder Internet da ist","cancelled":"❌ Storniert – nicht ausliefern","cancelNew":"❌ Storniert: {c}","payCheck":"⚠️ Zahlart nicht bekannt – bitte im Laden fragen","cashPart":"💶 Rest bar · ein Teil ist mit Karte bezahlt, Betrag unter Details","needNet":"📡 Dafür brauchst du Internet"},"ar":{"offBar":"📡 ما في نت · آخر تحديث {t}. طلباتك باقية هون، لا تسكّر التطبيق.","queued":"⏳ انحفظ، وبينبعت لحاله لما يرجع النت","cancelled":"❌ ملغي، لا توصّله","cancelNew":"❌ انلغى الطلب: {c}","payCheck":"⚠️ طريقة الدفع مو معروفة، اسأل المحل","cashPart":"💶 الباقي كاش · في جزء مدفوع بالبطاقة، المبلغ بالتفاصيل","needNet":"📡 هي بدها نت"},"en":{"offBar":"📡 No internet · as of {t}. Your orders stay here, do not close the app.","queued":"⏳ Saved – will be sent when you are back online","cancelled":"❌ Cancelled – do not deliver","cancelNew":"❌ Cancelled: {c}","payCheck":"⚠️ Payment method unknown – please ask the shop","cashPart":"💶 Rest in cash · part was paid by card, amount is in the details","needNet":"📡 This needs internet"}};
-  Object.keys(T2).forEach(k=>Object.assign(T[k],T2[k]));
+  // الدوام وتحديث التطبيق
+  const T3={"de":{"dutyOn":"🟢 Im Dienst seit {t}","dutyOff":"😴 Nicht im Dienst","dutyHint":"Scanne den QR-Code im Laden, um zu starten","dutyEnd":"Dienst beenden","dutyAsk":"Dienst jetzt beenden?","dutyAskS":"Dein Standort wird danach nicht mehr geteilt.","yes":"Ja, beenden","no":"Zurück","dutyStarted":"✅ Dienst gestartet. Gute Fahrt!","dutyAlready":"Du bist schon im Dienst seit {t}","dutyEnded":"✅ Dienst beendet. Schönen Feierabend!","dutyWait":"⏳ Dienstende {t} gespeichert – wird gesendet, sobald wieder Internet da ist","dutyCheck":"📍 Standort wird geprüft …","gpsOff":"📍 Aus (kein Dienst)","SHIFT_BAD_CODE":"Dieser Laden-Code gilt nicht mehr. Bitte im Laden nachfragen","SHIFT_NO_POS":"📍 Kein Standort. Bitte Standort einschalten und nochmal scannen","SHIFT_GPS_WEAK":"📍 Standort zu ungenau. Geh kurz vor die Tür und scanne nochmal","SHIFT_TOO_FAR":"Du bist {m} m vom Laden entfernt. Der Dienst startet nur im Laden","SHIFT_ORDERS_LEFT":"Noch nicht zugestellt: {c}. Erst zustellen, dann Dienst beenden","appNew":"⬇️ Neue App-Version: hier tippen und installieren","appOld":"⬇️ Neue App: 1) hier laden 2) diese alte App löschen 3) neue Datei öffnen","appGet":"📲 Flamo Fahrer-App installieren"},"ar":{"dutyOn":"🟢 بدوامك من {t}","dutyOff":"😴 دوامك مسكّر","dutyHint":"امسح ورقة الـ QR بالمحل لتبلّش","dutyEnd":"خلّصت دوامي","dutyAsk":"أكيد خلّصت دوامك؟","dutyAskS":"بعدها موقعك ما بيعود ينبعت.","yes":"إي، خلّصت","no":"رجوع","dutyStarted":"✅ انفتح دوامك، يعطيك العافية!","dutyAlready":"دوامك مفتوح من {t}","dutyEnded":"✅ تسكّر دوامك، يعطيك العافية!","dutyWait":"⏳ انحفظ تسكير دوامك {t}، وبينبعت لحاله لما يرجع النت","dutyCheck":"📍 عم نتأكد من موقعك …","gpsOff":"📍 مطفي (برا الدوام)","SHIFT_BAD_CODE":"كود المحل هاد ما عاد شغّال، اسأل المحل","SHIFT_NO_POS":"📍 ما في موقع. شغّل الموقع وامسح مرة تانية","SHIFT_GPS_WEAK":"📍 الموقع مو دقيق. اطلع لقدّام الباب وامسح مرة تانية","SHIFT_TOO_FAR":"إنت بعيد {m} متر عن المحل. الدوام بينفتح بس من المحل","SHIFT_ORDERS_LEFT":"لسا ما انسلّم: {c}. سلّمه وبعدها سكّر دوامك","appNew":"⬇️ في نسخة جديدة: اكبس هون وثبّتها","appOld":"⬇️ تطبيق جديد: 1) نزّله من هون 2) امسح هاد القديم 3) افتح الملف الجديد","appGet":"📲 نزّل تطبيق Flamo للسواقين"},"en":{"dutyOn":"🟢 On duty since {t}","dutyOff":"😴 Off duty","dutyHint":"Scan the QR code in the shop to start","dutyEnd":"End shift","dutyAsk":"End your shift now?","dutyAskS":"Your location is no longer shared after that.","yes":"Yes, end it","no":"Back","dutyStarted":"✅ Shift started. Drive safely!","dutyAlready":"You are already on duty since {t}","dutyEnded":"✅ Shift ended. Have a good evening!","dutyWait":"⏳ End of shift {t} saved – will be sent when you are back online","dutyCheck":"📍 Checking your location …","gpsOff":"📍 Off (not on duty)","SHIFT_BAD_CODE":"This shop code is no longer valid. Please ask the shop","SHIFT_NO_POS":"📍 No location. Turn location on and scan again","SHIFT_GPS_WEAK":"📍 Location too inaccurate. Step outside and scan again","SHIFT_TOO_FAR":"You are {m} m away from the shop. A shift can only start in the shop","SHIFT_ORDERS_LEFT":"Not delivered yet: {c}. Deliver first, then end your shift","appNew":"⬇️ New app version: tap here and install","appOld":"⬇️ New app: 1) download here 2) delete this old app 3) open the new file","appGet":"📲 Install the Flamo driver app"}};
+  Object.keys(T2).forEach(k=>Object.assign(T[k],T2[k],T3[k]));
+  // نسخة الـ APK المنشورة (0 = لسا ما في). نفس السطر بـ join.html. build = رقم نسخة android-app/package.json (1.2.3 = 10203)
+  const APK={build:0,url:'https://github.com/SrSenator264/nara-viersen/releases/download/fahrer-app/flamo-fahrer.apk'};
   const Q=window.NARA_DRIVER_QUEUE;
   const NL=window.NARA_LANG;const L=NL?NL.get():'de';const t=k=>(T[L]||T.de)[k]||T.de[k]||k;
   const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const hm=v=>{const d=new Date(v);return isNaN(d)?'':String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0')};
   const $=s=>document.querySelector(s);
-  let doorOk=false,doorT=null,routes=[],last=null,lastSent=0,wake=null,busy=false,again=false,lastOk=0,netDown=false,driverId='';
+  let doorOk=false,doorT=null,routes=[],last=null,lastSent=0,wake=null,busy=false,again=false,lastOk=0,netDown=false,driverId='',lastAt=0,duty=null,hasDuty=false,watch=null,memOut=null;
   const cancelKnown={};
   const doneS=s=>s.delivered||s.cancelled||Q.has(s.orderId); // خلص من جهة السائق (حتى لو لسا ما انبعت)
   function toast(t,ms){const m=$('#msg');m.textContent=t;m.style.display='block';clearTimeout(toast.h);toast.h=setTimeout(()=>m.style.display='none',ms||3000)}
@@ -124,37 +133,109 @@ function capPlugin(n){var C=window.Capacitor||{};return typeof C.registerPlugin=
     try{
       let r,j;
       try{r=await fetch(url,{method,headers:{'Content-Type':'application/json'},body:body?JSON.stringify(body):undefined,cache:'no-store',signal:ac?ac.signal:undefined});j=await r.json()}catch(e){if(!r||r.ok||r.status>=500)throw netErr();j={}}
-      if(!r.ok)throw Object.assign(Error(j.code==='ORDER_CANCELLED'?t('cancelled'):(j.error||r.status)),{status:r.status,code:j.code});
+      if(!r.ok)throw Object.assign(Error(j.code==='ORDER_CANCELLED'?t('cancelled'):(j.error||r.status)),{status:r.status,code:j.code,data:j});
       return j;
     }finally{clearTimeout(to)}
   }
   function paintNet(down){netDown=down;const b=$('#netbar');b.hidden=!down;if(down)b.textContent=t('offBar').replace('{t}',lastOk?hm(lastOk):'—')}
 
-  // الموقع: بيتبعت كل 15 ثانية طول ما الصفحة مفتوحة (بس وقت الشغل)
+  // ===== الدوام: الفتح بمسح ورقة المحل (وهو بالمحل)، والتسكير بزر من أي مكان (وبدون نت كمان) =====
+  const OUT_KEY='nara-driver-clockout';
+  let pendingIn=/[?&]dienst=/.test(location.search)?location.href:''; // فتح الورقة بكاميرا الموبايل العادية (آيفون)
+  function savedOut(){try{const o=JSON.parse(localStorage.getItem(OUT_KEY)||'null');return o&&Date.now()-o.ts<48*3600000?o:null}catch(e){return memOut}}
+  function saveOut(o){memOut=o;try{if(o)localStorage.setItem(OUT_KEY,JSON.stringify(o));else localStorage.removeItem(OUT_KEY)}catch(e){}}
+  const myOut=()=>{const o=savedOut();return o&&(!o.driverId||!driverId||o.driverId===driverId)?o:null};
+  const myQueue=()=>Q.list().filter(x=>!x.driverId||x.driverId===driverId).length;
+  const shiftMsg=e=>e.net?t('needNet'):t(e.code||'').replace('{m}',e.data&&e.data.meters||'').replace('{c}',e.data&&(e.data.orders||[]).join(', ')||'')||e.message;
+  function paintDuty(){
+    const el=$('#duty'),o=myOut();el.hidden=!hasDuty;if(!hasDuty)return;
+    el.className=duty&&!o?'on':'off';
+    el.innerHTML=o?'<div><b>'+esc(t('dutyOff'))+'</b><small>'+esc(t('dutyWait').replace('{t}',hm(o.ts)))+'</small></div>'
+      :duty?'<div><b>'+esc(t('dutyOn').replace('{t}',hm(duty.since)))+'</b></div><button type="button" data-dutyend>'+esc(t('dutyEnd'))+'</button>'
+      :'<div><b>'+esc(t('dutyOff'))+'</b><small>'+esc(t('dutyHint'))+'</small></div>';
+  }
+  function getPos(){
+    if(last&&Date.now()-lastAt<20000&&last.accuracy<=100)return Promise.resolve(last);
+    return new Promise((ok,bad)=>{
+      if(!('geolocation' in navigator)||!window.isSecureContext)return bad(Object.assign(Error(),{code:'SHIFT_NO_POS'}));
+      navigator.geolocation.getCurrentPosition(p=>ok({lat:p.coords.latitude,lng:p.coords.longitude,accuracy:p.coords.accuracy}),()=>bad(Object.assign(Error(),{code:'SHIFT_NO_POS'})),{enableHighAccuracy:true,maximumAge:0,timeout:15000});
+    });
+  }
+  async function clockIn(code){
+    try{
+      if(myOut()&&await flushOut()==='RETRY')throw netErr();
+      if(duty&&!myOut()){toast(t('dutyAlready').replace('{t}',hm(duty.since)),5000);return}
+      toast(t('dutyCheck'),16000);
+      const j=await api('POST','/api/attendance',{action:'CLOCK_IN',code:String(code).slice(0,600),...await getPos()});
+      toast(j.already?t('dutyAlready').replace('{t}',hm(j.since)):t('dutyStarted'),5000);if(navigator.vibrate)navigator.vibrate(80);
+    }catch(e){toast(shiftMsg(e),8000);if(navigator.vibrate)navigator.vibrate([120,80,120])}
+    await load();
+  }
+  function ask(){return new Promise(ok=>{
+    const d=document.createElement('div');d.className='door';d.id='ask';d.setAttribute('role','alertdialog');
+    d.innerHTML='<b style="font-size:24px">'+esc(t('dutyAsk'))+'</b><div class="st">'+esc(t('dutyAskS'))+'</div><button class="big ok" data-y>'+esc(t('yes'))+'</button><button class="big sec" data-n>'+esc(t('no'))+'</button>';
+    d.onclick=e=>{const y=e.target.closest('[data-y]');if(!y&&!e.target.closest('[data-n]'))return;d.remove();ok(!!y)};
+    document.body.appendChild(d);
+  })}
+  async function clockOut(){
+    const left=routes.flatMap(r=>r.stops).filter(s=>!doneS(s)).map(s=>s.code);
+    if(left.length){toast(t('SHIFT_ORDERS_LEFT').replace('{c}',left.join(', ')),7000);return}
+    if(!await ask())return;
+    const p=last||{};saveOut({ts:Date.now(),driverId,lat:p.lat,lng:p.lng,accuracy:p.accuracy});
+    syncGps();paintDuty(); // الـ GPS بيوقف فوراً، حتى لو ما في نت
+    const r=await flushOut();
+    if(r==='SENT')toast(t('dutyEnded'),5000);else if(r==='RETRY')toast(t('dutyWait').replace('{t}',hm(Date.now())),6000);
+    if(navigator.vibrate)navigator.vibrate(80);
+    await load();
+  }
+  // بيبعت التسكير المحفوظ، بس بعد ما توصل كل التسليمات (وإلا السيرفر بيقول "لسا معك طلب")
+  async function flushOut(){
+    const o=myOut();if(!o)return 'NONE';
+    if(myQueue()){await Q.flush(driverId);if(myQueue())return 'RETRY'}
+    try{await api('POST','/api/attendance',{action:'CLOCK_OUT',ageMs:Math.max(0,Date.now()-o.ts),lat:o.lat,lng:o.lng,accuracy:o.accuracy});saveOut(null);duty=null;return 'SENT'}
+    catch(e){if(e.status>=400&&e.status<500&&![401,408,429].includes(e.status)){saveOut(null);toast(shiftMsg(e),9000);return 'REJECT'}return 'RETRY'}
+  }
+  $('#duty').addEventListener('click',e=>{const b=e.target.closest('[data-dutyend]');if(b){b.disabled=true;clockOut().finally(()=>{b.disabled=false})}});
+  // نسخة جديدة من التطبيق (الشاشات بتتحدّث لحالها من السيرفر، هاد بس للتطبيق نفسه)
+  async function checkApp(){
+    if(!APK.build)return;const b=$('#appbar');
+    if(IS_APK){
+      let have=0;try{if(!Capacitor.isPluginAvailable||Capacitor.isPluginAvailable('App'))have=parseInt((await capPlugin('App').getInfo()).build,10)||0}catch(e){}
+      if(have>=APK.build)return;
+      b.textContent=t(have?'appNew':'appOld');b.href=APK.url;b.target='_blank';b.rel='noopener';b.hidden=false;
+    }else if(/android/i.test(navigator.userAgent)){b.textContent=t('appGet');b.href='join.html?app=1';b.hidden=false}
+  }
+
+  // الموقع: بيتبعت كل 15 ثانية، بس إذا الدوام مفتوح أو في جولة طالعة
+  const wantGps=()=>!myOut()&&(!!duty||routes.some(r=>r.startedAt));
+  function syncGps(){if(wantGps()){if(!watch)startGps()}else{if(watch){watch.stop();watch=null;last=null}gps('',t('gpsOff'))}}
+  const gotPos=c=>{last={lat:c.latitude,lng:c.longitude,accuracy:c.accuracy};lastAt=Date.now();gps('on',t('gpsOn'))};
+  const sendPos=()=>{lastSent=Date.now();api('POST','/api/driver/position',last).then(j=>{if(j.finished)toast(t('welcome'));if(j.finished||j.tracked===false)load()}).catch(()=>{})};
   function gps(state,text){const g=$('#gps');g.className='gps '+state;g.textContent=text}
   var IS_APK=!!(window.Capacitor&&Capacitor.isNativePlatform&&Capacitor.isNativePlatform()),lastPoll=0;
   // APK: GPS لحاله بالخلفية (خدمة أمامية) حتى لو السائق بالخرائط أو الشاشة مقفلة
   function nativeGps(){
     try{
       var BG=capPlugin('BackgroundGeolocation');
-      BG.addWatcher({backgroundTitle:'Flamo Fahrer',backgroundMessage:'Standort wird für die Lieferungen geteilt',requestPermissions:true,stale:false,distanceFilter:0},function(loc,err){
+      var id=BG.addWatcher({backgroundTitle:'Flamo Fahrer',backgroundMessage:'Im Dienst: Standort wird für die Lieferungen geteilt',requestPermissions:true,stale:false,distanceFilter:0},function(loc,err){
+        if(!watch)return;
         if(err){gps('off',err.code==='NOT_AUTHORIZED'?t('allowGps'):t('noSignal'));return}
-        last={lat:loc.latitude,lng:loc.longitude,accuracy:loc.accuracy};gps('on',t('gpsOn'));
-        if(Date.now()-lastSent>15000){lastSent=Date.now();api('POST','/api/driver/position',last).then(function(j){if(j.finished){toast(t('welcome'));load()}}).catch(function(){})}
+        gotPos(loc);if(Date.now()-lastSent>15000)sendPos();
         if(Date.now()-lastPoll>10000){lastPoll=Date.now();load()}
       });
+      watch={stop:function(){Promise.resolve(id).then(function(x){return BG.removeWatcher({id:x})}).catch(function(){})}};
     }catch(e){gps('off',t('noSignal'))}
   }
   function startGps(){
     if(IS_APK){nativeGps();return}
     if(!('geolocation' in navigator)){gps('off',t('noGeo'));return}
     if(!window.isSecureContext){gps('off',t('needHttps'));return}
-    navigator.geolocation.watchPosition(p=>{
-      last={lat:p.coords.latitude,lng:p.coords.longitude,accuracy:p.coords.accuracy};gps('on',t('gpsOn'));
-      if(Date.now()-lastSent>15000){lastSent=Date.now();api('POST','/api/driver/position',last).then(j=>{if(j.finished){toast(t('welcome'));load()}}).catch(()=>{})}
-    },e=>gps('off',e.code===1?t('allowGps'):t('noSignal')),{enableHighAccuracy:true,maximumAge:10000,timeout:20000});
+    const id=navigator.geolocation.watchPosition(p=>{
+      if(!watch)return;gotPos(p.coords);if(Date.now()-lastSent>15000)sendPos();
+    },e=>watch&&gps('off',e.code===1?t('allowGps'):t('noSignal')),{enableHighAccuracy:true,maximumAge:10000,timeout:20000});
+    watch={stop:()=>navigator.geolocation.clearWatch(id)};
   }
-  function sendNow(){if(!('geolocation' in navigator)||!window.isSecureContext)return;navigator.geolocation.getCurrentPosition(function(p){last={lat:p.coords.latitude,lng:p.coords.longitude,accuracy:p.coords.accuracy};lastSent=Date.now();gps('on',t('gpsOn'));api('POST','/api/driver/position',last).then(function(j){if(j.finished){toast(t('welcome'));load()}}).catch(function(){})},function(){},{enableHighAccuracy:true,maximumAge:5000,timeout:8000})}
+  function sendNow(){if(!wantGps()||!('geolocation' in navigator)||!window.isSecureContext)return;navigator.geolocation.getCurrentPosition(function(p){if(!wantGps())return;gotPos(p.coords);sendPos()},function(){},{enableHighAccuracy:true,maximumAge:5000,timeout:8000})}
   document.addEventListener('visibilitychange',function(){if(document.visibilityState==='visible')sendNow()});window.addEventListener('pageshow',sendNow);
   async function keepAwake(){try{if('wakeLock' in navigator&&!wake){wake=await navigator.wakeLock.request('screen');wake.addEventListener('release',()=>wake=null)}}catch(e){}}
   document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&routes.some(r=>r.startedAt))keepAwake()});
@@ -190,12 +271,16 @@ function capPlugin(n){var C=window.Capacitor||{};return typeof C.registerPlugin=
   async function load(){
     if(busy){again=true;return}busy=true;
     try{
-      // أول شي التسليمات المحفوظة، وبعدها منجيب القائمة
+      // مين فاتح التطبيق هلق؟ لازم نعرف قبل ما نبعت شي محفوظ (ممكن يكون لسائق تاني على نفس الموبايل)
+      if(!driverId&&(Q.list().length||savedOut()))driverId=(await api('GET','/api/driver/routes')).driverId||'';
+      // أول شي التسليمات المحفوظة، وبعدها تسكير الدوام، وبعدها منجيب القائمة
       if(Q.list().length){const f=await Q.flush(driverId);if(f.rejected.length)toast(f.rejected.map(x=>x.code==='ORDER_CANCELLED'?t('cancelled'):(x.error||'')).join(' · '),8000);if(f.offline)throw netErr()}
+      if(myOut()&&await flushOut()==='SENT')toast(t('dutyEnded'),5000);
       const j=await api('GET','/api/driver/routes');routes=j.routes||[];doorOk=!!j.doorOk;driverId=j.driverId||'';try{localStorage.setItem('nara-driver-id',driverId)}catch(e){}
-      lastOk=Date.now();paintNet(false);render();noteCancelled();window.naraNewOrderCheck&&window.naraNewOrderCheck(routes)
+      hasDuty='duty' in j;duty=j.duty||null;lastOk=Date.now();paintNet(false);render();paintDuty();syncGps();noteCancelled();window.naraNewOrderCheck&&window.naraNewOrderCheck(routes);
+      if(pendingIn){const c=pendingIn;pendingIn='';history.replaceState(null,'',location.pathname);if(hasDuty)setTimeout(()=>clockIn(c),0)}
     }catch(e){
-      if(e.status===401){routes=[];paintNet(false);$('#main').innerHTML='<div class="empty">'+esc(t('login'))+'</div>'}
+      if(e.status===401){routes=[];duty=null;hasDuty=false;driverId='';paintNet(false);paintDuty();syncGps();$('#main').innerHTML='<div class="empty">'+esc(t('login'))+'</div>'}
       else if(lastOk){paintNet(true);render()} // ما في نت: الطلبات بتضل ظاهرة متل ما هي
       else $('#main').innerHTML='<div class="empty">'+esc(t('offline'))+'</div>';
     }finally{busy=false;if(again){again=false;setTimeout(load,0)}}
@@ -251,17 +336,17 @@ function capPlugin(n){var C=window.Capacitor||{};return typeof C.registerPlugin=
     await load();
   });
   document.title=t('doc');$('#title').textContent=t('title');if(NL)NL.mountSwitcher($('#langsw'),{buttonStyle:'min-width:30px;height:28px;border-radius:8px;border:1px solid #fff4;background:transparent;color:#fff;font-weight:800;font-size:13px'});
-  window.naraDriver={reload:load,pos:()=>last,toast:toast};
-  startGps();load();setInterval(load,10000);
+  window.naraDriver={reload:load,pos:()=>last,toast:toast,clockIn:clockIn};
+  gps('','📍 …');load();setInterval(load,10000);checkApp();
 })();
 </script>
 <script>
 // ===== مسح QR: السائق بيضيف الطلب لجولته (أي نوع QR: رابطنا / Lieferando-Scoober / FLAMO|منصة|كود) =====
 (function(){
   var M={
-    de:{srv:'Serverfehler – ist das System auf dem neuesten Stand? ',btn:'📷 Auftrag scannen',added:'Hinzugefügt ✅ Auftrag {c} – Stopp {n} von {t}',already:'Auftrag {c} ist schon bei dir',NOT_FOUND:'Zu diesem QR-Code gibt es keinen Auftrag',NOT_DELIVERY:'Auftrag {c} ist keine Lieferung',DELIVERED:'Auftrag {c} wurde schon geliefert',TAKEN:'Auftrag {c} ist bei {d}. Der Chef kann ihn verschieben',FULL:'Deine Tour ist voll (8 Aufträge)',DRIVERS_ONLY:'Scannen nur für Fahrer',login:'Bitte anmelden',offline:'Keine Verbindung',cam:'Kamera nicht erlaubt – bitte in den Handy-Einstellungen erlauben',old:'App veraltet – bitte die neue APK installieren',prep:'Scanner wird vorbereitet … in ein paar Sekunden nochmal versuchen',paste:'QR-Text einfügen:',cancel:'Abbrechen'},
-    ar:{srv:'خطأ بالسيرفر – السيرفر لازم ينعمله تحديث وإعادة تشغيل ',btn:'📷 مسح طلب',added:'تمت الإضافة ✅ طلب {c} – المحطة {n} من {t}',already:'الطلب {c} مضاف عندك أصلاً',NOT_FOUND:'ما لقيت طلب لهالـ QR',NOT_DELIVERY:'الطلب {c} مو توصيل',DELIVERED:'الطلب {c} انسلّم',TAKEN:'الطلب {c} عند {d}. المدير بينقله',FULL:'جولتك ممتلئة (8 طلبات)',DRIVERS_ONLY:'المسح للسواقين بس',login:'سجّل دخول',offline:'ما في اتصال',cam:'الكاميرا مو مسموحة – اسمح فيها من إعدادات الجوال',old:'التطبيق قديم – ثبّت الـ APK الجديد',prep:'عم نجهّز القارئ … جرّب بعد كم ثانية',paste:'الصق نص الـ QR:',cancel:'إلغاء'},
-    en:{srv:'Server error – does the system need an update/restart? ',btn:'📷 Scan order',added:'Added ✅ order {c} – stop {n} of {t}',already:'Order {c} is already yours',NOT_FOUND:'No order found for this QR code',NOT_DELIVERY:'Order {c} is not a delivery',DELIVERED:'Order {c} was already delivered',TAKEN:'Order {c} is with {d}. The manager can move it',FULL:'Your round is full (8 orders)',DRIVERS_ONLY:'Scanning is for drivers only',login:'Please log in',offline:'No connection',cam:'Camera not allowed – please allow it in phone settings',old:'App outdated – please install the new APK',prep:'Scanner is getting ready … try again in a few seconds',paste:'Paste the QR text:',cancel:'Cancel'}
+    de:{srv:'Serverfehler – ist das System auf dem neuesten Stand? ',btn:'📷 Code scannen (Dienst oder Auftrag)',added:'Hinzugefügt ✅ Auftrag {c} – Stopp {n} von {t}',already:'Auftrag {c} ist schon bei dir',NOT_FOUND:'Zu diesem QR-Code gibt es keinen Auftrag',NOT_DELIVERY:'Auftrag {c} ist keine Lieferung',DELIVERED:'Auftrag {c} wurde schon geliefert',TAKEN:'Auftrag {c} ist bei {d}. Der Chef kann ihn verschieben',FULL:'Deine Tour ist voll (8 Aufträge)',DRIVERS_ONLY:'Scannen nur für Fahrer',login:'Bitte anmelden',offline:'Keine Verbindung',cam:'Kamera nicht erlaubt – bitte in den Handy-Einstellungen erlauben',old:'App veraltet – bitte die neue APK installieren',prep:'Scanner wird vorbereitet … in ein paar Sekunden nochmal versuchen',paste:'QR-Text einfügen:',cancel:'Abbrechen'},
+    ar:{srv:'خطأ بالسيرفر – السيرفر لازم ينعمله تحديث وإعادة تشغيل ',btn:'📷 امسح كود (دوام أو طلب)',added:'تمت الإضافة ✅ طلب {c} – المحطة {n} من {t}',already:'الطلب {c} مضاف عندك أصلاً',NOT_FOUND:'ما لقيت طلب لهالـ QR',NOT_DELIVERY:'الطلب {c} مو توصيل',DELIVERED:'الطلب {c} انسلّم',TAKEN:'الطلب {c} عند {d}. المدير بينقله',FULL:'جولتك ممتلئة (8 طلبات)',DRIVERS_ONLY:'المسح للسواقين بس',login:'سجّل دخول',offline:'ما في اتصال',cam:'الكاميرا مو مسموحة – اسمح فيها من إعدادات الجوال',old:'التطبيق قديم – ثبّت الـ APK الجديد',prep:'عم نجهّز القارئ … جرّب بعد كم ثانية',paste:'الصق نص الـ QR:',cancel:'إلغاء'},
+    en:{srv:'Server error – does the system need an update/restart? ',btn:'📷 Scan code (shift or order)',added:'Added ✅ order {c} – stop {n} of {t}',already:'Order {c} is already yours',NOT_FOUND:'No order found for this QR code',NOT_DELIVERY:'Order {c} is not a delivery',DELIVERED:'Order {c} was already delivered',TAKEN:'Order {c} is with {d}. The manager can move it',FULL:'Your round is full (8 orders)',DRIVERS_ONLY:'Scanning is for drivers only',login:'Please log in',offline:'No connection',cam:'Camera not allowed – please allow it in phone settings',old:'App outdated – please install the new APK',prep:'Scanner is getting ready … try again in a few seconds',paste:'Paste the QR text:',cancel:'Cancel'}
   };
   var L=(window.NARA_LANG&&NARA_LANG.get())||'de',X=M[L]||M.de,btn=document.getElementById('scanbtn'),busy=false;
   var fill=function(s,v){return String(s||'').replace(/\{(\w)\}/g,function(_,k){return v&&v[k]!=null?v[k]:''})};
@@ -305,6 +390,7 @@ function capPlugin(n){var C=window.Capacitor||{};return typeof C.registerPlugin=
     try{
       var code=NATIVE?await nativeScan():await webScan();
       if(!code){return}
+      if(/[?&]dienst=/.test(code)&&window.naraDriver){await window.naraDriver.clockIn(code);return} // ورقة الدوام بالمحل
       var res=await claim(code),j=res.j||{};
       if(res.status===401){say(X.login);return}
       if(res.status>=400){say(fill(X[j.code]||(X.srv+' ('+res.status+')'),{c:j.orderCode,d:j.driverName}));if(navigator.vibrate)navigator.vibrate([120,80,120]);return}

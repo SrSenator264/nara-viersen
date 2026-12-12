@@ -2,7 +2,11 @@ name: Android APK
 on:
   workflow_dispatch:
   push:
+    branches: [main]
     paths: ['android-app/**', '.github/workflows/android-apk.yml']
+permissions:
+  contents: write # APK an die Release "fahrer-app" haengen
+concurrency: android-apk
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -18,6 +22,7 @@ jobs:
           npm install
           npx cap add android
           python3 patch_manifest.py android/app/src/main/AndroidManifest.xml
+          python3 patch_project.py android
           sed -i 's/minSdkVersion = [0-9]*/minSdkVersion = 24/' android/variables.gradle
           npx cap sync android
       - name: Firebase-Konfiguration (FCM)
@@ -31,8 +36,28 @@ jobs:
           printf '%s' "$GOOGLE_SERVICES_JSON" > android-app/android/app/google-services.json
       - name: APK bauen
         working-directory: android-app/android
-        run: ./gradlew assembleDebug --no-daemon
-      - uses: actions/upload-artifact@v4
-        with:
-          name: flamo-fahrer-apk
-          path: android-app/android/app/build/outputs/apk/debug/app-debug.apk
+        run: ./gradlew assembleRelease --no-daemon
+      # Immer derselbe Schluessel: nur dann installiert Android ein Update ueber die alte App (make-key.ps1)
+      - name: Signieren und veroeffentlichen
+        env:
+          ANDROID_SIGNING: ${{ secrets.ANDROID_SIGNING }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ -z "$ANDROID_SIGNING" ]; then
+            echo "::notice::GitHub-Secret ANDROID_SIGNING fehlt - APK wurde gebaut, aber nicht signiert und nicht veroeffentlicht."
+            exit 0
+          fi
+          KEY="$RUNNER_TEMP/flamo.p12"
+          trap 'rm -f "$KEY"' EXIT
+          KEYPASS=$(printf '%s' "$ANDROID_SIGNING" | jq -er .password)
+          echo "::add-mask::$KEYPASS"
+          export KEYPASS
+          printf '%s' "$ANDROID_SIGNING" | jq -er .keystore | base64 -d > "$KEY"
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          "$BT/zipalign" -f -p 4 android-app/android/app/build/outputs/apk/release/app-release-unsigned.apk flamo-fahrer.apk
+          "$BT/apksigner" sign --ks "$KEY" --ks-type PKCS12 --ks-key-alias flamo --ks-pass env:KEYPASS --key-pass env:KEYPASS flamo-fahrer.apk
+          "$BT/apksigner" verify --print-certs flamo-fahrer.apk
+          VERSION=$(jq -r .version android-app/package.json)
+          gh release view fahrer-app >/dev/null 2>&1 || gh release create fahrer-app --title "Flamo Fahrer-App" --notes "Android-App fuer Fahrer"
+          gh release upload fahrer-app flamo-fahrer.apk --clobber
+          gh release edit fahrer-app --notes "Android-App fuer Fahrer, Version $VERSION"

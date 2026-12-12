@@ -90,7 +90,7 @@ aside{overflow:auto;padding:10px;border-inline-end:1px solid var(--line)}
     de:{title:'Fahrer-Disposition',autoT:'Schickt die erste Tour automatisch an jeden Fahrer, sobald es Zeit ist',auto:'Automatisch senden',
       noMap:'Karte nicht geladen (kein Internet?). Die Planung funktioniert auch ohne.',shop:'Laden',
       learned:'🧠 Gelernt aus {n} Fahrten · Faktor {f}×',learning:'🧠 Lernt noch (keine Lieferungen erfasst)',
-      assumed:'Kein Fahrer ist gerade eingestempelt, deshalb plant das System mit allen Fahrern.',
+      assumed:'Kein Fahrer ist gerade im Dienst, deshalb plant das System mit allen Fahrern. Automatisch gesendet wird nur an Fahrer im Dienst.',
       noDrivers:'Keine Fahrer im System. Lege sie auf der Team-Seite (team.html) mit der Rolle „Fahrer“ an.',
       out:'🛵 Unterwegs · zurück ca. {t}',sentWait:'📦 Tour geschickt, noch nicht losgefahren',freeNow:'✅ Jetzt frei',freeAt:'Frei ab {t}',
       onWay:'Unterwegs',sent:'Geschickt',leftOf:'{a} von {b} offen',cancelSend:'Senden abbrechen',next:'Nächste Tour',after:'Danach',
@@ -100,7 +100,7 @@ aside{overflow:auto;padding:10px;border-inline-end:1px solid var(--line)}
     ar:{title:'التوزيع',autoT:'بيبعت أول جولة لكل سواق لحاله لما يجي وقتها',auto:'بعت أوتوماتيك',
       noMap:'الخريطة ما حمّلت (ما في إنترنت؟). الخطة شغّالة بدونها.',shop:'المحل',
       learned:'🧠 تعلّم من {n} مشوار · معامل {f}×',learning:'🧠 لسا عم يتعلّم (ما في توصيلات مسجّلة)',
-      assumed:'ولا سواق مسجّل دوامه هلق، فالخطة معتبرة كل السواقين شغّالين.',
+      assumed:'ولا سواق مسجّل دوامه هلق، فالخطة معتبرة كل السواقين شغّالين. الإرسال الأوتوماتيك بيبعت بس للي بدوامه.',
       noDrivers:'ما في سواقين بالنظام. ضيفهم من صفحة الفريق (team.html) بدور "سواق".',
       out:'🛵 طالع · بيرجع تقريباً {t}',sentWait:'📦 عنده جولة مبعوتة لسا ما طلع',freeNow:'✅ فاضي هلق',freeAt:'بيفضى الساعة {t}',
       onWay:'بالطريق',sent:'مبعوتة',leftOf:'{a} باقي من {b}',cancelSend:'لغي البعت',next:'الجولة الجاية',after:'بعدها',
@@ -110,7 +110,7 @@ aside{overflow:auto;padding:10px;border-inline-end:1px solid var(--line)}
     en:{title:'Driver dispatch',autoT:'Sends the first tour to each driver automatically when it is time',auto:'Auto send',
       noMap:'Map did not load (no internet?). Planning still works without it.',shop:'Shop',
       learned:'🧠 Learned from {n} trips · factor {f}×',learning:'🧠 Still learning (no deliveries recorded)',
-      assumed:'No driver is clocked in right now, so the plan assumes all drivers are working.',
+      assumed:'No driver is on duty right now, so the plan assumes all drivers are working. Automatic sending only goes to drivers on duty.',
       noDrivers:'No drivers in the system. Add them on the team page (team.html) with the role "Driver".',
       out:'🛵 Out · back around {t}',sentWait:'📦 Tour sent, not left yet',freeNow:'✅ Free now',freeAt:'Free at {t}',
       onWay:'On the way',sent:'Sent',leftOf:'{a} of {b} left',cancelSend:'Cancel sending',next:'Next tour',after:'After that',
@@ -149,7 +149,7 @@ aside{overflow:auto;padding:10px;border-inline-end:1px solid var(--line)}
   $('#showCust').onchange=()=>{store.set('nara-dispatch-cust',$('#showCust').checked?'1':'0');showCustomers($('#showCust').checked)};
   function initMap(){
     if(!window.L){$('#map').innerHTML='<div class="box warn" style="margin:12px">'+esc(t('noMap'))+'</div>';return}
-    map=L.map('map',{zoomControl:true}).setView([51.2556,6.3936],13);
+    map=L.map('map',{zoomControl:true}).setView([51.2524,6.3953],13);
     L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap'}).addTo(map);
     layer=L.layerGroup().addTo(map);
     map.on('zoomend',()=>drawMap());
@@ -314,7 +314,7 @@ aside{overflow:auto;padding:10px;border-inline-end:1px solid var(--line)}
       if($('#auto').checked){
         // إرسال تلقائي: الجولة الأولى لسائق ما عنده جولة مرسلة ووقت طلوعها إجا
         const sent=new Set((plan.active||[]).map(r=>r.driverId));let any=false;
-        for(const d of plan.drivers||[])if(d.tours[0]&&!sent.has(d.driverId)&&Date.parse(d.tours[0].departAt)<=Date.now()+60000){try{await send(d.driverId);any=true}catch(e){toast(e.message)}}
+        for(const d of plan.drivers||[])if(d.tours[0]&&(plan.onDuty||[]).includes(d.driverId)&&!sent.has(d.driverId)&&Date.parse(d.tours[0].departAt)<=Date.now()+60000){try{await send(d.driverId);any=true}catch(e){toast(e.message)}}
         if(any)plan=await api('GET','/api/delivery/auto-plan');
       }
       if(focus&&!keysNow().has(focus))focus=null;

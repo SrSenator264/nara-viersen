@@ -132,7 +132,7 @@ test('full flow: plan, send to driver, start, deliver, learn, come back', () => 
   const t = north.tours[0];
   const route = S.assignRoute(data, { driverId: north.driverId, orderIds: t.stops.map(s => s.orderId) }, { name: 'Kasse' }, iso(0));
   assert.equal(data.orders.find(o => o.id === 'n1').assignment.driverName, north.name);
-  assert.throws(() => S.assignRoute(data, { driverId: 'd2', orderIds: ['n1'] }, null), /سائق تاني/);
+  assert.throws(() => S.assignRoute(data, { driverId: 'd2', orderIds: ['n1'] }, null, iso(0)), /سائق تاني/);
   // الخطة الجديدة ما بتعيد توزيع المرسَل
   const plan2 = S.planFor(data, NOW);
   assert.ok(!plan2.assignments.some(a => a.orderId === 'n1'));
@@ -141,7 +141,7 @@ test('full flow: plan, send to driver, start, deliver, learn, come back', () => 
   assert.throws(() => S.startRoute(data, route.id, { id: 'other', role: 'DRIVER' }), /مو إلك/);
   const me = { id: north.driverId, role: 'DRIVER', name: north.name };
   // صفحة السائق: بدون أي مبلغ
-  const mine = S.driverRoutes(data, north.driverId);
+  const mine = S.driverRoutes(data, north.driverId, NOW);
   assert.ok(!/999|Cents|amount|total/i.test(JSON.stringify(mine)), 'no money for the driver');
   assert.equal(mine[0].stops.find(s => s.orderId === 'n1').cash, true);
   assert.equal(mine[0].stops.find(s => s.orderId === 'n2').cash, false);
@@ -170,7 +170,7 @@ test('photo proof: only for orders paid online, and it marks the order delivered
     ] };
   const me = { id: 'd1', role: 'DRIVER', name: 'Ali' };
   S.assignRoute(data, { driverId: 'd1', orderIds: ['on', 'cash'] }, null, iso(0));
-  const view = S.driverRoutes(data, 'd1')[0].stops;
+  const view = S.driverRoutes(data, 'd1', NOW)[0].stops;
   assert.equal(view.find(s => s.orderId === 'on').canProof, true);
   assert.equal(view.find(s => s.orderId === 'cash').canProof, false);
   assert.throws(() => S.proofDelivery(data, 'cash', me, { file: 'x.jpg' }, iso(5)), /أونلاين/);
@@ -178,5 +178,5 @@ test('photo proof: only for orders paid online, and it marks the order delivered
   assert.equal(r.order.deliveredAt, iso(12));
   assert.equal(r.order.deliveryProof.reason, 'NOT_HANDED_OVER');
   assert.equal(r.order.deliveryProof.by, 'Ali');
-  assert.equal(S.driverRoutes(data, 'd1')[0].stops.find(s => s.orderId === 'on').proof, true);
+  assert.equal(S.driverRoutes(data, 'd1', NOW)[0].stops.find(s => s.orderId === 'on').proof, true);
 });

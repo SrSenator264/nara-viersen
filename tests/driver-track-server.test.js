@@ -48,6 +48,12 @@ test('Traccar-Token: Verwaltung nur für Chef, Meldung per Token landet in auto-
   assert.equal((await call('POST', '/api/driver/track-tokens', { employeeId: 'gibts-nicht' }, chef)).status, 404);
   assert.equal((await call('POST', '/api/driver/track-tokens', { employeeId: driverId }, drv)).status, 403);
 
+  // außer Dienst: Meldung wird angenommen, aber nicht gespeichert
+  const off = await call('GET', `/api/driver/track?id=${tok}&lat=51.2556&lon=6.3936`); assert.equal(off.json.offDuty, true, off.text);
+  assert.deepEqual((await call('GET', '/api/delivery/auto-plan', null, chef)).json.positions, []);
+  assert.equal((await call('POST', '/api/attendance', { employeeId: driverId, action: 'CLOCK_IN' }, chef)).status, 201);
+  await new Promise(r => setTimeout(r, 2100));
+
   // gültige Meldung (GET-Query im OsmAnd-Format)
   const ok = await call('GET', `/api/driver/track?id=${tok}&lat=51.2556&lon=6.3936&accuracy=9&timestamp=${Math.floor(Date.now() / 1000)}`);
   assert.equal(ok.status, 200, ok.text); assert.equal(ok.json.ok, true);

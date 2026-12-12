@@ -42,7 +42,7 @@ test('claim: creates a route for the driver, binds the order, answers with posit
   const o = d.orders.find(x => x.id === 'o2');
   assert.equal(o.driverId, 'd1'); assert.equal(o.assignmentStatus, 'ASSIGNED'); assert.ok(o.deliveryRouteId);
   assert.equal(d.deliveryRoutes.length, 1); assert.equal(d.deliveryRoutes[0].source, 'SCAN'); assert.equal(d.deliveryRoutes[0].startedAt, null);
-  assert.equal(S.driverRoutes(d, 'd1')[0].stops.length, 1);
+  assert.equal(S.driverRoutes(d, 'd1', Date.parse(NOW))[0].stops.length, 1);
 });
 
 test('claim: scanning the same order again is "already" and changes nothing', () => {
@@ -104,9 +104,9 @@ test('maps link: not started = from the shop; out = no origin (Google uses the d
   const u = E.googleMapsLink(shop, stops, { fromHere: true });
   assert.ok(!/origin=/.test(u)); assert.match(u, /destination=51\.27%2C6\.41/); assert.match(u, /waypoints=51\.26%2C6\.4/);
   const d = base(); S.claimByScan(d, { code: SCOOBER }, d1, NOW);
-  assert.match(S.driverRoutes(d, 'd1')[0].googleMapsUrl, /origin=/);
+  assert.match(S.driverRoutes(d, 'd1', Date.parse(NOW))[0].googleMapsUrl, /origin=/);
   S.startRoute(d, d.deliveryRoutes[0].id, d1, NOW);
-  assert.ok(!/origin=/.test(S.driverRoutes(d, 'd1')[0].googleMapsUrl));
+  assert.ok(!/origin=/.test(S.driverRoutes(d, 'd1', Date.parse(NOW))[0].googleMapsUrl));
 });
 
 test('server exposes POST /api/driver/claim and driver.html has the scan button with all error codes', () => {

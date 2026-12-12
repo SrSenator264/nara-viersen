@@ -140,7 +140,8 @@ const RULES = [
   ['GET', /^\/api\/delivery\/(dispatch-plan|operations-plan)$/, CASH],
   ['POST', /^\/api\/delivery\/smart-plan$/, CASH],
   ['*', /^\/api\/delivery\/(daily-report|config|driver-pay|pay-preview)$/, MANAGERS],
-  ['POST', /^\/api\/(attendance(\/qr)?|employee\/qr|shifts\/open)$/, STAFF],
+  ['POST', /^\/api\/attendance$/, STAFF], // Fahrer: nur sich selbst, mit Laden-QR (driver-duty.js)
+  ['POST', /^\/api\/(attendance\/qr|employee\/qr|shifts\/open)$/, KITCH],
   ['POST', /^\/api\/sales-invoices\/(seller|[^/]+\/cancel)$/, MANAGERS],
   ['*', /^\/api\/sales-invoices(\/|$)/, CASH],
   ['*', /^\/api\/(accounting|invoices|reports)(\/|$)/, ACCT],
@@ -161,7 +162,7 @@ const allowed = (access, role) => Array.isArray(access) && access.includes(role)
 
 // ───────── ملفات ثابتة مسموحة ─────────
 const BLOCKED_DIRS = new Set(['data', 'logs', 'node_modules', 'tests', 'scripts', 'checkpoint', 'local-ocr-output']);
-const SERVER_FILES = new Set(['server.js', 'server-auth.js', 'auth.js', 'kitchen.js', 'dispatch-engine.js', 'dispatch-service.js', 'push.js', 'customer-db.js', 'customer-book.js', 'reminders.js', 'ratings.js', 'analytics.js', 'telegram-actions.js', 'platform-trips.js', 'dispatch-learning.js', 'prep-learning.js', 'platform-accept.js', 'platform-status.js', 'payment-logic.js','delivery-quote.js','print-service.js', 'project-agent-tools.js', 'project-change-worker.js', 'local-ocr-worker-manager.js', 'invoice-extraction-provider.js', 'local-invoice-preparser.js', 'nara-agent-suite.js', 'nara-receipt.mjs', 'lieferando-playwright-bridge.mjs', 'sides-bridge.mjs', 'uber-discover.mjs', 'sides-normalize.mjs', 'uber-bridge.mjs', 'uber-normalize.mjs', 'web-order.js', 'bank-pay.js', 'qonto-sync.js', 'flamo-ai.js', 'sides-login-save.ps1',
+const SERVER_FILES = new Set(['server.js', 'server-auth.js', 'auth.js', 'kitchen.js', 'dispatch-engine.js', 'dispatch-service.js', 'driver-duty.js', 'push.js', 'customer-db.js', 'customer-book.js', 'reminders.js', 'ratings.js', 'analytics.js', 'telegram-actions.js', 'platform-trips.js', 'dispatch-learning.js', 'prep-learning.js', 'platform-accept.js', 'platform-status.js', 'payment-logic.js','delivery-quote.js','print-service.js', 'project-agent-tools.js', 'project-change-worker.js', 'local-ocr-worker-manager.js', 'invoice-extraction-provider.js', 'local-invoice-preparser.js', 'nara-agent-suite.js', 'nara-receipt.mjs', 'lieferando-playwright-bridge.mjs', 'sides-bridge.mjs', 'uber-discover.mjs', 'sides-normalize.mjs', 'uber-bridge.mjs', 'uber-normalize.mjs', 'web-order.js', 'bank-pay.js', 'qonto-sync.js', 'flamo-ai.js', 'sides-login-save.ps1',
   // 2a) Server-only (nur per require geladen, in keiner .html / keinem Frontend-Skript referenziert):
   'alerts.js', 'monitor.js', 'data-guard.js', 'delivery-rules.js', 'local-invoice-hybrid.js', 'option-library.js', 'sales-ledger.js', 'accounting-health.js', 'accounting-agent.js', 'accounting-anomalies.js', 'accounting-weekly.js', 'bank-match.js', 'bank-ai.js', 'platform-statement.js', 'euer-draft.js', 'telegram-accounting.js', 'dish-cost.js', 'manager-agent.js', 'project-map.js', 'purchase-categories.js', 'programming-log.js', 'sales-posting.js', 'kassenbuch.js', 'settlement-ledger.js', 'day-closing.js', 'sales-invoice.js', 'sales-invoice-routes.js', 'day-closing-routes.js', 'order-archive.js', 'customers-sync.js', 'menu-translations-lib.js', 'kasse-window.js', 'body-reader.js', 'system-update.js', 'item-cards.js', 'stock-screen.js', 'stocktake.js', 'count-unit.js', 'item-edit.js', 'supplier-screen.js',
   // Dev-/Benchmark-/CLI-Tools (kein Frontend)

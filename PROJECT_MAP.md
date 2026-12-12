@@ -48,7 +48,7 @@ Stand: 2026-12-12. Neu erzeugen: `node scripts/project-map.mjs`. Nicht von Hand 
 - `web-prototype/datenschutz.html` — Datenschutzerklärung – Flamo Viersen
 - `web-prototype/impressum.html` — Impressum – Flamo Viersen
 
-## Code (Server & Frontend) (216)
+## Code (Server & Frontend) (218)
 
 - `accounting-agent.js` — المحاسب الذكي: وكيل مخصص للحسابات بس. · benutzt von: manager-agent.js, server.js
 - `accounting-anomalies.js` — "شي مو طبيعي" بالحسابات. قراءة بس، كل نتيجة = تنبيه مع سبب، والقرار عند عمر. · benutzt von: accounting-agent.js, accounting-weekly.js, server.js
@@ -68,6 +68,7 @@ Stand: 2026-12-12. Neu erzeugen: `node scripts/project-map.mjs`. Nicht von Hand 
 - `allergen-data.js`
 - `analytics.js` — تحليل المبيعات 📊 (قراءة بس، بلا AI، ما بيغيّر أي بيانات). · benutzt von: server.js
 - `android-app/patch_manifest.py`
+- `android-app/patch_project.py`
 - `app.js`
 - `audit-groups.mjs` — لكل مجموعة إضافات: أي كاتيغوريات/أصناف بتستخدمها وبأي أسعار. قراءة فقط.
 - `audit-options.mjs` — تدقيق الإضافات (قراءة فقط). ما بيعدّل ولا بيحذف أي شي.
@@ -103,12 +104,13 @@ Stand: 2026-12-12. Neu erzeugen: `node scripts/project-map.mjs`. Nicht von Hand 
 - `delivery-rules.js` — قواعد التوصيل: مناطق (PLZ)، رسوم الزبون، الحد الأدنى للطلب، وأجر السائق. · benutzt von: server.js
 - `discover.mjs`
 - `dish-cost.js` — تكلفة كل وجبة من الوصفة + آخر سعر شراء لكل مادة، والهامش مقابل سعر البيع. قراءة بس. · benutzt von: accounting-agent.js, analytics.js
-- `dispatch-engine.js` — عقل التوزيع: هدفه الوحيد إنو كل طلب يوصل بأسرع وقت. · benutzt von: delivery-quote.js, dispatch-service.js, platform-trips.js, server.js
+- `dispatch-engine.js` — عقل التوزيع: هدفه الوحيد إنو كل طلب يوصل بأسرع وقت. · benutzt von: delivery-quote.js, dispatch-service.js, driver-duty.js, platform-trips.js, server.js
 - `dispatch-learning.js` — البرنامج بيتعلّم من التوصيلات الحقيقية. · benutzt von: dispatch-service.js, platform-trips.js
-- `dispatch-service.js` — بيجهّز معطيات عقل التوزيع من بيانات NARA: · benutzt von: customer-db.js, delivery-quote.js, platform-trips.js, server.js
+- `dispatch-service.js` — بيجهّز معطيات عقل التوزيع من بيانات NARA: · benutzt von: customer-db.js, delivery-quote.js, driver-duty.js, platform-trips.js, server.js
 - `doc-archive.js` — Freigegebene Rechnungen zusätzlich nach Rechnungsdatum ablegen: · benutzt von: doc-router.js, server.js
 - `doc-router-ui.js` — Gemeinsamer Beleg-Eingang (accounting-home, banking, inventory-foundation): Dateien rein → KI sortiert → Entwurf am richtigen Ort. · benutzt von: accounting-home.html, banking.html, inventory-foundation.html
 - `doc-router.js` — Ein Eingang für alle Belege (Web-Upload + Telegram): erkennen → an die richtige Stelle als Entwurf. · benutzt von: server.js, telegram-accounting.js
+- `driver-duty.js` — دوام السواق من التطبيق: · benutzt von: dispatch-service.js, server.js
 - `driver-tracker.js` · benutzt von: server.js
 - `euer-draft.js` — مسودة EÜR (Einnahmenüberschussrechnung) لسنة كاملة، ونفس الحساب لأي فترة (الربح والخسارة الشهري). قراءة بس، تحضير للمراجعة، مو إقرار. · benutzt von: accounting-agent.js, bank-category.js, doc-router.js, server.js
 - `extra-category.js` — كاتيغوري "Extra / اكسترا" بالكاشير + خيار "دبل مكونات" للساندويشات والهوت دوغ. · benutzt von: server.js
@@ -167,7 +169,7 @@ Stand: 2026-12-12. Neu erzeugen: `node scripts/project-map.mjs`. Nicht von Hand 
 - `kasse-window.js` — Fenster für /api/kasse-state: letzte N Tage + alles, was noch offen ist (die Kasse/Live Orders brauchen nicht die ganze Historie alle 5 s). · benutzt von: server.js
 - `kasse.js` — Kasse: Warenkorb, Produkte, Zahlung, Druck (Hauptlogik der Kassen-Seite) · benutzt von: kasse.html
 - `kassenbuch.js` — Kassenbuch (دفتر الصندوق) لشهر، مبني من التقفيلات المحفوظة (سجلات ثابتة ما بتتعدّل). قراءة بس. · benutzt von: accounting-agent.js, server.js
-- `kitchen.js` — منطق شاشة المطبخ: شكل الطلب للمطبخ (بدون أي مبلغ) وتغيير حالته. · benutzt von: delivery-quote.js, dispatch-service.js, prep-learning.js, server.js
+- `kitchen.js` — منطق شاشة المطبخ: شكل الطلب للمطبخ (بدون أي مبلغ) وتغيير حالته. · benutzt von: delivery-quote.js, dispatch-service.js, driver-duty.js, prep-learning.js, server.js
 - `lanch-bridge.mjs` — LANCH-Rechnungen abholen wie die Brücken: eigenes, dauerhaftes Playwright-Profil (einmal einloggen, bleibt angemeldet).
 - `lieferando-bridge.mjs` — Lieferando-Rechnungen (Partner Hub) abholen wie LANCH: eigenes, dauerhaftes Playwright-Profil.
 - `lieferando-playwright-bridge.mjs` — lieferando-playwright-bridge.mjs  (النسخة الكاملة)
@@ -252,7 +254,7 @@ Stand: 2026-12-12. Neu erzeugen: `node scripts/project-map.mjs`. Nicht von Hand 
 - `supplier-screen-ui.js` — Tab «🚚 Lieferanten» in inventory-foundation.html (supplier-screen.js): Karten je Lieferant mit Logo, Rechnungen, · benutzt von: inventory-foundation.html
 - `supplier-screen.js` — 🚚 Lieferanten-Seite (Tab in inventory-foundation.html, DoD vom Inhaber 8.12.2026). · benutzt von: server.js
 - `sw.js` — بس كي ينزل NARA كتطبيق عالتلفون. ما في تخزين (كل شي دايماً من السيرفر، كي ما تشوف بيانات قديمة).
-- `system-update.js` — "حدّث النظام" (للمالك): النسخة الحالية، هل في جديد على GitHub، وإطلاق مهمة Flamo-Update. · benutzt von: server.js
+- `system-update.js` — "حدّث النظام" (للمالك): النسخة الحالية، هل في جديد على GitHub، وإطلاق مهمة Flamo-Update. · benutzt von: server-auth.js, server.js
 - `telegram-accounting.js` — المحاسبة من التلغرام: · benutzt von: server.js
 - `telegram-actions.js` — بيستقبل ضغطات الأزرار من رسائل التلغرام (long polling: السيرفر هو اللي بيسأل تلغرام، ما بيحتاج رابط عام). · benutzt von: server.js
 - `telegram-documents.js` — طلب ملفات الفواتير والكشوف من التلغرام ("ابعتلي فواتير Lieferando شهر 11"، "فاتورة MELEDI"). · benutzt von: server.js, telegram-accounting.js
@@ -272,8 +274,9 @@ Stand: 2026-12-12. Neu erzeugen: `node scripts/project-map.mjs`. Nicht von Hand 
 - `web-prototype/builder/builder.js` — ───────────────────────── KERN (rein, testbar) ─────────────────────────
 - `web-prototype/builder/layers.json`
 
-## Skripte & Startdateien (68)
+## Skripte & Startdateien (69)
 
+- `android-app/make-key.ps1` — Erzeugt EINMALIG den Signatur-Schluessel der Flamo Fahrer-App. Nur der Inhaber fuehrt das aus.
 - `Create-Desktop-Shortcut.cmd`
 - `Flamo-Autostart-Einrichten.cmd` — Startet NARA-Autostart-Komplett.ps1 mit Administrator-Rechten (Windows fragt einmal nach: "Ja" klicken).
 - `Flamo-Daten-Entpacken.cmd`
@@ -395,7 +398,7 @@ Stand: 2026-12-12. Neu erzeugen: `node scripts/project-map.mjs`. Nicht von Hand 
 - `README.md` — NARA – Restaurant Operations Platform
 - `web-prototype/README.md` — Website-Prototyp (Kunden-Seite)
 
-## Tests (188)
+## Tests (193)
 
 - `tests/accounting-agent.test.js`
 - `tests/accounting-books.test.js`
@@ -457,8 +460,11 @@ Stand: 2026-12-12. Neu erzeugen: `node scripts/project-map.mjs`. Nicht von Hand 
 - `tests/doc-split.test.js`
 - `tests/documents-archive-copy.test.js`
 - `tests/door-pay-server.test.js`
+- `tests/driver-app-pages.test.js`
 - `tests/driver-claim-server.test.js`
 - `tests/driver-claim.test.js`
+- `tests/driver-duty-server.test.js`
+- `tests/driver-duty.test.js`
 - `tests/driver-offline.test.js`
 - `tests/driver-track-server.test.js`
 - `tests/driver-tracker.test.js`
@@ -479,6 +485,7 @@ Stand: 2026-12-12. Neu erzeugen: `node scripts/project-map.mjs`. Nicht von Hand 
 - `tests/e2e/server-harness.mjs`
 - `tests/e2e/smoke.spec.mjs`
 - `tests/e2e/sprint-features.spec.mjs`
+- `tests/e2e/update-reload.spec.mjs`
 - `tests/extra-category.test.js`
 - `tests/fcm.test.js`
 - `tests/fixtures/admin-menu-sample.json`
@@ -558,6 +565,7 @@ Stand: 2026-12-12. Neu erzeugen: `node scripts/project-map.mjs`. Nicht von Hand 
 - `tests/sales-a4-invoice.test.js`
 - `tests/sales-invoice.test.js`
 - `tests/sales-ledger.test.js`
+- `tests/sales-months.test.js`
 - `tests/sales-proof-photo.test.js`
 - `tests/settlement-ledger.test.js`
 - `tests/sides.test.js`
