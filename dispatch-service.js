@@ -7,6 +7,7 @@ const engine = require('./dispatch-engine.js');
 const kitchen = require('./kitchen.js');
 const learning = require('./dispatch-learning.js');
 const prep = require('./prep-learning.js');
+const roads = require('./road-router.js');
 const { grossOf } = require('./payment-logic.js');
 
 const duty = require('./driver-duty.js');
@@ -81,12 +82,35 @@ const prefsOf = data => { data.dispatchPrefs ??= { orders: {}, drivers: {} }; da
 const orderPref = (data, id) => ((data.dispatchPrefs || {}).orders || {})[String(id)] || {};
 const driverPref = (data, id) => ((data.dispatchPrefs || {}).drivers || {})[String(id)] || {};
 
-// تقدير وقت المشوار: خط مستقيم × معامل طرق ÷ سرعة، مضروب بما تعلّمه البرنامج لهالمنطقة بهالوقت (يوم + ساعة)
+// تقدير وقت المشوار، مضروب بما تعلّمه البرنامج لهالمنطقة بهالوقت (يوم + ساعة). قياسين (dispatchLearning.measure):
+// - 'road': الشوارع الحقيقية (road-router.js). بيتفعّل بس إذا platform-trips.relearnOnce أثبت إنه أدق على المشاوير القديمة.
+// - 'line' (الافتراضي): خط مستقيم × معامل طرق ÷ سرعة.
+// base() = القياس الخام للتعلّم: null إذا العنوان برّا خريطة الشوارع (ما منخلط قياسين). travel() دايماً بترجع رقم.
 function travelModel(data, at = Date.now()) {
   const cfg = { ...engine.DEFAULTS, ...((data.settings && data.settings.dispatch) || {}) };
   const m = learning.model(data), slot = learning.slotOf(at);
-  const base = (a, b) => engine.haversineKm(a, b) * cfg.roadFactor / cfg.speedKmh * 60;
-  return { cfg, model: m, base, travel: (a, b) => base(a, b) * learning.factorFor(m, b && b.zone, slot) };
+  const L = data.dispatchLearning || {}, measure = L.measure === 'road' ? 'road' : 'line';
+  const line = (a, b) => engine.haversineKm(a, b) * cfg.roadFactor / cfg.speedKmh * 60;
+  const onRoad = (a, b) => { const r = roads.get(), x = r && r.route(a, b); return x ? x.min : null; };
+  const base = measure === 'road' ? onRoad : line;
+  const guess = (a, b) => { const x = base(a, b); return x == null ? line(a, b) * (L.lineFactor || 1) : x * learning.factorFor(m, b && b.zone, slot); };
+  // عقل التوزيع بيسأل عن نفس المشوار آلاف المرات: منحسبه مرة وحدة
+  const memo = new Map();
+  const travel = (a, b) => { let row = memo.get(a); if (!row) memo.set(a, row = new Map()); let x = row.get(b); if (x === undefined) row.set(b, x = guess(a, b)); return x; };
+  const km = (a, b) => { const r = measure === 'road' && roads.get(), x = r && r.route(a, b); return x ? x.km : engine.haversineKm(a, b) * cfg.roadFactor; };
+  return { cfg, model: m, measure, ready: measure === 'line' || !!roads.get(), base, travel, km };
+}
+
+// خط الشوارع لجولة (للعرض على الخريطة). مشوار برّا الخريطة = خط مستقيم. null = ما في خريطة شوارع
+function roadPath(points) {
+  const r = roads.get(); if (!r || points.length < 2) return null;
+  const out = [[points[0].lat, points[0].lng]];
+  for (let i = 1; i < points.length; i++) {
+    const x = r.route(points[i - 1], points[i], true);
+    for (const p of x ? x.path : []) { const q = out[out.length - 1]; if (Math.abs(p[0] - q[0]) + Math.abs(p[1] - q[1]) > 0.0001) out.push(p); }
+    out.push([points[i].lat, points[i].lng]);
+  }
+  return out;
 }
 
 function buildInput(data, now = Date.now()) {
@@ -137,6 +161,7 @@ function planFor(data, now = Date.now()) {
   const byId = new Map((data.orders || []).map(o => [String(o.id), o]));
   for (const d of result.drivers) for (const t of d.tours) {
     t.googleMapsUrl = engine.googleMapsLink(input.shop, t.stops);
+    t.road = roadPath([input.shop, ...t.stops, input.shop]);
     for (const s of t.stops) { const o = byId.get(String(s.orderId)); if (o) { s.address = addressOf(o).replace(/, Deutschland$/, ''); s.name = str((o.delivery || {}).name || o.customerName); s.source = kitchen.kitchenView(o, now).source; } }
   }
   // الجولات المرسلة/الطالعة هلق (للعرض على الخريطة)
@@ -149,6 +174,7 @@ function planFor(data, now = Date.now()) {
   // الطلبات بدون موقع: منعرض رقم الطلب والعنوان، مو الـ id الداخلي
   result.unplaced = result.unplaced.map(u => { const o = byId.get(String(u.id)); return o ? { ...u, code: kitchen.kitchenView(o, now).displayCode, address: addressOf(o).replace(/, Deutschland$/, ''), ...(pointOf(o, cache) || {}) } : u; });
   const heldList = input.held.map(o => ({ orderId: o.id, code: kitchen.kitchenView(o, now).displayCode, name: str((o.delivery || {}).name || o.customerName), address: addressOf(o).replace(/, Deutschland$/, '') }));
+  for (const r of active) r.road = roadPath([input.shop, ...r.stops.filter(s => Number.isFinite(s.lat))]);
   const openIds = new Set([...input.orders.map(o => String(o.id)), ...input.held.map(o => String(o.id)), ...active.flatMap(r => r.stops.map(x => String(x.orderId)))]);
   const prefs = { orders: Object.fromEntries(Object.entries((data.dispatchPrefs || {}).orders || {}).filter(([id]) => openIds.has(id))), drivers: (data.dispatchPrefs || {}).drivers || {} };
   return { ...result, shop: input.shop, assumedDrivers: input.assumedDrivers, onDuty: input.onDuty, learning: input.learning, active, positions, held: heldList, pausedDrivers: input.pausedDrivers, allDrivers: input.allDrivers, prefs };

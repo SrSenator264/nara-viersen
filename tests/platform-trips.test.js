@@ -41,7 +41,7 @@ test('an unfinished tour waits; orders without position wait for geocoding', () 
 
 test('relearn once from old orders + archive: nothing twice, own driver trips stay', () => {
   const fs = require('node:fs'), os = require('node:os'), path = require('node:path'), OA = require('../order-archive.js');
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'trips-'));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'trips-')), roads = require('../road-router.js'), get = roads.get; roads.get = () => null; // القياس القديم (الشوارع إلها road-router.test.js)
   try {
     const all = Array.from({ length: 500 }, (_, i) => ord('o' + i, 51.27, 6.39, i * 60, i * 60 + 10));
     // أول 100 بالأرشيف، وواحد منهم (o99) لسا بالمكانين
@@ -62,7 +62,7 @@ test('relearn once from old orders + archive: nothing twice, own driver trips st
     assert.equal(T.relearnOnce(data, OA.withArchive(data, dir).orders, later), null, 'only once');
     assert.equal(T.learn(data, later).learned, 0, 'normal learning adds nothing again');
     assert.equal(data.dispatchLearning.total, 501);
-  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+  } finally { roads.get = get; fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
 test('relearn keeps old trips whose order is gone, and does nothing on an empty system', () => {

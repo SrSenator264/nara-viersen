@@ -167,23 +167,6 @@ aside{overflow:auto;padding:10px;border-inline-end:1px solid var(--line)}
       L.marker([(a[0]+b[0])/2,(a[1]+b[1])/2],{interactive:false,keyboard:false,icon:L.divIcon({className:'',html:'<div class="arw" style="color:'+c+';transform:rotate('+ang+'deg)">➤</div>',iconSize:[16,16],iconAnchor:[8,8]})}).addTo(layer);
     }
   }
-  // مسار الشوارع من OSRM (مجاني). بنحفظه بالذاكرة؛ إذا فشل بنضل على الخط المستقيم.
-  const roadCache=new Map(),RETRY_MS=300000;
-  let redrawT=null;
-  function roadFor(line){
-    const key=line.map(p=>p[0].toFixed(5)+','+p[1].toFixed(5)).join(';'),e=roadCache.get(key);
-    if(e&&e.path)return e.path;
-    if(e&&(e.pending||Date.now()-e.at<RETRY_MS))return null;
-    if(roadCache.size>60)roadCache.delete(roadCache.keys().next().value);
-    const ent={pending:true,at:Date.now()};roadCache.set(key,ent);
-    const ac=window.AbortController?new AbortController():null,to=setTimeout(()=>ac&&ac.abort(),8000);
-    fetch('https://router.project-osrm.org/route/v1/driving/'+line.map(p=>p[1]+','+p[0]).join(';')+'?overview=full&geometries=geojson',{signal:ac?ac.signal:undefined})
-      .then(r=>r.ok?r.json():Promise.reject(new Error(r.status)))
-      .then(j=>{const g=j&&j.routes&&j.routes[0]&&j.routes[0].geometry&&j.routes[0].geometry.coordinates;if(!g||g.length<2)throw Error('empty');ent.path=g.map(c=>[c[1],c[0]])})
-      .catch(()=>{})
-      .finally(()=>{clearTimeout(to);ent.pending=false;ent.at=Date.now();if(ent.path){clearTimeout(redrawT);redrawT=setTimeout(()=>drawMap(),150)}});
-    return null;
-  }
   const keysNow=()=>{const k=new Set();for(const r of plan.active||[])k.add('a:'+r.routeId);for(const d of plan.drivers||[])d.tours.forEach((_,i)=>k.add('p:'+d.driverId+':'+i));return k};
 
   function drawMap(refit){
@@ -197,14 +180,15 @@ aside{overflow:auto;padding:10px;border-inline-end:1px solid var(--line)}
       const line=[shop];
       stops.forEach((s,i)=>{const pt=[s.lat,s.lng];line.push(pt);pts.push(pt);L.marker(pt,{icon:pin(s.delivered?'✓':i+1,c,!on),opacity:s.delivered?.5:(on?1:.4)}).addTo(layer).bindTooltip(o.tip(s))});
       if(o.back)line.push(shop);
-      const road=on&&line.length>1?roadFor(line):null,path=road||line;
+      // خط الشوارع بيجي جاهز من سيرفرنا (road-router.js)، وبدونه خط مستقيم
+      const road=on&&o.road&&o.road.length>1?o.road:null,path=road||line;
       L.polyline(path,{color:c,weight:on?5:2,opacity:on?.95:.35,dashArray:(!road&&(o.back||!on))||(!on)?'6 8':null}).addTo(layer);
       if(on)arrows(path,c);
       tp[key]=line;
     }
     const hasAct=new Set((plan.active||[]).map(r=>r.driverId));
-    for(const r of plan.active||[])drawTour('a:'+r.routeId,color(r.driverId),r.stops.filter(s=>Number.isFinite(s.lat)),{primary:true,tip:s=>esc(s.code)+' · '+esc(s.address)});
-    for(const d of plan.drivers||[])d.tours.forEach((tt,i)=>drawTour('p:'+d.driverId+':'+i,color(d.driverId),tt.stops.filter(s=>Number.isFinite(s.lat)),{primary:i===0&&!hasAct.has(d.driverId),back:true,tip:s=>esc(s.code)+' · '+esc(d.name)+' · '+hm(s.etaAt)}));
+    for(const r of plan.active||[])drawTour('a:'+r.routeId,color(r.driverId),r.stops.filter(s=>Number.isFinite(s.lat)),{primary:true,road:r.road,tip:s=>esc(s.code)+' · '+esc(s.address)});
+    for(const d of plan.drivers||[])d.tours.forEach((tt,i)=>drawTour('p:'+d.driverId+':'+i,color(d.driverId),tt.stops.filter(s=>Number.isFinite(s.lat)),{primary:i===0&&!hasAct.has(d.driverId),back:true,road:tt.road,tip:s=>esc(s.code)+' · '+esc(d.name)+' · '+hm(s.etaAt)}));
     for(const u of plan.unplaced||[])if(Number.isFinite(u.lat)){L.marker([u.lat,u.lng],{icon:pin('•','#8a8f98'),opacity:.9}).addTo(layer).bindTooltip(esc(u.code||'')+' · '+esc(u.address||''));pts.push([u.lat,u.lng])}
     for(const p of plan.positions||[])if(Number.isFinite(p.lat)){const age=Math.max(0,Math.round((Date.now()-Date.parse(p.at))/60000)),old=age>=3;L.marker([p.lat,p.lng],{opacity:old?.45:1,icon:L.divIcon({className:'',html:'<div class="car">🛵'+(old?'<sup>?</sup>':'')+'</div>',iconSize:[28,28],iconAnchor:[14,14]})}).addTo(layer).bindTooltip(esc(p.name||'')+' · '+hm(p.at)+(old?' · '+age+' min':''),{permanent:true,direction:'top'});pts.push([p.lat,p.lng])}
     if(refit&&focus&&tp[focus]&&tp[focus].length>1)map.fitBounds(tp[focus],{padding:[50,50]});

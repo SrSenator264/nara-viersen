@@ -48,7 +48,7 @@ Stand: 2026-12-12. Neu erzeugen: `node scripts/project-map.mjs`. Nicht von Hand 
 - `web-prototype/datenschutz.html` — Datenschutzerklärung – Flamo Viersen
 - `web-prototype/impressum.html` — Impressum – Flamo Viersen
 
-## Code (Server & Frontend) (218)
+## Code (Server & Frontend) (219)
 
 - `accounting-agent.js` — المحاسب الذكي: وكيل مخصص للحسابات بس. · benutzt von: manager-agent.js, server.js
 - `accounting-anomalies.js` — "شي مو طبيعي" بالحسابات. قراءة بس، كل نتيجة = تنبيه مع سبب، والقرار عند عمر. · benutzt von: accounting-agent.js, accounting-weekly.js, server.js
@@ -104,7 +104,7 @@ Stand: 2026-12-12. Neu erzeugen: `node scripts/project-map.mjs`. Nicht von Hand 
 - `delivery-rules.js` — قواعد التوصيل: مناطق (PLZ)، رسوم الزبون، الحد الأدنى للطلب، وأجر السائق. · benutzt von: server.js
 - `discover.mjs`
 - `dish-cost.js` — تكلفة كل وجبة من الوصفة + آخر سعر شراء لكل مادة، والهامش مقابل سعر البيع. قراءة بس. · benutzt von: accounting-agent.js, analytics.js
-- `dispatch-engine.js` — عقل التوزيع: هدفه الوحيد إنو كل طلب يوصل بأسرع وقت. · benutzt von: delivery-quote.js, dispatch-service.js, driver-duty.js, platform-trips.js, server.js
+- `dispatch-engine.js` — عقل التوزيع: هدفه الوحيد إنو كل طلب يوصل بأسرع وقت. · benutzt von: dispatch-service.js, driver-duty.js, platform-trips.js, server.js
 - `dispatch-learning.js` — البرنامج بيتعلّم من التوصيلات الحقيقية. · benutzt von: dispatch-service.js, platform-trips.js
 - `dispatch-service.js` — بيجهّز معطيات عقل التوزيع من بيانات NARA: · benutzt von: customer-db.js, delivery-quote.js, driver-duty.js, platform-trips.js, server.js
 - `doc-archive.js` — Freigegebene Rechnungen zusätzlich nach Rechnungsdatum ablegen: · benutzt von: doc-router.js, server.js
@@ -233,6 +233,7 @@ Stand: 2026-12-12. Neu erzeugen: `node scripts/project-map.mjs`. Nicht von Hand 
 - `reports-analytics.js` — تاب «📊 تحليل المبيعات» بصفحة reports.html (قراءة بس، من /api/reports/analytics). · benutzt von: reports.html
 - `reports.js` · benutzt von: reports.html
 - `review-suppliers.js` — Lieferanten-Auswahl in «Rechnung prüfen» (Browser + Node-Tests). · benutzt von: supplier-screen.js
+- `road-router.js` — محرك طرق صغير جوّا Flamo: أسرع طريق على الشوارع الحقيقية (Viersen + Mönchengladbach). · benutzt von: dispatch-service.js, platform-trips.js
 - `run-local-ocr-generalization-controlled.js`
 - `sales-invoice-routes.js` — /api/sales-invoices/* (A4-Rechnungen). Speicher: data.salesInvoices. Rechte: auth.js (Erstellen/Ansehen = Kasse, Stornieren/Absender = Inhaber/Manager). · benutzt von: server.js
 - `sales-invoice.js` — A4-Rechnung (Ausgangsrechnung) aus einer Kassen-Bestellung. Rein (kein I/O): Berechnung + HTML. · benutzt von: order-correction.js, sales-invoice-routes.js, server.js
@@ -274,7 +275,7 @@ Stand: 2026-12-12. Neu erzeugen: `node scripts/project-map.mjs`. Nicht von Hand 
 - `web-prototype/builder/builder.js` — ───────────────────────── KERN (rein, testbar) ─────────────────────────
 - `web-prototype/builder/layers.json`
 
-## Skripte & Startdateien (69)
+## Skripte & Startdateien (70)
 
 - `android-app/make-key.ps1` — Erzeugt EINMALIG den Signatur-Schluessel der Flamo Fahrer-App. Nur der Inhaber fuehrt das aus.
 - `Create-Desktop-Shortcut.cmd`
@@ -317,6 +318,7 @@ Stand: 2026-12-12. Neu erzeugen: `node scripts/project-map.mjs`. Nicht von Hand 
 - `run-local-ocr-test.cmd`
 - `scripts/build-guide-menu.mjs`
 - `scripts/build-menu-translations.py`
+- `scripts/build-road-map.mjs` — بيحوّل شوارع OpenStreetMap (JSON من Overpass) لملف صغير لـ road-router.js: maps/viersen-roads.json.gz
 - `scripts/build.mjs`
 - `scripts/cogs-diff-report.mjs` — NUR LESEN. Vergleicht alte COGS-Buchungen mit dem korrigierten Preis pro Lagereinheit.
 - `scripts/demo-orders.mjs` — طلبات وهمية لتجربة شاشة المطبخ / Live Orders / التوزيع.
@@ -346,7 +348,7 @@ Stand: 2026-12-12. Neu erzeugen: `node scripts/project-map.mjs`. Nicht von Hand 
 - `start-nara.cmd`
 - `Tunnel-Config-Aktualisieren.ps1` — Tunnel-Config-Aktualisieren.ps1
 
-## Dokumente & Pläne (49)
+## Dokumente & Pläne (48)
 
 - `ACCOUNTING_AGENT_SYSTEM.md` — NARA Accounting Agent System
 - `AI_AGENT_SYSTEM.md` — NARA · AI Orchestrator Behavior
@@ -363,7 +365,6 @@ Stand: 2026-12-12. Neu erzeugen: `node scripts/project-map.mjs`. Nicht von Hand 
 - `NARA-FUTURE-PLAN.md` — NARA — خطة مؤجلة
 - `NARA-TUNNEL-HANDOFF.md` — Übergabe: Zugriff ohne VPN (Cloudflare Tunnel) – Stand 14.10.2026
 - `NIGHT_LOG.md` — NIGHT_LOG — 2026-11-30 (Claude Code, تشغيل ليلي بدون رقابة)
-- `outputs/cogs-diff-2026-11-30.md` — فرق قيود COGS (تقرير قراءة بس)
 - `plans/ACCOUNTING_AUDIT.md` — جرد قسم المحاسبة (المرحلة 0)
 - `plans/ACCOUNTING_STRATEGY.md` — استراتيجية المحاسبة الكاملة — Flamo
 - `plans/BURGER_BUILDER_SPEC.md` — Burger-Builder ("✏️ عدّل / اصنع برغرك") — Spezifikation
@@ -398,7 +399,7 @@ Stand: 2026-12-12. Neu erzeugen: `node scripts/project-map.mjs`. Nicht von Hand 
 - `README.md` — NARA – Restaurant Operations Platform
 - `web-prototype/README.md` — Website-Prototyp (Kunden-Seite)
 
-## Tests (193)
+## Tests (194)
 
 - `tests/accounting-agent.test.js`
 - `tests/accounting-books.test.js`
@@ -562,6 +563,7 @@ Stand: 2026-12-12. Neu erzeugen: `node scripts/project-map.mjs`. Nicht von Hand 
 - `tests/restore-owner-script.test.js`
 - `tests/review-fixes.test.js`
 - `tests/review-suppliers.test.js`
+- `tests/road-router.test.js`
 - `tests/sales-a4-invoice.test.js`
 - `tests/sales-invoice.test.js`
 - `tests/sales-ledger.test.js`

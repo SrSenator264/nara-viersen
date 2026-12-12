@@ -10,6 +10,7 @@ const path = require('path');
 const learning = require('./dispatch-learning.js');
 const dispatch = require('./dispatch-service.js');
 const engine = require('./dispatch-engine.js');
+const roads = require('./road-router.js');
 
 const MIN = 60000;
 const LEG_MIN = 1, LEG_MAX = 45;          // دقايق: مشوار أقصر أو أطول = كبسة غلط
@@ -63,6 +64,7 @@ function learn(data, now = Date.now(), record = trip => learning.record(data, tr
   const cache = data.geocodeCache || {};
   const shop = dispatch.shopOf(data);
   const tm = dispatch.travelModel(data);
+  if (!tm.ready) return { learned: 0, skipped: 0, waiting: 0, missingPos: 0 }; // خريطة الشوارع ناقصة: منستنى، وما منخلط قياسين
   const stopMin = tm.model.stopMin || tm.cfg.stopMin;
   const trips = (data.orders || []).filter(o => o.platformPickupAt && !L.platformSeen[o.id] && !o.isTest)
     .map(o => ({ o, pu: Date.parse(o.platformPickupAt), dl: Date.parse(o.platformDeliveredAt), who: str(o.courierName) || '?' }))
@@ -85,8 +87,7 @@ function learn(data, now = Date.now(), record = trip => learning.record(data, tr
       const startT = prevDl == null ? fromT : prevDl + stopMin * MIN;
       const actualMin = (t.dl - startT) / MIN;
       const tapTogether = prevDl != null ? t.dl - prevDl < 30000 : t.dl - t.pu < 30000;
-      if (!tapTogether && actualMin >= LEG_MIN && actualMin <= LEG_MAX) {
-        record({ zone: str((t.o.delivery || {}).postal || (t.o.delivery || {}).postalCode).slice(0, 5), estMin: tm.base(from, to), actualMin, km: engine.haversineKm(from, to), driverId: 'LIEFERANDO:' + t.who, at: new Date(t.dl).toISOString() });
+      if (!tapTogether && actualMin >= LEG_MIN && actualMin <= LEG_MAX && record({ orderId: t.o.id, zone: str((t.o.delivery || {}).postal || (t.o.delivery || {}).postalCode).slice(0, 5), estMin: tm.base(from, to), actualMin, km: engine.haversineKm(from, to), driverId: 'LIEFERANDO:' + t.who, at: new Date(t.dl).toISOString() })) {
         L.platformSeen[t.o.id] = 'LEARNED'; res.learned++;
       } else { L.platformSeen[t.o.id] = 'SKIPPED'; res.skipped++; }
       from = to; prevDl = t.dl;
@@ -100,26 +101,56 @@ function learn(data, now = Date.now(), record = trip => learning.record(data, tr
   return res;
 }
 
-// مرة وحدة: منتعلّم من جديد من كل طلبات Lieferando القديمة (مع الأرشيف)، لأن الذاكرة القديمة كانت بتمسح كل شي قبل آخر 400.
-// allOrders = طلبات الملف الأساسي + الأرشيف بدون تكرار (order-archive.withArchive). بترجع null إذا انعملت من قبل أو ما في شي نتعلّمه.
+// كل المشاوير القديمة بقياس واحد ('line' أو 'road')، بدون ما نلمس data
+function collect(data, orders, now, measure) {
+  const old = data.dispatchLearning || {}, samples = [], byOrder = new Map();
+  const scratch = { settings: data.settings, geocodeCache: data.geocodeCache, orders, dispatchLearning: { samples: [], stopSamples: old.stopSamples || [], measure } };
+  const res = learn(scratch, now, trip => { const s = learning.makeSample(trip); if (s) { samples.push(s); byOrder.set(String(trip.orderId), s); } return s; });
+  return { res, samples, byOrder, seen: scratch.dispatchLearning.platformSeen };
+}
+
+// مين أدق؟ منتعلّم من أول 80% من المشاوير ومنتوقع آخر 20%، بنفس المشاوير للقياسين. النتيجة: معدل الغلط بالدقايق. null = مشاوير قليلة
+const TEST_MIN_TRIPS = 150;
+function compareMeasures(line, road) {
+  const ids = [...line.byOrder.keys()].filter(id => road.byOrder.has(id)).sort((a, b) => Date.parse(line.byOrder.get(a).at) - Date.parse(line.byOrder.get(b).at));
+  if (ids.length < TEST_MIN_TRIPS) return null;
+  const cut = Math.floor(ids.length * 0.8);
+  const error = by => {
+    const scratch = {}; learning.rebuild(scratch, ids.slice(0, cut).map(id => by.get(id)));
+    const m = learning.model(scratch), test = ids.slice(cut).map(id => by.get(id));
+    return Math.round(test.reduce((sum, s) => sum + Math.abs(s.estMin * learning.factorFor(m, s.zone, learning.slotOf(s.at)) - s.actualMin), 0) / test.length * 100) / 100;
+  };
+  return { trips: ids.length, tested: ids.length - cut, lineErrorMin: error(line.byOrder), roadErrorMin: error(road.byOrder) };
+}
+
+// إعادة التعلّم من كل طلبات Lieferando القديمة (مع الأرشيف): أول مرة، وكل ما تتغيّر خريطة الشوارع أو موقع المحل.
+// هون كمان بينقرر القياس: الشوارع الحقيقية بتتفعّل بس إذا طلع توقّعها أدق من الخط المستقيم على مشاويرنا نحنا.
+// allOrders = طلبات الملف الأساسي + الأرشيف بدون تكرار (order-archive.withArchive)، قائمة أو دالة. null = ما في شي جديد.
 function relearnOnce(data, allOrders, now = Date.now()) {
-  const old = data.dispatchLearning || {};
-  if (old.relearnedAt) return null;
-  const scratch = { settings: data.settings, geocodeCache: data.geocodeCache, orders: allOrders, dispatchLearning: { samples: [], stopSamples: old.stopSamples || [] } };
-  const samples = [];
-  const res = learn(scratch, now, trip => { const s = learning.makeSample(trip); if (s) samples.push(s); });
-  if (!samples.length) return null;
-  // عينات سواقينّا بتضل متل ما هي، وعينات Lieferando القديمة بس إذا ما رجعنا تعلّمناها (نفس وقت التسليم = نفس المشوار)
-  const times = new Set(samples.map(s => s.at));
-  const kept = (old.samples || []).filter(s => !(/^LIEFERANDO:/.test(str(s.driverId)) && times.has(s.at)));
+  const old = data.dispatchLearning || {}, router = roads.get(), first = !old.relearnedAt, shop = dispatch.shopOf(data);
+  const roadMap = router && router.version + '@' + shop.lat + ',' + shop.lng; // موقع المحل جزء من القياس: إذا تصحّح، منقيس من جديد
+  if (!first && (!router || old.roadMap === roadMap)) return null;
+  const orders = typeof allOrders === 'function' ? allOrders() : allOrders;
+  const line = collect(data, orders, now, 'line');
+  if (!line.samples.length) return null;
+  const road = router ? collect(data, orders, now, 'road') : null, test = road && compareMeasures(line, road);
+  if (!first && !test) return null;
+  const measure = test && test.roadErrorMin < test.lineErrorMin ? 'road' : 'line';
+  const { samples, res, seen } = measure === 'road' ? road : line;
+  // العينات القديمة بتضل بس إذا بنفس القياس وما رجعنا تعلّمناها (نفس وقت التسليم = نفس المشوار)
+  const times = new Set(samples.map(s => s.at)), same = (old.measure || 'line') === measure;
+  const kept = same ? (old.samples || []).filter(s => !(/^LIEFERANDO:/.test(str(s.driverId)) && times.has(s.at))) : [];
   const L = learning.rebuild(data, [...samples, ...kept]);
   // منعلّم بس على طلبات الملف الأساسي: المؤرشف ما بيمرّ على learn() مرة تانية
   const current = new Set((data.orders || []).map(o => String(o.id)));
   L.platformSeen ??= {};
-  for (const [id, v] of Object.entries(scratch.dispatchLearning.platformSeen)) if (current.has(id)) L.platformSeen[id] = v;
+  for (const [id, v] of Object.entries(seen)) if (current.has(id)) L.platformSeen[id] = v;
   L.platformLearned = samples.length;
   L.relearnedAt = new Date(now).toISOString();
-  return { ...res, total: L.total };
+  L.measure = measure;
+  L.lineFactor = learning.median(line.samples.map(s => s.ratio)); // للعناوين برّا خريطة الشوارع
+  if (test) { L.roadMap = roadMap; L.roadTest = { ...test, at: L.relearnedAt }; }
+  return { ...res, total: L.total, measure, test };
 }
 
-module.exports = { timesFromLieferando, backfillFromRaw, missingAddresses, learn, relearnOnce, LEG_MIN, LEG_MAX };
+module.exports = { timesFromLieferando, backfillFromRaw, missingAddresses, learn, relearnOnce, compareMeasures, LEG_MIN, LEG_MAX };

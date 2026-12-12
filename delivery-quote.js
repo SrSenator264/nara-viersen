@@ -45,7 +45,7 @@ function quote(data, o, now = Date.now()) {
     const p = dispatch.pointOf(o, data.geocodeCache || {});
     if (p) {
       driveMin = Math.round(tm.travel(shop, p));
-      km = Math.round(require('./dispatch-engine.js').haversineKm(shop, p) * tm.cfg.roadFactor * 10) / 10;
+      km = Math.round(tm.km(shop, p) * 10) / 10;
     } else { driveMin = S.unknownDriveMin; distanceKnown = false; }
   }
   const handover = delivery ? (Number(tm.cfg.handoverMin) || 2) : 0;
