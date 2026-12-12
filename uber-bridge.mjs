@@ -10,6 +10,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { normalizeUber } from './uber-normalize.mjs';
+import { openBridgeWindow, visitHistory, minimizeWindow, showWindow } from './uber-window.mjs';
 
 const env = (k, d) => process.env[k] ?? d;
 const CFG = {
@@ -133,7 +134,10 @@ async function handleHistory(result, storeId) {
 
 const { chromium } = await import('playwright');
 const ctx = await chromium.launchPersistentContext(CFG.profile, { headless: false, viewport: null });
-const page = ctx.pages()[0] || await ctx.newPage();
+// النافذة بتضل مصغّرة؛ بتظهر بس إذا أوبر طلب تسجيل دخول (watchdog)
+const { page, historyTab: firstHistoryTab, minimized } = await openBridgeWindow(ctx);
+let historyTab = firstHistoryTab, loginShown = false;
+if (!minimized) log('Fenster konnte nicht minimiert werden');
 ctx.on('close', () => { console.error('[UBER] browser closed - exiting'); process.exit(1); });
 process.on('unhandledRejection', e => console.error('[UBER] unhandledRejection:', e && e.message));
 
@@ -175,7 +179,14 @@ ctx.on('request', req => {
 
 async function watchdog() {
   const url = page.url();
-  if (/auth\.uber\.com|\/login/i.test(url)) { loggedOut = true; await alertServer('SESSION_EXPIRED'); return; }
+  if (/auth\.uber\.com|\/login/i.test(url)) {
+    loggedOut = true;
+    // مرة وحدة بس لكل تسجيل خروج، مو كل دقيقة
+    if (!loginShown) { loginShown = true; log('Login nötig → Fenster anzeigen'); await showWindow(ctx, page); }
+    await alertServer('SESSION_EXPIRED'); return;
+  }
+  // رجعت الطلبات توصل بعد تسجيل الدخول: منصغّر من جديد
+  if (loginShown && !loggedOut) { loginShown = false; await minimizeWindow(ctx, page); }
   // بدون طلبات فعّالة أوبر ما بيبعت بيانات جديدة، فما في داعي نعيد التحميل كل دقيقة:
   // reload مرة كل staleMs (أو كل 20 دقيقة إذا ما في طلبات فعّالة) بدل كل دقيقة
   const idle = !Object.keys(state.active || {}).length;
@@ -192,16 +203,12 @@ await page.goto(CFG.url, { waitUntil: 'domcontentloaded' });
 log('Uber-Bridge bereit. Falls nötig: einmal selbst einloggen und dieses Fenster offen lassen. Nichts anklicken.');
 log(`NARA: ${CFG.base} | Profil: ${CFG.profile}`);
 setInterval(() => watchdog().catch(() => {}), 60000);
-// مزامنة التاريخ: تاب ثاني بيفتح "Order history" ويسكّر (عند البدء + كل ساعة) ليتعبّى أي طلب فات
+// مزامنة التاريخ: التاب الثاني (مفتوح من البداية) بيزور "Order history" (عند البدء + كل ساعة) ليتعبّى أي طلب فات
 async function syncHistory() {
   if (loggedOut) return;
-  let pg = null;
   try {
-    pg = await ctx.newPage();
-    await pg.goto(env('UBER_HISTORY_URL', 'https://merchants-beta.ubereats.com/order-history'), { waitUntil: 'domcontentloaded' });
-    await pg.waitForTimeout(12000);
+    historyTab = await visitHistory(ctx, page, historyTab, env('UBER_HISTORY_URL', 'https://merchants-beta.ubereats.com/order-history'));
   } catch (e) { log('history tab: ' + e.message); }
-  finally { if (pg) await pg.close().catch(() => {}); }
 }
 setTimeout(() => syncHistory().catch(() => {}), 25000);
 setInterval(() => syncHistory().catch(() => {}), 3600000);
