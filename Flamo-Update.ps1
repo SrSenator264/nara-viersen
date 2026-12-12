@@ -1,6 +1,6 @@
 ﻿# Flamo: sicheres Update. Nur der SERVER wird neu gestartet, die Plattform-Bruecken laufen weiter. Keine Geheimnisse im Skript.
 # Wird vom Knopf in update.html ueber die Aufgabe Flamo-Update gestartet. Modus kommt aus logs\update-request.json:
-#   update   = neue Version holen. Ablauf: Kontrolle der alten Version -> Daten-Backup -> git pull -> Code-Pruefung
+#   update   = neue Version holen; Dateien schon neu, aber Server laeuft noch alt -> nur Neustart. Ablauf: Kontrolle der alten Version -> Daten-Backup -> git pull -> Code-Pruefung
 #              (Server laeuft noch!) -> Neustart -> Gesundheits-Pruefung -> bei Fehler automatisch zurueck + Daten zurueck.
 #   rollback = zurueck zur Version vor dem letzten erfolgreichen Update (Daten bleiben, nur Code).
 #   test     = Schutz ausprobieren: Backup pruefen, Neustart, "so tun als ob kaputt", zurueck. Aendert weder Code noch Daten.
@@ -249,7 +249,35 @@ Stat 'RUNNING' $null $before $null 'عم جيب آخر نسخة ...'
 $f = G @('fetch', 'origin', 'main')
 if ($gcode -ne 0) { Finish $false $before $before ('ما قدرت أجيب التحديث: ' + (Clip $f)) $null }
 $remote = G @('rev-parse', 'origin/main')
-if ($remote -eq $before) { Log 'schon aktuell'; Stat 'DONE' $true $before $before 'النظام محدّث أصلاً، ما في جديد.'; exit 0 }
+if ($remote -eq $before) {
+  # Dateien sind aktuell. Laeuft der SERVER auch schon damit? (Pull von Hand ohne Neustart -> alter Prozess)
+  $run = ''
+  $h = Http '/api/health'
+  if ($h.code -eq 200 -and $h.body -match '"version"\s*:\s*"([0-9a-f]{7,40})"') { $run = $Matches[1] }
+  if ($run -and $before.StartsWith($run)) { Log 'schon aktuell'; Stat 'DONE' $true $before $before 'النظام محدّث أصلاً، ما في جديد.'; exit 0 }
+  $runSha = $null
+  if ($run) { $x = G @('rev-parse', '--verify', '--quiet', ($run + '^{commit}')); if ($gcode -eq 0 -and $x -match '^[0-9a-f]{40}$') { $runSha = $x } }
+  Log ('Dateien aktuell, aber der Server laeuft noch mit ' + $(if ($run) { $run } else { 'unbekannter (aelterer) Version' }) + ' -> nur Neustart')
+  if ($baseFail.Count -and $h.code -eq 200) { Finish $false $before $before ('في أخطاء بالكود: ' + (($baseFail | Select-Object -First 4) -join ', ') + '. ما أعدنا التشغيل، والسيرفر شغّال على القديم.') '⚠️ Flamo: النسخة الجديدة نازلة بس فيها أخطاء. السيرفر ضل شغّال على القديمة.' }
+  Stat 'RUNNING' $null $runSha $before 'الملفات جديدة بس السيرفر لسا على القديم. عم نحفظ البيانات ونعيد التشغيل ...'
+  $bk = Backup-Data 'pre-restart'
+  if ($bk.checked -and -not $bk.verified) { Finish $false $before $before 'النسخة الاحتياطية للبيانات ما بتنقرا، فوقّفنا التحديث. ما تغيّر شي.' '⚠️ Flamo: التحديث توقّف لأنو النسخة الاحتياطية ما بتنقرا.' }
+  if ((Deps-Changed $runSha $before) -or (Deps-Missing)) { Npm-Install | Out-Null }
+  $e = Restart-And-Check
+  $from = $(if ($runSha) { $runSha } else { $before })
+  if (-not $e) { Finish $true $from $before 'أعدنا تشغيل السيرفر، وهلق شغّال على النسخة الجديدة ✅' ('✅ Flamo: السيرفر صار على ' + (Short $before) + ' والفحص تمام.') }
+  if (-not $runSha) { Finish $false $before $before ("🚨 بعد إعادة التشغيل: $e. اضغط NARA Kasse على سطح المكتب.") ('🚨 Flamo: السيرفر ما رجع بعد إعادة التشغيل! ' + $e) }
+  Log "Neue Version ungesund: $e -> zurueck auf $runSha"
+  Stop-Server
+  Reset-Code $runSha | Out-Null
+  if (Deps-Changed $before $runSha) { Npm-Install | Out-Null }
+  Restore-Data $bk.dir
+  Block-Version $before $e
+  Start-Server | Out-Null
+  $e2 = Test-Health
+  if (-not $e2) { Finish $false $runSha $runSha ("❌ النسخة الجديدة ما اشتغلت ($e). رجعنا للنسخة القديمة لحالنا، والكاشير شغّال ✅") ('⚠️ Flamo: النسخة ' + (Short $before) + " فشلت ($e) ورجعنا للقديمة. الكاشير شغّال.") }
+  Finish $false $runSha $runSha ("🚨 التحديث فشل والرجوع كمان ما ردّ ($e2). اضغط NARA Kasse على سطح المكتب.") ('🚨 Flamo: التحديث فشل والسيرفر ما عم يرد بعد الرجوع! ' + $e2)
+}
 $blocked = Read-Json $blockFile
 if ($blocked -and "$($blocked.sha)" -eq $remote) { Finish $false $before $before ('النسخة ' + (Short $remote) + ' انرجعنا عنها قبل، فما رح نركّبها مرة تانية. استنى نسخة أجدد على GitHub.') $null }
 

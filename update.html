@@ -72,7 +72,7 @@ a.back{display:inline-block;margin-bottom:6px;color:var(--mut);text-decoration:n
     back: { de: '→ Zurück zur Kasse', ar: '→ رجوع للكاشير', en: '→ Back to the till' },
     h1: { de: '🔄 System aktualisieren', ar: '🔄 تحديث النظام', en: '🔄 Update system' },
     sub: { de: 'Lädt die neueste Version von GitHub, prüft sie und startet den Server neu. Vorher werden deine Daten gesichert. Klappt etwas nicht, geht Flamo automatisch zur alten Version zurück.', ar: 'بينزّل آخر نسخة من GitHub، بيفحصها، وبيعيد تشغيل السيرفر. قبلها بيحفظ نسخة من بياناتك، وإذا في شي ما زبط بيرجع لحاله للنسخة القديمة.', en: 'Downloads the latest version from GitHub, checks it and restarts the server. Your data is backed up first. If anything fails, Flamo goes back to the old version by itself.' },
-    cur: { de: 'Aktuelle Version', ar: 'النسخة الحالية', en: 'Current version' },
+    cur: { de: 'Laufende Version', ar: 'النسخة الشغّالة', en: 'Running version' },
     rem: { de: 'Neueste Version auf GitHub', ar: 'آخر نسخة على GitHub', en: 'Latest version on GitHub' },
     chg: { de: 'Letzte Änderung', ar: 'آخر تغيير', en: 'Last change' },
     st: { de: 'Status', ar: 'الحالة', en: 'Status' },
@@ -98,6 +98,8 @@ a.back{display:inline-block;margin-bottom:6px;color:var(--mut);text-decoration:n
     working: { de: '⏳ Aktualisiere …', ar: '⏳ عم يحدّث ...', en: '⏳ Updating …' },
     noGithub: { de: 'Keine Verbindung zu GitHub', ar: 'ما في اتصال بـ GitHub', en: 'No connection to GitHub' },
     newer: { de: '🆕 Update verfügbar', ar: '🆕 في تحديث جديد', en: '🆕 Update available' },
+    stale: { de: '⏳ Dateien sind neu, Server läuft noch alt', ar: '⏳ الملفات جديدة بس السيرفر لسا على القديم', en: '⏳ Files are new, server still runs the old version' },
+    staleTxt: { de: '„System aktualisieren“ einmal drücken, dann startet der Server mit der neuen Version.', ar: 'اكبس «حدّث النظام» مرة وحدة، والسيرفر بيرجع يشتغل على النسخة الجديدة.', en: 'Press “Update system” once and the server restarts with the new version.' },
     uptodate: { de: '✅ System ist aktuell', ar: '✅ النظام محدّث', en: '✅ System is up to date' },
     restarting: { de: '⏳ Server startet neu …', ar: '⏳ السيرفر عم يعيد التشغيل ...', en: '⏳ Server is restarting …' },
     confirm: { de: 'System jetzt aktualisieren? Der Server ist kurz nicht erreichbar.', ar: 'تحديث النظام هلأ؟ السيرفر رح ينقطع ثواني.', en: 'Update the system now? The server will be unreachable for a few seconds.' },
@@ -130,10 +132,12 @@ a.back{display:inline-block;margin-bottom:6px;color:var(--mut);text-decoration:n
     renderSafety(j);
     if (j.running) { setState('warn', 'working'); busy = true; lock(true); $('msg').style.color = ''; $('msg').textContent = (last && last.message) || ''; return; }
     busy = false; lock(false);
-    if (!j.remote) setState('mut', 'noGithub');
+    if (j.stale) setState('warn', 'stale');
+    else if (!j.remote) setState('mut', 'noGithub');
     else if (j.behind) setState('warn', 'newer');
     else setState('ok', 'uptodate');
-    if (last && last.state === 'DONE' && last.message) {
+    if (j.stale) { $('msg').style.color = 'var(--warn)'; $('msg').textContent = tr('staleTxt'); }
+    else if (last && last.state === 'DONE' && last.message) {
       var t = last.time ? new Date(last.time).toLocaleString('de-DE') : '';
       $('msg').style.color = last.ok ? 'var(--ok)' : 'var(--bad)';
       $('msg').textContent = (last.ok ? '✅ ' : '❌ ') + last.message + (t ? '  (' + t + ')' : '');
@@ -163,7 +167,8 @@ a.back{display:inline-block;margin-bottom:6px;color:var(--mut);text-decoration:n
   $('test').onclick = function () { run('test', 'confirmTest'); };
   $('back').onclick = function () { run('rollback', 'confirmBack'); };
   function refresh() { return api('GET').then(render).catch(function () { setState('warn', 'restarting'); }); }
-  function poll() { clearInterval(timer); timer = setInterval(refresh, 2500); }
+  // während eines Updates oft fragen, sonst selten
+  function poll() { clearTimeout(timer); timer = setTimeout(function () { refresh().then(poll, poll); }, busy || stateKey === 'restarting' ? 2500 : 20000); }
 
   $('go').onclick = function () { run('update', 'confirm'); };
   if (L && L.mountSwitcher) L.mountSwitcher($('lang'));

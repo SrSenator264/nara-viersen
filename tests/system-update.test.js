@@ -126,3 +126,34 @@ test('sicheres Update: Skript hat alle Schutz-Schritte (Backup, Prüfung vor Neu
   const html = fs.readFileSync(path.join(__dirname, '..', 'update.html'), 'utf8');
   for (const s of ["run('update'", "run('test'", "run('rollback'", 'id="hist"', 'id="blocked"']) assert.ok(html.includes(s), 'update.html: ' + s);
 });
+
+// ── النسخة الشغّالة مقابل الملفات (2026-12-12): Pull بدون إعادة تشغيل كان يبيّن «محدّث» ──
+test('Update: laufende Version zählt, nicht die Dateien auf der Platte', () => {
+  const A = 'a'.repeat(40), B = 'b'.repeat(40);
+  assert.deepEqual(U.versions(B, A, { sha: B }), { current: A, disk: B, stale: true, behind: true }, 'Dateien neu, Server alt');
+  assert.deepEqual(U.versions(B, B, { sha: B }), { current: B, disk: B, stale: false, behind: false });
+  assert.deepEqual(U.versions(A, A, { sha: B }), { current: A, disk: A, stale: false, behind: true });
+  assert.deepEqual(U.versions(A, A, null), { current: A, disk: A, stale: false, behind: false }, 'GitHub nicht erreichbar');
+  assert.deepEqual(U.versions(B, null, { sha: B }), { current: B, disk: B, stale: false, behind: false }, 'ohne Startversion wie früher');
+});
+
+test('Update: GitHub wird selten gefragt, bei Ausfall bleibt die letzte Antwort', async () => {
+  let n = 0, val = { sha: 'a'.repeat(40) };
+  const ask = async () => { n++; return val; }, t0 = Date.now() + 1e9, min = 60000;
+  const two = await Promise.all([U.latestRemote(ask, t0), U.latestRemote(ask, t0)]);
+  assert.equal(n, 1, 'gleichzeitige Fragen werden zusammengelegt'); assert.equal(two[1].sha, val.sha);
+  val = null;
+  for (let s = 0; s < 60; s += 1) assert.equal((await U.latestRemote(ask, t0 + s * min)).sha, 'a'.repeat(40));
+  assert.ok(n <= 31, 'höchstens ~30 Fragen pro Stunde, war ' + n);
+});
+
+test('Update: Skript startet einen alten Server neu, auch wenn die Dateien schon aktuell sind', () => {
+  const ps = fs.readFileSync(path.join(__dirname, '..', 'Flamo-Update.ps1'), 'utf8');
+  const same = ps.slice(ps.indexOf('if ($remote -eq $before) {'), ps.indexOf('$blocked = Read-Json $blockFile'));
+  for (const s of ["Http '/api/health'", '"version"', "Backup-Data 'pre-restart'", 'Restart-And-Check', 'Reset-Code $runSha', 'Restore-Data', 'Block-Version $before']) assert.ok(same.includes(s), 'fehlt: ' + s);
+  assert.ok(same.indexOf('Backup-Data') < same.indexOf('Restart-And-Check'));
+  const srv = fs.readFileSync(path.join(__dirname, '..', 'server.js'), 'utf8');
+  assert.match(srv, /pathname==='\/api\/health'.{0,140}version:require\('\.\/system-update\.js'\)\.bootVersion\(\)/);
+  const html = fs.readFileSync(path.join(__dirname, '..', 'update.html'), 'utf8');
+  assert.ok(html.includes("j.stale) setState('warn', 'stale')"));
+});

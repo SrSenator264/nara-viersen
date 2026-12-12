@@ -8,7 +8,9 @@ const { execFile, spawn } = require('node:child_process');
 
 const REPO = 'SrSenator264/nara-viersen';
 const TASK = 'Flamo-Update';
-let remoteCache = { at: 0, val: null };
+// GitHub erlaubt ohne Anmeldung 60 Abfragen pro Stunde: Erfolg 3 min merken, Fehler 2 min (letzte bekannte Antwort bleibt).
+const REMOTE_OK_MS = 3 * 60000, REMOTE_FAIL_MS = 2 * 60000;
+let remoteCache = { until: 0, val: null, busy: null };
 
 function currentSha(root) {
   try {
@@ -24,13 +26,25 @@ function currentSha(root) {
   return null;
 }
 
-function latestRemote() {
-  if (Date.now() - remoteCache.at < 60000) return Promise.resolve(remoteCache.val);
+// Version, mit der DIESER Prozess gestartet ist. Die Dateien auf der Platte können schon neuer sein (Pull ohne Neustart).
+const BOOT_SHA = currentSha(__dirname);
+const bootVersion = () => (BOOT_SHA ? BOOT_SHA.slice(0, 12) : null);
+
+function latestRemote(ask = askGithub, now = Date.now()) {
+  if (now < remoteCache.until) return Promise.resolve(remoteCache.val);
+  if (remoteCache.busy) return remoteCache.busy;
+  remoteCache.busy = ask().catch(() => null).then(v => {
+    remoteCache = { until: now + (v ? REMOTE_OK_MS : REMOTE_FAIL_MS), val: v || remoteCache.val, busy: null };
+    return remoteCache.val;
+  });
+  return remoteCache.busy;
+}
+function askGithub() {
   return new Promise(resolve => {
     const req = https.get({ host: 'api.github.com', path: `/repos/${REPO}/commits/main`, headers: { 'User-Agent': 'flamo-update', Accept: 'application/vnd.github+json' }, timeout: 6000 }, res => {
       let b = ''; res.on('data', c => { b += c; if (b.length > 200000) req.destroy(); });
       res.on('end', () => {
-        try { const j = JSON.parse(b); const v = j && j.sha ? { sha: j.sha, message: String((j.commit && j.commit.message) || '').split('\n')[0].slice(0, 160), date: j.commit && j.commit.committer && j.commit.committer.date } : null; remoteCache = { at: Date.now(), val: v }; resolve(v); }
+        try { const j = JSON.parse(b); const v = j && j.sha ? { sha: j.sha, message: String((j.commit && j.commit.message) || '').split('\n')[0].slice(0, 160), date: j.commit && j.commit.committer && j.commit.committer.date } : null; resolve(v); }
         catch { resolve(null); }
       });
     });
@@ -52,12 +66,18 @@ function rollbackTarget(history, cur) {
   return h ? h.from : null;
 }
 
+// laufend = Version des Prozesses, disk = Dateien. Ungleich → Neustart fehlt, auch wenn GitHub nichts Neueres hat.
+function versions(disk, boot, remote) {
+  const current = boot || disk;
+  return { current, disk, stale: !!(boot && disk && boot !== disk), behind: !!(current && remote && remote.sha !== current) };
+}
+
 async function status(root) {
   const cur = currentSha(root), remote = await latestRemote(), last = readLast(root);
   const history = readLogJson(root, 'update-history.json'), blocked = readLogJson(root, 'update-blocked.json');
   const list = Array.isArray(history) ? history.slice(0, 8) : [];
   const isBlocked = !!(remote && blocked && blocked.sha === remote.sha);
-  return { current: cur, remote, behind: !!(cur && remote && remote.sha !== cur), blocked: isBlocked ? { sha: blocked.sha, reason: String(blocked.reason || '').slice(0, 200), time: blocked.time } : null,
+  return { ...versions(cur, BOOT_SHA, remote), remote, blocked: isBlocked ? { sha: blocked.sha, reason: String(blocked.reason || '').slice(0, 200), time: blocked.time } : null,
     rollbackTo: rollbackTarget(history, cur), history: list, running: isRunning(last), last };
 }
 
@@ -84,4 +104,4 @@ function start(root, mode = 'update') {
   });
 }
 
-module.exports = { status, start, currentSha, rollbackTarget, MODES };
+module.exports = { status, start, currentSha, rollbackTarget, versions, bootVersion, latestRemote, MODES };

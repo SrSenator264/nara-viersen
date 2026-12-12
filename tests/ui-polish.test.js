@@ -43,7 +43,8 @@ test('Bewegung: abschaltbar (prefers-reduced-motion), Vorladen nur für HTML-Sei
   assert.match(css, /prefers-reduced-motion:reduce\)\{\s*@view-transition\{navigation:none\}/);
   assert.match(css, /@media print/);
   assert.match(js, /prefetch: \[\{/);
-  assert.doesNotMatch(js, /prerender|fetch\(|\/api\//);
+  assert.doesNotMatch(js, /prerender/);
+  assert.deepEqual([...new Set(js.match(/\/api\/[a-z/-]+/g))], ['/api/health'], 'fragt nur die Version ab');
 });
 
 test('Startseite zeigt jeder Rolle nur Seiten, die sie öffnen darf', () => {

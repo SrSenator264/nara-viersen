@@ -104,10 +104,13 @@ html[data-nav=back]{--fu-d:-1}
 html.fu-loading::after{content:"";position:fixed;z-index:2147483000;top:0;inset-inline:0;height:3px;background:linear-gradient(90deg,transparent,var(--fu-brand,#e3431a),transparent);background-size:45% 100%;background-repeat:no-repeat;animation:fu-bar 1s linear infinite;pointer-events:none}
 @keyframes fu-bar{from{background-position:-80% 0}to{background-position:180% 0}}
 
+/* „Neue Version“ – erscheint nur, wenn die Seite sich gerade nicht selbst neu laden darf */
+.fu-new{position:fixed;z-index:2147482000;top:4px;left:50%;transform:translateX(-50%);min-height:38px;padding:6px 18px;border:0;border-radius:999px;background:#1f2421;color:#fff;font:700 15px/1.2 FlamoAr,system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif;white-space:nowrap;cursor:pointer;box-shadow:0 8px 28px #0005}
+
 @media(prefers-reduced-motion:reduce){
   @view-transition{navigation:none}
   ::view-transition-group(*),::view-transition-old(*),::view-transition-new(*){animation:none!important}
   html[data-ui=std] :is(dialog[open],dialog[open]::backdrop),html.fu-loading::after{animation:none}
   html[data-ui=std] :is(button,.btn,.button,[role=button]){transition:none!important;transform:none!important}
 }
-@media print{html.fu-loading::after{display:none}html[data-ui=std],html[data-ui=std] body{background:#fff!important}}
+@media print{html.fu-loading::after,.fu-new{display:none!important}html[data-ui=std],html[data-ui=std] body{background:#fff!important}}

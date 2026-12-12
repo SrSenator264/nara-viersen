@@ -5,6 +5,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const A = require('./auth.js');
 const { readBody } = require('./body-reader.js');
+const { bootVersion } = require('./system-update.js'); // beim Start laden: merkt sich die laufende Version
 
 const COOKIE = 'nara_session';
 const SESSION_MS = 14 * 3600 * 1000;
@@ -326,7 +327,8 @@ function create({ readAdminData, writeAdminData, reply, adminId, dir, plog }) {
   function injectUi(name, html) {
     const ver = f => { try { return String(Math.floor(fs.statSync(path.join(__dirname, f)).mtimeMs)); } catch { return '0'; } };
     const attrs = ` data-page="${name.replace(/\.html$/, '')}" data-ui="${UI_OWN.has(name) ? 'own' : 'std'}"`;
-    const tag = `<script src="/flamo-ui.js?v=${ver('flamo-ui.js')}"></script><link rel="stylesheet" href="/flamo-ui.css?v=${ver('flamo-ui.css')}">`;
+    const run = bootVersion(); // offene Seiten vergleichen das mit /api/health und laden sich nach einem Update neu
+    const tag = `<script src="/flamo-ui.js?v=${ver('flamo-ui.js')}"${run ? ` data-v="${run}"` : ''}></script><link rel="stylesheet" href="/flamo-ui.css?v=${ver('flamo-ui.css')}">`;
     html = html.replace(/<html\b/i, m => m + attrs);
     return /<\/head>/i.test(html) ? html.replace(/<\/head>/i, m => tag + m) : tag + html;
   }

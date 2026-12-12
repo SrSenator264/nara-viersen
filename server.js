@@ -463,7 +463,7 @@ if(url.pathname==='/api/reports/profit-loss'&&req.method==='GET'){const data=arc
    data[collection].push(item);data.auditEvents.push({id:adminId('audit'),type:'BACKEND_'+collection.toUpperCase()+'_CREATED',entityId:item.id,createdAt:now,details:{employeeId:item.employeeId||null}});writeAdminData(data);return reply(res,201,{ok:true,item});
   }catch(error){return reply(res,400,{error:error.message||'invalid request'});}});
  }
- if(url.pathname==='/api/health'&&req.method==='GET')return reply(res,200,{ok:true,uptimeSec:Math.round(process.uptime())});
+ if(url.pathname==='/api/health'&&req.method==='GET')return reply(res,200,{ok:true,uptimeSec:Math.round(process.uptime()),version:require('./system-update.js').bootVersion()});
  if(url.pathname==='/api/system/update'&&req.method==='GET')return require('./system-update.js').status(root).then(r=>reply(res,200,{ok:true,...r}),e=>reply(res,500,{ok:false,error:e.message}));
  if(url.pathname==='/api/system/update'&&req.method==='POST'){let body='';req.on('data',c=>{body+=c;if(body.length>2000)req.destroy()});return req.on('end',()=>{let mode='update';try{const j=body?JSON.parse(body):{};if(j&&j.mode)mode=String(j.mode)}catch(e){return reply(res,400,{ok:false,error:'Ungültige Anfrage.'})}require('./system-update.js').start(root,mode).then(r=>reply(res,200,{ok:true,...r}),e=>reply(res,409,{ok:false,error:e.message}))})}
  if(url.pathname==='/api/health/test-alert'&&req.method==='POST')return naraAlerts.send('test','🔥 Flamo: رسالة تجريبية. التنبيهات شغالة.',{force:true,level:'info'}).then(r=>reply(res,200,{ok:true,...r}));
